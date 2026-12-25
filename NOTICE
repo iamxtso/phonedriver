@@ -47,6 +47,17 @@ Copyright 2009, The Android Open Source Project, under the Apache License, Versi
 phonedriver includes material derived from the following projects.
 
 ------------------------------------------------------------------------------
+FFmpeg 9.1
+https://ffmpeg.org/ (release/9.1)
+
+phonedriver-video decodes H.264 with a minimal build of FFmpeg's libavcodec,
+libavutil, and libavformat (decoder h264, parser h264, no external libraries).
+The build is LGPL 2.1 or later: its license text is in
+packaging/ffmpeg/COPYING.LGPLv2.1. On Windows the release package also carries
+libwinpthread-1.dll from mingw-w64 (see packaging/ffmpeg/COPYING.winpthread).
+The build flags are in packaging/ffmpeg/README.md.
+
+------------------------------------------------------------------------------
 WebDriverAgent
 https://github.com/appium/WebDriverAgent at 3d6a4e0
 

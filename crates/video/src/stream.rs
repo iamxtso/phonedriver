@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::frame_store::FrameStore;
-use crate::h264::{self, AccessUnit, CodecHeader, DisplayStream, WirePacket};
+use crate::h264::{self, AccessUnit, CodecHeader, Decoder, WirePacket};
 use crate::record::{Recorded, Recording};
 
 /// Packets waiting for the decoder. When it is full the socket reader waits, which pushes back on the
@@ -265,7 +265,7 @@ impl VideoStream {
 
         let decoder_store = store.clone();
         std::thread::spawn(move || {
-            if let Ok(mut decoder) = DisplayStream::new() {
+            if let Ok(mut decoder) = Decoder::new() {
                 while let Some(item) = rx.blocking_recv() {
                     match item {
                         Item::Unit(unit) => match decoder.decode(&unit.data) {
@@ -282,7 +282,7 @@ impl VideoStream {
                             Ok(None) => {}
                             Err(_) => decoder_store.record_decode_error(),
                         },
-                        Item::Reset => match DisplayStream::new() {
+                        Item::Reset => match Decoder::new() {
                             Ok(fresh) => decoder = fresh,
                             Err(_) => decoder_store.record_decode_error(),
                         },

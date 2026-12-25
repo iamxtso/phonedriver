@@ -1,5 +1,5 @@
 use super::*;
-use phonedriver_video::h264::{AccessUnit, DisplayStream};
+use phonedriver_video::h264::{AccessUnit, Decoder};
 use phonedriver_video::record::Recording;
 
 pub(super) async fn scenes_verb(
@@ -451,7 +451,7 @@ fn save_video(path: &std::path::Path, video: &Value) -> Result<String, String> {
         crate::private::write(path, &raw).map_err(cannot)?;
         return Ok(took);
     }
-    let mut decoder = DisplayStream::new().map_err(|e| format!("cannot read the video: {e:?}"))?;
+    let mut decoder = Decoder::new().map_err(|e| format!("cannot read the video: {e:?}"))?;
     let (width, height) = units
         .iter()
         .find_map(|u| {

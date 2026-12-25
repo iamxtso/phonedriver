@@ -21,7 +21,7 @@ pub(crate) fn units() -> Vec<Vec<u8>> {
     units
 }
 
-/// FNV-1a over the 64-bit little-endian words of every plane of the 95 pictures ffmpeg 8 decodes from the capture.
+/// FNV-1a over the 64-bit little-endian words of every plane of the 95 pictures FFmpeg decodes from the capture.
 const FFMPEG_PICTURES: u64 = 0x2428_cc61_db65_05e3;
 
 /// Decodes the capture with `decode` and holds its pictures against ffmpeg's.

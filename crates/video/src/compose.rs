@@ -13,7 +13,7 @@ use openh264::encoder::{
 use openh264::formats::YUVSlices;
 
 use crate::frame_store::Frame;
-use crate::h264::{AccessUnit, DisplayStream};
+use crate::h264::{AccessUnit, Decoder};
 use crate::record::{Recorded, Recording, be32, child, movie_box};
 
 const SLICE_BYTES: u32 = 60_000;
@@ -245,24 +245,25 @@ pub fn ripple(frame: &mut Frame, centre: (f32, f32), unit: f32, progress: f32) {
 }
 
 /// The recording's pictures in the order they were shown, each with when. A file with B-frames, as a Simulator's
-/// of a moving screen is, stores them in another order. [`DisplayStream`] has openh264 give each picture for its own
+/// of a moving screen is, stores them in another order. [`Decoder`] has openh264 give each picture for its own
 /// sample (its own reordering showed neighbouring pictures of such a file the wrong way round), and a picture is
 /// kept here until the container's times say it is next.
 struct Pictures<'a> {
     file: File,
     movie: &'a Movie,
     times: Vec<u64>,
-    decoder: DisplayStream,
+    decoder: Decoder,
     decoded: Vec<(u64, Frame)>,
     read: usize,
     given: usize,
+    flushed: bool,
 }
 
 impl<'a> Pictures<'a> {
     fn new(file: File, movie: &'a Movie) -> io::Result<Pictures<'a>> {
         let mut times: Vec<u64> = movie.samples.iter().map(|s| s.at_us).collect();
         times.sort_unstable();
-        let mut decoder = DisplayStream::new().map_err(other)?;
+        let mut decoder = Decoder::new().map_err(other)?;
         decoder.decode(&movie.parameters).map_err(other)?;
         Ok(Pictures {
             file,
@@ -272,6 +273,7 @@ impl<'a> Pictures<'a> {
             decoded: Vec::new(),
             read: 0,
             given: 0,
+            flushed: false,
         })
     }
 
@@ -287,13 +289,24 @@ impl<'a> Pictures<'a> {
                 continue;
             }
             let Some(sample) = self.movie.samples.get(self.read) else {
-                self.given += 1;
+                if self.flushed {
+                    self.given += 1;
+                    continue;
+                }
+                self.flushed = true;
+                for (pts, frame) in self.decoder.flush().map_err(other)? {
+                    self.decoded.push((pts, frame));
+                }
                 continue;
             };
             self.read += 1;
             let unit = annex_b(&mut self.file, sample, self.movie.length_size)?;
-            if let Some(frame) = self.decoder.decode(&unit).map_err(other)? {
-                self.decoded.push((sample.at_us, frame));
+            if let Some((pts, frame)) = self
+                .decoder
+                .decode_pts(&unit, Some(sample.at_us))
+                .map_err(other)?
+            {
+                self.decoded.push((pts, frame));
             }
         }
         Ok(None)

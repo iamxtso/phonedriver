@@ -7,9 +7,9 @@ use tokio::sync::mpsc::{self, error::TryRecvError};
 use crate::frame_store::Frame;
 use crate::rtp::{Depacketizer, Event};
 
-/// The decoder of the iOS display stream: VideoToolbox on a Mac (decision D758), openh264 elsewhere (D840).
+/// The decoder of the iOS display stream: VideoToolbox on a Mac (decision D758), FFmpeg elsewhere (D1425).
 #[cfg(not(target_os = "macos"))]
-pub use crate::h264::DisplayStream as Pictures;
+pub use crate::h264::Decoder as Pictures;
 #[cfg(target_os = "macos")]
 pub use crate::vt::VideoToolbox as Pictures;
 

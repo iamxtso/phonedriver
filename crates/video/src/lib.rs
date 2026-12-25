@@ -13,7 +13,6 @@ pub mod pan;
 pub mod receive;
 pub mod record;
 pub mod rtp;
-mod sps;
 pub mod stream;
 #[cfg(target_os = "macos")]
 pub mod vt;
