@@ -27,8 +27,8 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Version => None,
         Verb::DiffBuilds(..) => Some("`diff-builds` installs builds from this machine's files"),
         Verb::Checkpoint(..)
-        | Verb::Snapshot(..)
-        | Verb::Screenshot(..)
+        | Verb::Layout(..)
+        | Verb::Screen(..)
         | Verb::Tap(..)
         | Verb::Drag(..)
         | Verb::Pinch(..)
@@ -69,10 +69,8 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Expect(..)
         | Verb::Profile(..)
         | Verb::Release
-        | Verb::Resume
         | Verb::Bug(..)
         | Verb::Mcp
-        | Verb::Expose(..)
         | Verb::Perf
         | Verb::Storage(..)
         | Verb::Drain(..)
@@ -150,28 +148,19 @@ pub fn run(cli: Cli) -> ExitCode {
             }
         },
         Verb::Mcp => crate::mcp::run(cli.device),
-        Verb::Expose(ExposeVerb { app, list }) => crate::expose::run(cli.device, &app, list),
         Verb::Live(LiveVerb { port, notify_link }) => crate::live::run(port, notify_link),
-        Verb::Screenshot(ScreenshotVerb {
-            compare,
-            diff_image,
-            ..
-        }) if compare.len() == 2 => {
-            let compared = read_picture(&compare[0]).and_then(|b| {
-                let a = read_picture(&compare[1])?;
-                compared(&b, &a, diff_image.as_deref())
-            });
-            match compared {
-                Ok(text) => {
-                    println!("{text}");
-                    ExitCode::SUCCESS
-                }
-                Err(why) => {
-                    eprintln!("error: {why}");
-                    ExitCode::from(1)
-                }
+        Verb::Screen(ScreenVerb {
+            command: ScreenCommand::Resolve(resolve),
+        }) => match resolve_file(&resolve.screenshot, &resolve.string) {
+            Ok(text) => {
+                println!("{text}");
+                ExitCode::SUCCESS
             }
-        }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::SUCCESS
+            }
+        },
         Verb::Init(InitVerb {
             dry_run,
             remove: true,
@@ -239,13 +228,6 @@ pub fn run(cli: Cli) -> ExitCode {
                 eprintln!("error: cannot start the async runtime");
                 return ExitCode::from(1);
             };
-            let ask = match ask_env() {
-                Ok(a) => a,
-                Err(message) => {
-                    eprintln!("error: {message}");
-                    return ExitCode::from(2);
-                }
-            };
             let globals = Globals {
                 device: cli.device,
                 json: cli.json,
@@ -257,12 +239,8 @@ pub fn run(cli: Cli) -> ExitCode {
                     .into_iter()
                     .chain(cli.net.then(|| "net".to_string()))
                     .collect(),
-                share: cli.share,
                 display: display_mode(&cli.display),
-                approval: None,
-                approved: None,
                 files: files_folder(),
-                ask,
                 folder: None,
                 mcp: false,
                 reach: false,
@@ -335,46 +313,15 @@ pub(crate) struct Globals {
     pub expect_change: Option<u64>,
     /// Standing orders for the call (decision D150).
     pub expect: Vec<String>,
-    pub share: bool,
     pub display: DisplayMode,
-    pub approval: Option<Approval>,
     /// The one folder `files` copies from and to, from `PHONEDRIVER_FILES`.
     pub files: Option<std::path::PathBuf>,
-    /// What the human approved, so the daemon runs the action only if the screen still shows it (decision D104).
-    pub approved: Option<crate::wire::Approved>,
-    pub ask: Vec<Category>,
     /// Where `paths/` is looked for (decision D118): the MCP server's folder, else the working directory.
     pub folder: Option<PathBuf>,
     /// The call is the MCP server's.
     pub mcp: bool,
     /// The steps are a `do`: one whose control is not on screen looks for the way to it.
     pub reach: bool,
-}
-
-/// The opt-in categories of tap the human wants to be asked about, from `PHONEDRIVER_ASK` (decision D30). A name that
-/// is not one of them is an error: a typo must not leave a category unguarded without saying so.
-pub(crate) fn parse_ask(env: Option<&str>) -> Result<Vec<Category>, String> {
-    let mut ask = Vec::new();
-    for word in env.unwrap_or_default().split(',').map(str::trim) {
-        if word.is_empty() {
-            continue;
-        }
-        let Some(category) = Category::from_opt_in(word) else {
-            let valid: Vec<_> = Category::OPT_IN.iter().map(|c| c.name()).collect();
-            return Err(format!(
-                "PHONEDRIVER_ASK has \"{word}\", which is not a category; use a comma list of {}",
-                valid.join(", ")
-            ));
-        };
-        if !ask.contains(&category) {
-            ask.push(category);
-        }
-    }
-    Ok(ask)
-}
-
-pub(crate) fn ask_env() -> Result<Vec<Category>, String> {
-    parse_ask(std::env::var("PHONEDRIVER_ASK").ok().as_deref())
 }
 
 pub(crate) fn display_mode(name: &str) -> DisplayMode {
@@ -389,67 +336,6 @@ pub(crate) fn put_display(params: &mut Value, display: DisplayMode) {
     if display == DisplayMode::Hidden {
         params["display"] = json!("hidden");
     }
-}
-
-/// The guard's answer that does not come from asking: `--autonomous`, or `PHONEDRIVER_GUARD=off` for the whole process.
-pub(super) fn guard_override(
-    verb: &Verb,
-    given: Option<Approval>,
-    env: Option<&str>,
-) -> Option<Approval> {
-    let flag = matches!(
-        verb,
-        Verb::Tap(TapVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Type(TypeVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Swipe(SwipeVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Drag(DragVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Pinch(PinchVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Scroll(ScrollVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Clear(ClearVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Set(SetVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Press(PressVerb {
-            autonomous: true,
-            ..
-        }) | Verb::Files(FilesVerb {
-            autonomous: true,
-            ..
-        })
-    );
-    if flag || guard_off(env) {
-        Some(Approval::Autonomous)
-    } else {
-        given
-    }
-}
-
-pub(super) fn guard_off(env: Option<&str>) -> bool {
-    env.is_some_and(|v| v.eq_ignore_ascii_case("off"))
-}
-
-/// `force` on a shell or setting call: the flag, or `PHONEDRIVER_GUARD=off`, with which the person turned off every
-/// check that stands between the agent and a physical device.
-pub(super) fn forced(force: bool, env: Option<&str>) -> bool {
-    force || guard_off(env)
-}
-
-pub(super) fn guard_env() -> Option<String> {
-    std::env::var("PHONEDRIVER_GUARD").ok()
 }
 
 /// The text of a `type --secret`, read before any connection is made so a usage error types nothing.
@@ -563,25 +449,13 @@ pub(super) fn on_device(g: &Globals, mut params: Value) -> Value {
     if let Some(d) = &g.device {
         params["device"] = json!(d);
     }
-    if g.share {
-        params["share"] = json!(true);
-    }
     put_display(&mut params, g.display);
     params
 }
 
 /// What `act` is sent for `action`: the guard's word, the waits and the orders the command line gave, on its device.
-pub(super) fn act_params(g: &Globals, approval: Option<Approval>, action: Value) -> Value {
+pub(super) fn act_params(g: &Globals, action: Value) -> Value {
     let mut p = json!({"action": action, "settle": !g.no_settle});
-    if let Some(a) = approval {
-        p["approval"] = json!(a);
-    }
-    if let Some(shown) = &g.approved {
-        p["approved"] = json!(shown);
-    }
-    if !g.ask.is_empty() {
-        p["ask"] = json!(g.ask);
-    }
     if let Some(t) = g.timeout {
         p["timeout_ms"] = json!(t);
     }

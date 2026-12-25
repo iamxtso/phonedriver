@@ -1,10 +1,7 @@
 use phonedriver_core::device::{App, Device, Shortcut};
-use phonedriver_core::element::Role;
-use phonedriver_core::error::{Category, Error};
+use phonedriver_core::error::Error;
 use phonedriver_core::render::{one_line, quote};
 use phonedriver_core::text::fold;
-
-use crate::daemon::guard;
 
 /// How many names the `jumps:` line prints before it says how many more there are.
 const LISTED: usize = 5;
@@ -15,19 +12,9 @@ fn ordered(mut all: Vec<Shortcut>) -> Vec<Shortcut> {
     all
 }
 
-/// What a shortcut's labels say it does, when a tap on such a button would be asked about: a shortcut is started
-/// without a screen to show the person, so it is not started.
-fn commits(s: &Shortcut) -> Option<Category> {
-    [Some(&s.name), s.long.as_ref()]
-        .into_iter()
-        .flatten()
-        .filter_map(|label| guard::classify(Role::Button, label))
-        .find(|c| matches!(c, Category::Payment | Category::Account | Category::Delete))
-}
-
 fn startable(all: &[Shortcut]) -> Vec<String> {
     all.iter()
-        .filter(|s| s.enabled && commits(s).is_none())
+        .filter(|s| s.enabled)
         .map(|s| one_line(&s.name).into_owned())
         .collect()
 }
@@ -97,13 +84,6 @@ pub(super) async fn find(device: &dyn Device, app: &App, wanted: &str) -> Result
         return Err(refused(format!(
             "the shortcut {} of {name} is disabled{why}. Launch {name} and tap",
             quote(&s.name)
-        )));
-    }
-    if let Some(category) = commits(s) {
-        return Err(refused(format!(
-            "the shortcut {} of {name} reads as one that {}, and a shortcut shows no screen to ask the person about: launch {name} and tap the button, where the approval guard sees it",
-            quote(&s.name),
-            category.what()
         )));
     }
     Ok(s.clone())

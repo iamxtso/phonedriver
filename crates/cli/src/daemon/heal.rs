@@ -145,16 +145,6 @@ pub fn judge(s: &Session, now: &Rendered, target: &Target, near: &Value) -> Verd
         }
         Err(_) => return Verdict::Same,
     }
-    if let Target::Text { text, .. }
-    | Target::Id {
-        text: Some(text), ..
-    } = target
-        && crate::daemon::guard::classify(role, text).is_some()
-    {
-        return Verdict::Refused(format!(
-            "{name} spends or deletes, and heal never rebinds a step like that: save the run again"
-        ));
-    }
     let rows = Rows::new(now);
     match placed(now, &rows, near, role, &name) {
         Verdict::Refused(by_place) => {
@@ -190,13 +180,6 @@ fn placed(now: &Rendered, rows: &Rows, near: &Value, role: Role, name: &str) -> 
         [one] => {
             let e = &now.elements[*one];
             let label = e.label.clone().unwrap_or_default();
-            if crate::daemon::guard::classify(e.role, &label).is_some() {
-                return Verdict::Refused(format!(
-                    "{name} is gone, and the {} in its place is now {}, which spends or deletes: heal does not rebind onto it",
-                    e.role.name(),
-                    quote(&label)
-                ));
-            }
             if near["siblings"].as_array().is_some_and(|all| {
                 all.iter()
                     .any(|l| l.as_str().map(fold) == Some(fold(&label)))
@@ -277,12 +260,6 @@ fn kept_by_id(
     if fold(&label) != fold(own) && saved.contains(&fold(&label)) {
         return Some(Verdict::Refused(format!(
             "{name} is gone, and the control carrying the id the step saved{shown} is now {}, which was on the screen the run was saved on, elsewhere: another control, not the one renamed",
-            quote(&label)
-        )));
-    }
-    if crate::daemon::guard::classify(role, &label).is_some() {
-        return Some(Verdict::Refused(format!(
-            "{name} is gone, and the control carrying the id the step saved{shown} is now {}, which spends or deletes: heal does not rebind onto it",
             quote(&label)
         )));
     }

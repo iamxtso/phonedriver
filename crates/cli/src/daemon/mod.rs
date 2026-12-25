@@ -15,25 +15,20 @@ pub mod envlock;
 pub mod farm;
 pub mod files;
 mod forks;
-pub mod guard;
 pub mod heal;
-pub mod human;
+pub mod inputs;
 pub mod ios;
 pub mod journal;
-pub mod ledger;
 pub mod notify;
 pub mod originals;
-pub mod policy;
 pub mod progress;
 pub mod rpc;
-pub mod scope;
 pub mod secret_field;
 pub(crate) mod secrets;
 pub mod session;
 pub mod shell;
 pub mod socket;
 pub mod sources;
-pub mod stop;
 pub mod trace;
 #[cfg(feature = "android")]
 mod transports;
@@ -51,7 +46,6 @@ use std::time::Duration;
 use async_trait::async_trait;
 use phonedriver_core::device::{Capabilities, Device, DisplayMode, lane_of};
 use phonedriver_core::error::{DeviceSummary, Error, Op, can_be_started};
-use phonedriver_core::scope::AppScope;
 use serde_json::{Value, json};
 use tokio::io::split;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -77,6 +71,8 @@ pub const ACTOR_METHODS: &[&str] = &[
     "release",
     "snapshot",
     "screenshot",
+    "layout",
+    "screen",
     "act",
     "wait",
     "check",
@@ -406,6 +402,8 @@ fn repeatable(method: &str, params: &Value) -> Option<Call> {
     Some(match method {
         "snapshot" => Call::Snapshot(rpc::params(params).ok()?),
         "screenshot" => Call::Screenshot(rpc::params(params).ok()?),
+        "layout" => Call::Layout(rpc::params(params).ok()?),
+        "screen" => Call::Screen(rpc::params(params).ok()?),
         "find" => Call::Find(rpc::params(params).ok()?),
         "where" => Call::Where(rpc::params(params).ok()?),
         "wait" => Call::Wait(rpc::params(params).ok()?),
@@ -458,7 +456,7 @@ fn unread_line(unread: phonedriver_core::raw::Unread, device: &str, app: &str) -
 }
 
 pub struct Daemon {
-    source: Arc<policy::Gated>,
+    source: Arc<dyn DeviceSource>,
     home: PathBuf,
     actors: Mutex<HashMap<String, actor::Handle>>,
     /// The connections open now of command lines on the session `default`, by process, and whether one was told it
@@ -476,13 +474,7 @@ pub struct Daemon {
     orders: Mutex<HashMap<String, Vec<String>>>,
     secrets: Arc<secrets::Secrets>,
     notices: Arc<notify::Desk>,
-    ledger: Arc<ledger::Ledger>,
-    scope: Option<Arc<AppScope>>,
     watchers: Arc<watch::Watchers>,
-    stops: Arc<stop::Stops>,
-    /// The devices a person took over on the live page, and the session that took each (decision D172).
-    taken: Mutex<HashMap<String, String>>,
-    handed: Notify,
     agents: Mutex<std::collections::HashSet<String>>,
     connections: AtomicUsize,
     greeted: AtomicUsize,
@@ -490,9 +482,6 @@ pub struct Daemon {
     last_activity: Mutex<Instant>,
     prune_every_ms: AtomicU64,
     stop: Notify,
-    human: String,
-    /// The connections that watch with the human token: a question is shown only while one is open (decision D1160).
-    pages: AtomicUsize,
     /// One `fork` at a time: a copy still booting is not yet in `forks.json`, and another `fork --stop` would take it
     /// for the AVD's own emulator and stop it (decision D1163).
     forking: tokio::sync::Mutex<()>,
@@ -508,50 +497,24 @@ impl Daemon {
         config: Config,
         trace: TraceOptions,
     ) -> Arc<Daemon> {
-        Self::start(
-            source,
-            config,
-            trace,
-            Vec::new(),
-            policy::Policy::default(),
-            None,
-        )
+        Self::start(source, config, trace)
     }
 
-    /// `apps_under_test` are packages the person named outside the tools; on a physical device they count as theirs
-    /// for `apps clear`, `uninstall`, `grant`, `revoke` and `launch --grant`, like an app phonedriver installed.
-    /// `app_scope` limits every device to those apps (decision D102).
     pub fn start(
         source: Arc<dyn DeviceSource>,
         config: Config,
         trace: TraceOptions,
-        apps_under_test: Vec<String>,
-        policy: policy::Policy,
-        app_scope: Option<AppScope>,
     ) -> Arc<Daemon> {
         prune(&config.home);
-        let source = Arc::new(policy::Gated::new(source, policy));
         let secrets = Arc::<secrets::Secrets>::default();
         let notices = notify::Desk::new(source.clone(), secrets.clone(), config.home.clone());
         let watchers = Arc::new(watch::Watchers::default());
-        let human = human::mint();
         Arc::new(Daemon {
-            stops: Arc::new(stop::Stops::load(
-                &config.home,
-                notices.clone(),
-                watchers.clone(),
-            )),
             notices,
             source,
             traces: Traces::new(config.home.join("traces"), trace),
-            ledger: Arc::new(
-                ledger::Ledger::new(&config.home).with_apps_under_test(apps_under_test),
-            ),
             home: config.home,
-            scope: app_scope.map(Arc::new),
             watchers,
-            taken: Mutex::default(),
-            handed: Notify::new(),
             actors: Mutex::default(),
             default_lines: Mutex::default(),
             told_shared: AtomicBool::new(false),
@@ -568,8 +531,6 @@ impl Daemon {
             last_activity: Mutex::new(Instant::now()),
             prune_every_ms: AtomicU64::new(PRUNE_EVERY.as_millis() as u64),
             stop: Notify::new(),
-            human,
-            pages: AtomicUsize::new(0),
             forking: tokio::sync::Mutex::new(()),
         })
     }
@@ -592,12 +553,6 @@ impl Daemon {
 
     pub fn shutdown(&self) {
         self.stop.notify_one();
-    }
-
-    /// What a connection presents as `human` to act as the person on the live page (decision D1160), kept in
-    /// `human::file` for `phonedriver live`.
-    pub fn human_token(&self) -> &str {
-        &self.human
     }
 
     /// What a watcher is told, from now on.
@@ -746,23 +701,6 @@ impl Daemon {
                                "others": others, "hint": hint}),
                     ));
                 }
-                let wanted = params["app_scope"].as_str().unwrap_or_default();
-                let held = self.scope.as_ref().map(|s| s.list());
-                if !wanted.is_empty() && held.as_deref() != Some(wanted) {
-                    return Err(RpcError::new(
-                        rpc::SCOPE_MISMATCH,
-                        match held {
-                            Some(held) => format!(
-                                "the daemon running was started with the app scope {held}, and this client asks for {wanted}"
-                            ),
-                            None => format!(
-                                "the daemon running was started without an app scope, and this client asks for {wanted}"
-                            ),
-                        },
-                        json!({"code_name": "scope_mismatch",
-                               "hint": "Run `phonedriver daemon stop`, then try again: the next command starts a daemon with the scope this client has."}),
-                    ));
-                }
                 if matches!(params["client"].as_str(), Some("mcp" | "sdk")) {
                     self.agents
                         .lock()
@@ -813,127 +751,12 @@ impl Daemon {
                     .iter()
                     .filter_map(|id| self.inspected(id, &secrets).map(|(e, _)| e))
                     .collect();
-                let stopped: Vec<Value> = self
-                    .stops
-                    .all()
-                    .into_iter()
-                    .map(|(device, s)| json!({"kind": "stopped", "device": device, "stopped": true, "on": s.on, "at": s.at}))
-                    .collect();
                 Ok(json!({
                     "devices": watch::shown(&self.devices_of_the_farm(false, Asked::All).await?),
-                    "stopped": stopped,
-                    "approvals": self.watchers.open(),
                     "recent": recent,
                     "inspect": inspect,
                 }))
             }
-            "approval_ask" => {
-                let id = self.resolve(params["device"].as_str()).await?;
-                let mut question = params.clone();
-                if let Some(o) = question.as_object_mut() {
-                    o.remove("session");
-                    o.remove("device");
-                }
-                let answer = match self.watchers.ask(&id, question, &self.pages).await {
-                    watch::Answer::Allow => "allow",
-                    watch::Answer::Decline => "decline",
-                    watch::Answer::Nobody => "nobody",
-                };
-                Ok(json!({"answer": answer}))
-            }
-            "stop" => {
-                let id = self.resolve(params["device"].as_str()).await?;
-                let at: String = params["at"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .chars()
-                    .filter(|c| c.is_ascii_digit() || *c == ':')
-                    .take(8)
-                    .collect();
-                let stopped = self.stops.stop(
-                    &id,
-                    stop::Stop {
-                        on: phonedriver_core::error::StoppedOn::Page,
-                        at,
-                    },
-                );
-                Ok(json!({"device": id, "stopped": true, "already": !stopped}))
-            }
-            "resume" => {
-                let id = self.resolve(params["device"].as_str()).await?;
-                let Some(stopped) = self.stops.get(&id) else {
-                    return Ok(json!({"device": id, "resumed": false}));
-                };
-                let by = resumed_by(&id, &stopped, params)?;
-                self.began(session, method, params, &id);
-                let Some(was) = self.stops.resume(&id) else {
-                    return Ok(json!({"device": id, "resumed": false}));
-                };
-                let lanes: Vec<String> = self
-                    .actors
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .keys()
-                    .filter(|a| lane_of(a).0 == lane_of(&id).0)
-                    .cloned()
-                    .collect();
-                for lane in lanes {
-                    if let Err(e) = self
-                        .send(&lane, session, false, DisplayMode::Main, Call::Resume)
-                        .await
-                    {
-                        eprintln!("resumed {lane}, and the device was not told: {e}");
-                    }
-                }
-                Ok(
-                    json!({"device": id, "resumed": true, "on": was.on, "at": was.at, "by": by,
-                    "summary": format!("resumed: allowed by {by}")}),
-                )
-            }
-            "takeover" => {
-                let id = self.resolve(params["device"].as_str()).await?;
-                if params["on"] == false {
-                    self.hand_back(&id, session).await;
-                    return Ok(json!({"device": id, "taken": false}));
-                }
-                self.send(&id, session, false, DisplayMode::Main, Call::Take)
-                    .await?;
-                self.taken
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(id.clone(), session.to_string());
-                self.watchers.tell(
-                    json!({"kind": "takeover", "device": id, "on": true, "session": session}),
-                );
-                Ok(json!({"device": id, "taken": true}))
-            }
-            "person" => {
-                let id = self.resolve(params["device"].as_str()).await?;
-                let input: crate::wire::PersonInput =
-                    serde_json::from_value(params["input"].clone())
-                        .map_err(|e| RpcError::invalid_params(e.to_string()))?;
-                let ours = self
-                    .taken
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .get(&id)
-                    .is_some_and(|s| s == session);
-                if !ours {
-                    return Err(Error::Refused {
-                        detail: "this page has not taken the phone over".into(),
-                    }
-                    .into());
-                }
-                self.send(&id, session, false, DisplayMode::Main, Call::Person(input))
-                    .await?;
-                Ok(json!({}))
-            }
-            "approval_answer" => Ok(json!({
-                "answered": self.watchers.answer(
-                    params["id"].as_str().unwrap_or_default(),
-                    params["allow"] == true,
-                )
-            })),
             "shutdown" => {
                 let mut reply = self.end_profiles().await;
                 reply["pid"] = json!(std::process::id());
@@ -952,20 +775,7 @@ impl Daemon {
             "farm_down" => Ok(self.farm_down()),
             "farm_status" => Ok(self.farm_status()),
             "device" => Ok(json!({"device": self.resolve(params["device"].as_str()).await?})),
-            "hidden" => {
-                let extra: Vec<String> = params["ids"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|v| v.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let hidden = self.source.hidden(&extra).await?;
-                Ok(
-                    json!({"count": hidden.count, "ids": hidden.ids, "unanswered": hidden.unanswered}),
-                )
-            }
+            "hidden" => Ok(json!({"count": 0, "ids": [], "unanswered": 0})),
             "boot" => Ok(self.boot(params["name"].as_str()).await?),
             "fork" => Ok(self.fork(session, rpc::params(params)?).await?),
             "fork_list" => Ok(self.fork_list().await?),
@@ -1013,6 +823,8 @@ impl Daemon {
                     "release" => Call::Release,
                     "snapshot" => Call::Snapshot(rpc::params(params)?),
                     "screenshot" => Call::Screenshot(rpc::params(params)?),
+                    "layout" => Call::Layout(rpc::params(params)?),
+                    "screen" => Call::Screen(rpc::params(params)?),
                     "find" => Call::Find(rpc::params(params)?),
                     "where" => Call::Where(rpc::params(params)?),
                     "apps" => Call::Apps,
@@ -1159,9 +971,7 @@ impl Daemon {
                 }
                 self.began(session, method, params, &id);
                 let sending = Instant::now();
-                let sent = self
-                    .send(&id, session, common.share, common.display, call)
-                    .await;
+                let sent = self.send(&id, session, common.display, call).await;
                 let reply = match sent {
                     // The replay that stopped on `device offline` had typed; its next screenshot was what failed.
                     Err(e) if id.starts_with("android:") && dropped(&e) => {
@@ -1173,7 +983,7 @@ impl Daemon {
                         ));
                         let id = self.resolve(Some(&id)).await?;
                         let earlier = call.resume_wait(sending.elapsed());
-                        self.send(&id, session, common.share, common.display, call)
+                        self.send(&id, session, common.display, call)
                             .await
                             .map_err(|e| actor::waited_before(earlier, e))?
                     }
@@ -1515,10 +1325,6 @@ impl Daemon {
                 self.source.clone(),
                 self.home.clone(),
                 self.secrets.clone(),
-                self.ledger.clone(),
-                self.scope.clone(),
-                self.notices.clone(),
-                self.stops.clone(),
             )
         };
         let mut actors = self.actors.lock().unwrap_or_else(|e| e.into_inner());
@@ -1529,92 +1335,13 @@ impl Daemon {
         handle.jobs.clone()
     }
 
-    /// Gives a device a person took over back to the agents: their calls that waited go on (decision D172).
-    async fn hand_back(&self, id: &str, session: &str) {
-        let ours = self
-            .taken
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .is_some_and(|s| s == session);
-        if !ours {
-            return;
-        }
-        let _ = self
-            .send(id, session, false, DisplayMode::Main, Call::HandBack)
-            .await;
-        self.taken
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        self.handed.notify_waiters();
-        self.watchers
-            .tell(json!({"kind": "takeover", "device": id, "on": false, "session": session}));
-    }
-
-    /// Waits while a person other than `session` has `id` taken over, and says so once. A client that goes away or
-    /// cancels stops waiting, and the actor then runs nothing of the call (D1223).
-    async fn wait_for_the_person(&self, id: &str, session: &str) {
-        let mut said = false;
-        loop {
-            let handed = self.handed.notified();
-            tokio::pin!(handed);
-            handed.as_mut().enable();
-            let held = self
-                .taken
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(id)
-                .is_some_and(|s| s != session);
-            if !held {
-                return;
-            }
-            if !said {
-                said = true;
-                progress::say(
-                    "a person has taken this phone over on the live page; this call waits until they hand it back"
-                        .into(),
-                );
-            }
-            tokio::select! {
-                () = handed => {}
-                () = progress::gone() => return,
-            }
-        }
-    }
-
     async fn send(
         &self,
         id: &str,
         session: &str,
-        share: bool,
         display: DisplayMode,
         call: Call,
     ) -> Result<Value, Error> {
-        if !matches!(
-            call,
-            Call::Take
-                | Call::HandBack
-                | Call::Person(_)
-                | Call::Attach
-                | Call::Release
-                | Call::Forget
-                | Call::ProfileEnd
-                | Call::Teach(crate::wire::TeachParams { stop: true, .. })
-        ) {
-            self.wait_for_the_person(id, session).await;
-        }
-        if !matches!(
-            call,
-            Call::Release
-                | Call::Forget
-                | Call::ProfileEnd
-                | Call::Attach
-                | Call::HandBack
-                | Call::Resume
-        ) {
-            self.stops.check(id)?;
-        }
         let (reply, rx) = oneshot::channel();
         let gone = || Error::DeviceGone { id: id.to_string() };
         let display = match lane_of(id) {
@@ -1626,25 +1353,10 @@ impl Daemon {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .contains(session);
-        let refused = (!share && call.takes_the_lease())
-            .then(|| {
-                let actors = self.actors.lock().unwrap_or_else(|e| e.into_inner());
-                actors
-                    .get(id)
-                    .filter(|a| !a.jobs.is_closed())?
-                    .held
-                    .borrow()
-                    .refuses(id, session)
-            })
-            .flatten();
-        if let Some(busy) = refused {
-            return Err(busy);
-        }
         self.actor(id)
             .send(Job {
                 session: session.to_string(),
                 terminal,
-                share,
                 display,
                 call,
                 tell: progress::sink(),
@@ -1671,15 +1383,6 @@ impl Daemon {
             Err(Error::NeedsUser { action }) => {
                 (action.message(), notify::first_sentence(&action.hint()))
             }
-            Err(Error::NeedsApproval {
-                label,
-                category,
-                app,
-                ..
-            }) => (
-                format!("approval {label}"),
-                phonedriver_core::error::needs_approval(label, app.as_deref(), *category, &[]),
-            ),
             Err(_) => return,
         };
         self.notices.tell(id, need, what);
@@ -1773,7 +1476,6 @@ impl Daemon {
                     hidden_display,
                     profile,
                     connected: held.device.is_some(),
-                    stopped: self.stops.get(&l.id),
                     not_answering: self.source.unanswered(&l.id),
                 });
             }
@@ -1787,18 +1489,10 @@ impl Daemon {
         self.serve_on(listener).await
     }
 
-    /// Writes this daemon's human token when called, so only a daemon that holds the socket ever replaces the one
-    /// `phonedriver live` reads: a second daemon that lost the bind never gets here (decision D1160).
     pub fn serve_on(
         self: Arc<Self>,
         listener: socket::Listener,
     ) -> impl std::future::Future<Output = std::io::Result<()>> {
-        if let Err(e) = human::keep(&self.home, &self.human) {
-            eprintln!(
-                "cannot write {}: {e}; the live page cannot answer questions or take a phone over",
-                human::file(&self.home).display()
-            );
-        }
         self.accept(listener)
     }
 
@@ -1863,16 +1557,13 @@ impl Daemon {
         let mut greeted = false;
         let mut watching: Option<watch::Watching> = None;
         let mut video: Option<(mpsc::Receiver<video::Note>, AbortOnDrop)> = None;
-        let mut took: Vec<(String, String)> = Vec::new();
         let mut pinned: Vec<(String, String)> = Vec::new();
         let mut shaped: Vec<(String, String)> = Vec::new();
         let mut profiles: Vec<(String, String)> = Vec::new();
         let mut queued: Option<String> = None;
         let mut hung_up = false;
         let mut legs = farm::Legs::default();
-        let mut human = false;
         let mut hello: Option<Value> = None;
-        let mut a_page = false;
         let mut default_line: Option<u64> = None;
         loop {
             if hung_up {
@@ -1895,10 +1586,7 @@ impl Daemon {
                 }
                 events = async { watching.as_mut().unwrap().next(|| self.watch_devices()).await }, if watching.is_some() => {
                     let mut dead = false;
-                    for mut event in events {
-                        if !human {
-                            human::unanswerable(&mut event);
-                        }
+                    for event in events {
                         let note = json!({"jsonrpc": "2.0", "method": "watch", "params": event});
                         if write.write_all(format!("{note}\n").as_bytes()).await.is_err() {
                             dead = true;
@@ -1921,43 +1609,19 @@ impl Daemon {
                         .as_str()
                         .unwrap_or("default")
                         .to_string();
-                    let was_human = human;
-                    human |= human::presented(&mut req.params, &self.human);
                     if req.method == "hello" {
                         mcp |= req.params["client"] == "mcp";
                         sdk |= req.params["client"] == "sdk";
                         wants_progress = req.params["progress"] == true;
                         hello = Some(req.params.clone());
                     }
-                    if let Some(said) = hello
-                        .as_ref()
-                        .filter(|_| req.method == "hello" || human != was_human)
-                    {
-                        let mut said = said.clone();
-                        if human {
-                            said["human"] = json!(true);
-                        }
-                        legs.remember_hello(&said);
+                    if let Some(said) = hello.as_ref().filter(|_| req.method == "hello") {
+                        legs.remember_hello(said);
                     }
                     if let Some(named) = req.params["session"].as_str()
                         && !sessions.iter().any(|s| s == named)
                     {
                         sessions.push(named.to_string());
-                    }
-                    if mcp && req.method == "resume" {
-                        req.params["how"] = json!(FROM_AN_AGENTS_CLIENT);
-                    }
-                    if !human && human::only_the_person(&req.method, &req.params) {
-                        let refused = RpcError::from(Error::Refused {
-                            detail:
-                                "only the live page takes a phone over, answers its questions or lets the agent go on from the page"
-                                    .into(),
-                        });
-                        let out = format!("{}\n", rpc::reply(&req.id, Err(refused)));
-                        if write.write_all(out.as_bytes()).await.is_err() {
-                            break;
-                        }
-                        continue;
                     }
                     let (sink, mut said) = tokio::sync::mpsc::unbounded_channel();
                     let attach = req.params["attach"] == true;
@@ -1999,10 +1663,7 @@ impl Daemon {
                                     Ok(farm::Target::Local) => {
                                         (self.call(&session, &req.method, req.params).await, false)
                                     }
-                                    Ok(farm::Target::Host { host, mut params }) => {
-                                        if human {
-                                            params["human"] = json!(true);
-                                        }
+                                    Ok(farm::Target::Host { host, params }) => {
                                         let params =
                                             if matches!(req.method.as_str(), "act" | "batch") {
                                                 self.with_orders(&session, &params)
@@ -2083,16 +1744,6 @@ impl Daemon {
                     if req.method == "watch" && !remote && self.farm.is_up() {
                         self.merge_watch(&mut legs, &session, &mut result).await;
                     }
-                    if req.method == "watch"
-                        && !human
-                        && let Ok(state) = &mut result
-                    {
-                        state["approvals"]
-                            .as_array_mut()
-                            .into_iter()
-                            .flatten()
-                            .for_each(human::unanswerable);
-                    }
                     while let Ok(message) = said.try_recv() {
                         if watched {
                             let mut told = json!(message);
@@ -2158,20 +1809,8 @@ impl Daemon {
                             profiles.push(made);
                         }
                     }
-                    if req.method == "takeover"
-                        && !remote
-                        && let Ok(r) = &result
-                        && r["taken"] == true
-                        && let Some(device) = r["device"].as_str()
-                    {
-                        took.push((device.to_string(), session.clone()));
-                    }
                     if let (Some(rx), Ok(state)) = (subscribed, &result) {
                         watching = Some(watch::Watching::new(rx, &state["devices"]));
-                    }
-                    if human && watching.is_some() && !a_page {
-                        a_page = true;
-                        self.pages.fetch_add(1, Ordering::SeqCst);
                     }
                     if req.method == "hello" && result.is_ok() && !greeted {
                         greeted = true;
@@ -2214,12 +1853,6 @@ impl Daemon {
                 }
             }
         }
-        if a_page {
-            self.pages.fetch_sub(1, Ordering::SeqCst);
-        }
-        for (device, session) in took {
-            self.hand_back(&device, &session).await;
-        }
         for (device, session) in pinned {
             self.put_back_abandoned_pin(&device, &session).await;
         }
@@ -2260,10 +1893,7 @@ impl Daemon {
             values: Default::default(),
             scoped: true,
         });
-        match self
-            .send(device, session, false, DisplayMode::Main, restore)
-            .await
-        {
+        match self.send(device, session, DisplayMode::Main, restore).await {
             Ok(r) => eprintln!(
                 "the client that pinned the environment of {device} went away: {}",
                 r["line"].as_str().unwrap_or_default()
@@ -2281,10 +1911,7 @@ impl Daemon {
             clear: true,
             ..Default::default()
         });
-        match self
-            .send(device, session, false, DisplayMode::Main, clear)
-            .await
-        {
+        match self.send(device, session, DisplayMode::Main, clear).await {
             Ok(_) => eprintln!(
                 "the client that put {device} on a network for a run went away: its network is the device's own again"
             ),
@@ -2297,7 +1924,7 @@ impl Daemon {
     /// A replay made a profile for its run and its connection went without removing it (D617).
     async fn remove_abandoned_profile(&self, device: &str, session: &str) {
         if let Err(e) = self
-            .send(device, session, false, DisplayMode::Main, Call::ProfileEnd)
+            .send(device, session, DisplayMode::Main, Call::ProfileEnd)
             .await
         {
             eprintln!(
@@ -2321,7 +1948,7 @@ impl Daemon {
             .collect();
         let mut reply = json!({});
         for id in lanes {
-            let call = self.send(&id, "daemon", false, DisplayMode::Main, Call::ProfileEnd);
+            let call = self.send(&id, "daemon", DisplayMode::Main, Call::ProfileEnd);
             let why = match tokio::time::timeout(PROFILE_END_LIMIT, call).await {
                 Ok(Ok(r)) => {
                     gather_profiles(&mut reply, &r);
@@ -2378,10 +2005,7 @@ impl Daemon {
             .collect();
         let mut replies = Vec::new();
         for id in ids {
-            if let Ok(reply) = self
-                .send(&id, session, false, DisplayMode::Main, call())
-                .await
-            {
+            if let Ok(reply) = self.send(&id, session, DisplayMode::Main, call()).await {
                 replies.push(reply);
             }
         }
@@ -2461,38 +2085,4 @@ fn set_stopped(stop: &Value, reply: &Value, simulator: bool) -> RpcError {
         }
     }
     RpcError::new(code, message, data)
-}
-
-const FROM_AN_AGENTS_CLIENT: &str = "mcp";
-
-/// Who let a stopped agent go on (decisions D238, D255). From an agent's MCP client only the person's word does: the
-/// answer to the question the client showed them, which must be about this stop, or the agent's word that the person
-/// said yes. The CLI says whether it ran in a terminal; without one it is an agent passing on the person's word.
-fn resumed_by(id: &str, stopped: &stop::Stop, params: &Value) -> Result<&'static str, Error> {
-    match params["how"].as_str() {
-        Some(FROM_AN_AGENTS_CLIENT) => {}
-        Some("page") => return Ok("the live page"),
-        Some("terminal") => return Ok("a terminal"),
-        _ => return Ok("the agent's word that the person agreed"),
-    }
-    let label = format!("Let the agent use {id} again");
-    let details = vec![stopped.detail()];
-    let approval = serde_json::from_value::<crate::wire::Approval>(params["approval"].clone()).ok();
-    let approved = serde_json::from_value::<crate::wire::Approved>(params["approved"].clone()).ok();
-    match (approval, approved) {
-        (Some(crate::wire::Approval::Autonomous), _) => {
-            Ok("the agent's word that the person agreed")
-        }
-        (Some(crate::wire::Approval::Once | crate::wire::Approval::Session), Some(shown))
-            if shown.label == label && shown.details == details =>
-        {
-            Ok("the person's answer to the agent's question")
-        }
-        _ => Err(Error::NeedsApproval {
-            label,
-            category: phonedriver_core::error::Category::Resume,
-            app: None,
-            details,
-        }),
-    }
 }

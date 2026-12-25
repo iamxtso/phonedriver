@@ -319,9 +319,6 @@ impl Replay {
                 if let Some(text) = c["request"].as_str() {
                     return format!("wait request:{text}");
                 }
-                if let Some(what) = c["human"]["what"].as_str() {
-                    return format!("wait for a person: {what}");
-                }
                 match (target(&c["appears"]), target(&c["gone"])) {
                     (appears, _) if !appears.is_empty() => format!("wait{appears}"),
                     (_, gone) if !gone.is_empty() => format!("wait gone:{}", gone.trim_start()),
@@ -472,7 +469,6 @@ impl Replay {
         act: &(dyn Fn(Value) -> Value + Sync),
         mut action: Value,
         on: &Value,
-        secret_field_only: Option<bool>,
         next: Option<Value>,
         saved: &Value,
     ) -> Result<Value, Failure> {
@@ -488,9 +484,6 @@ impl Replay {
         }
         if let Some(next) = next.as_ref().filter(|_| !submit) {
             params["next"] = next.clone();
-        }
-        if let Some(only) = secret_field_only {
-            params["secret_field_only"] = json!(only);
         }
         let mut r = client.call("act", params).await?;
         if typing && r["verified"] != true {
@@ -550,7 +543,7 @@ impl Replay {
         act: impl Fn(Value) -> Value + Sync,
         with: impl Fn(Value) -> Value + Sync,
         start: &tokio::sync::Barrier,
-        any_field: bool,
+        _any_field: bool,
     ) -> (Result<Value, Failure>, u64, Vec<String>) {
         let mut typed = Vec::new();
         start.wait().await;
@@ -558,14 +551,12 @@ impl Replay {
         let outcome = match step["method"].as_str() {
             Some("act") => match with_secret(&step["params"]["action"]) {
                 Ok((action, secret)) => {
-                    let field_only = (!secret.is_empty()).then_some(!any_field);
                     typed.extend(secret);
                     Replay::act(
                         &mut client,
                         &act,
                         action,
                         &step["on"],
-                        field_only,
                         None,
                         &step["expect"],
                     )
@@ -939,7 +930,6 @@ impl Replay {
                 (Some(what), _) => Err(refused(what)),
                 (None, Some("act")) => match with_secret(&step["params"]["action"]) {
                     Ok((action, secret)) => {
-                        let field_only = (!secret.is_empty()).then_some(!any_field);
                         typed.extend(secret);
                         let next =
                             self.screens
@@ -956,16 +946,9 @@ impl Replay {
                                 .as_str()
                                 .is_some_and(|id| id.starts_with("sim:")))
                         .then(|| (action.clone(), next.clone()));
-                        let first = Replay::act(
-                            client,
-                            act,
-                            action,
-                            &step["on"],
-                            field_only,
-                            next,
-                            &step["expect"],
-                        )
-                        .await;
+                        let first =
+                            Replay::act(client, act, action, &step["on"], next, &step["expect"])
+                                .await;
                         match (first, again) {
                             (Ok(mut r), Some((action, next))) if touch_was_dropped(&r) => {
                                 crate::client::doing(format!(
@@ -983,21 +966,11 @@ impl Replay {
                                         r["changed"] = json!(true);
                                         Ok(r)
                                     }
-                                    Ok(Touch::Dropped)
-                                        if r["summary"].as_str().is_some_and(|s| {
-                                            s.contains("approved by the human")
-                                        }) =>
-                                    {
-                                        Err(refused(
-                                            "the tap the person allowed drew nothing; it is not sent again, because it may have done what it was allowed to do: `snapshot` to see, and replay from this step with a new approval if it did not",
-                                        ))
-                                    }
                                     Ok(Touch::Dropped) => Replay::act(
                                         client,
                                         act,
                                         action,
                                         &step["on"],
-                                        field_only,
                                         next,
                                         &step["expect"],
                                     )
@@ -1020,21 +993,6 @@ impl Replay {
                         Err(refused(&why.message()))
                     }
                 },
-                (None, Some("wait"))
-                    if step["params"]["condition"]["human"].is_object()
-                        && !crate::client::can_ask_a_person() =>
-                {
-                    hint = Some(format!(
-                        "Run the replay in a terminal, or have the person do this by hand and replay with `--from {}`.",
-                        i + 2
-                    ));
-                    Err(refused(&format!(
-                        "a person is needed here, and this run has no terminal to ask them on: {}",
-                        step["params"]["condition"]["human"]["what"]
-                            .as_str()
-                            .unwrap_or_default()
-                    )))
-                }
                 (None, Some("assert")) => {
                     let mut params = bounded(step, since);
                     let folder = std::path::Path::new(&self.file)
@@ -1615,7 +1573,6 @@ fn bounded(step: &Value, since: std::time::Instant) -> Value {
         return params;
     };
     let asked = match step["method"].as_str() {
-        Some("wait") if params["condition"]["human"].is_object() => crate::wire::HANDOFF_TIMEOUT_MS,
         Some("wait") => phonedriver_core::settle::Config::action()
             .timeout
             .as_millis() as u64,

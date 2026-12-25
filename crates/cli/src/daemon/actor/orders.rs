@@ -15,9 +15,6 @@ pub(super) struct Standing {
     pub page: bool,
     pub next: Option<Target>,
     pub baseline: Option<Rendered>,
-    pub approval: Option<Approval>,
-    pub approved: Option<Box<Approved>>,
-    pub ask: Vec<Category>,
     pub timeout_ms: Option<u64>,
 }
 
@@ -30,9 +27,6 @@ impl Standing {
             page: leaves,
             next: p.next.as_ref().map(|n| n.target.clone()),
             baseline,
-            approval: p.approval,
-            approved: p.approved.clone(),
-            ask: p.ask.clone(),
             timeout_ms: p.timeout_ms,
         })
     }
@@ -233,24 +227,17 @@ impl Actor {
                     long: None,
                     select: None,
                 },
-                approval: st.approval,
-                approved: st.approved.clone(),
-                ask: st.ask.clone(),
                 settle: true,
                 timeout_ms: st.timeout_ms,
                 expect_change_ms: None,
-                secret_field_only: false,
                 on: None,
                 next: None,
                 expect: Vec::new(),
             };
-            self.guarded_out |= st.approval == Some(Approval::Autonomous);
             let alert = (pick.layer == orders::Layer::Alert)
                 .then(|| now.header.alerts.first().cloned())
                 .flatten();
-            self.obeying = true;
             let sent = Box::pin(self.act_now(s, tap)).await;
-            self.obeying = false;
             match sent {
                 Ok(r) => {
                     latest = Some(r);
@@ -281,7 +268,7 @@ impl Actor {
                     unclosed = Some((alert, taps, answer));
                     tokio::time::sleep(ALERT_PAUSE).await;
                 }
-                Err(e @ (Error::NeedsApproval { .. } | Error::DeviceGone { .. })) => return Err(e),
+                Err(e @ Error::DeviceGone { .. }) => return Err(e),
                 Err(e) => {
                     if let Some((a, _, answer)) = unclosed.take()
                         && !self.read_for_orders(s).await?.2.header.alerts.contains(&a)

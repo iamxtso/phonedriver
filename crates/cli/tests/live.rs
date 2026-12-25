@@ -10,10 +10,10 @@ use crate::watch::{fake, served, tap};
 
 const KEY: &str = "3f9c0a1b2d4e5f60718293a4b5c6d7e8";
 
-async fn page(socket: std::path::PathBuf, human: &str) -> SocketAddr {
+async fn page(socket: std::path::PathBuf) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(live::serve(listener, socket, KEY.into(), human.into()));
+    tokio::spawn(live::serve(listener, socket, KEY.into()));
     addr
 }
 
@@ -88,7 +88,7 @@ fn upgrade(token: &str, host: &str, origin: Option<&str>) -> String {
 
 #[tokio::test]
 async fn a_session_is_given_for_the_key_and_for_nothing_else() {
-    let addr = page(std::path::PathBuf::from("none"), "").await;
+    let addr = page(std::path::PathBuf::from("none")).await;
     let (host, origin) = (good_host(addr), good_origin(addr));
     let right = json!({"key": KEY}).to_string();
     let no_key = send(addr, post_session(&host, Some(&origin), "{}")).await;
@@ -127,7 +127,7 @@ async fn a_session_is_given_for_the_key_and_for_nothing_else() {
 
 #[tokio::test]
 async fn the_event_stream_is_refused_without_a_session_and_to_a_page_of_another_origin() {
-    let addr = page(std::path::PathBuf::from("none"), "").await;
+    let addr = page(std::path::PathBuf::from("none")).await;
     let (host, origin) = (good_host(addr), good_origin(addr));
     let t = token(addr).await;
     let none = send(addr, upgrade("", &host, Some(&origin))).await;
@@ -182,7 +182,7 @@ async fn frame(stream: &mut TcpStream) -> Value {
 #[tokio::test]
 async fn a_page_with_a_session_is_told_the_devices_and_then_what_the_agent_does() {
     let s = served(fake(&["One", "Two"])).await;
-    let addr = page(s.path.clone(), s.daemon.human_token()).await;
+    let addr = page(s.path.clone()).await;
     let t = token(addr).await;
     let mut stream = TcpStream::connect(addr).await.unwrap();
     stream
@@ -228,56 +228,6 @@ fn masked_text(text: &str) -> Vec<u8> {
     out
 }
 
-#[tokio::test]
-async fn a_question_reaches_the_page_and_its_answer_reaches_the_waiting_call() {
-    let s = served(fake(&["One"])).await;
-    let addr = page(s.path.clone(), s.daemon.human_token()).await;
-    let t = token(addr).await;
-    let mut stream = TcpStream::connect(addr).await.unwrap();
-    stream
-        .write_all(upgrade(&t, &good_host(addr), Some(&good_origin(addr))).as_bytes())
-        .await
-        .unwrap();
-    let mut head = Vec::new();
-    while !head.ends_with(b"\r\n\r\n") {
-        head.push(stream.read_u8().await.unwrap());
-    }
-    assert_eq!(frame(&mut stream).await["kind"], "devices");
-    let daemon = s.daemon.clone();
-    let waiting = tokio::spawn(async move {
-        daemon
-            .call(
-                "mcp-1",
-                "approval_ask",
-                json!({"label": "Pay €49", "category": "payment", "why": "spends money", "details": ["Total €49"]}),
-            )
-            .await
-            .unwrap()
-    });
-    let asked = loop {
-        let e = frame(&mut stream).await;
-        if e["kind"] == "approval" {
-            break e;
-        }
-    };
-    assert_eq!(asked["label"], "Pay €49");
-    assert_eq!(asked["device"], "fake:1");
-    let answer = json!({"op": "answer", "id": asked["id"], "allow": true}).to_string();
-    stream.write_all(&masked_text(&answer)).await.unwrap();
-    let got = tokio::time::timeout(Duration::from_secs(10), waiting)
-        .await
-        .expect("the call was not answered")
-        .unwrap();
-    assert_eq!(got["answer"], "allow");
-    let closed = loop {
-        let e = frame(&mut stream).await;
-        if e["kind"] == "approval_closed" {
-            break e;
-        }
-    };
-    assert_eq!(closed["id"], asked["id"]);
-}
-
 async fn upgraded(addr: SocketAddr, token: &str) -> TcpStream {
     let mut stream = TcpStream::connect(addr).await.unwrap();
     stream
@@ -292,23 +242,6 @@ async fn upgraded(addr: SocketAddr, token: &str) -> TcpStream {
     stream
 }
 
-/// The next frame to the page: its opcode and payload.
-async fn any_frame(stream: &mut TcpStream) -> (u8, Vec<u8>) {
-    tokio::time::timeout(Duration::from_secs(10), async {
-        let head = stream.read_u8().await.unwrap();
-        let len = match stream.read_u8().await.unwrap() {
-            126 => usize::from(stream.read_u16().await.unwrap()),
-            127 => usize::try_from(stream.read_u64().await.unwrap()).unwrap(),
-            n => usize::from(n),
-        };
-        let mut body = vec![0u8; len];
-        stream.read_exact(&mut body).await.unwrap();
-        (head & 0x0f, body)
-    })
-    .await
-    .expect("the page was sent nothing for 10 s")
-}
-
 #[tokio::test]
 async fn a_page_that_views_a_screen_is_sent_the_devices_bytes_in_binary_frames() {
     let fake = std::sync::Arc::new(
@@ -316,7 +249,7 @@ async fn a_page_that_views_a_screen_is_sent_the_devices_bytes_in_binary_frames()
     );
     let s = served(fake.clone()).await;
     s.daemon.call("agent", "snapshot", json!({})).await.unwrap();
-    let addr = page(s.path.clone(), s.daemon.human_token()).await;
+    let addr = page(s.path.clone()).await;
     let mut stream = upgraded(addr, &token(addr).await).await;
     assert_eq!(frame(&mut stream).await["kind"], "devices");
     stream
@@ -360,84 +293,19 @@ async fn a_page_that_views_a_screen_is_sent_the_devices_bytes_in_binary_frames()
     assert!(unit[10..] == large[..], "{} bytes", unit.len() - 10);
 }
 
-fn said(opcode: u8, body: &[u8]) -> Value {
-    if opcode == 1 {
-        serde_json::from_slice(body).unwrap()
-    } else {
-        Value::Null
-    }
-}
-
-async fn view(stream: &mut TcpStream) {
-    assert_eq!(frame(stream).await["kind"], "devices");
-    stream
-        .write_all(&masked_text(
-            &json!({"op": "view", "device": "fake:1"}).to_string(),
-        ))
-        .await
-        .unwrap();
-}
-
-fn busy_stream() -> std::sync::Arc<phonedriver_core::testing::FakeDevice> {
-    std::sync::Arc::new(
-        phonedriver_core::testing::FakeDevice::new(vec![crate::fakes::tree(&["One"])]).streaming(),
-    )
-}
-
-fn feeding(
-    fake: std::sync::Arc<phonedriver_core::testing::FakeDevice>,
-    size: usize,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        loop {
-            fake.send_video(phonedriver_core::device::VideoUnit {
-                pts_us: 1,
-                config: false,
-                keyframe: true,
-                data: vec![7; size],
-            });
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
+/// The next frame to the page: its opcode and payload.
+async fn any_frame(stream: &mut TcpStream) -> (u8, Vec<u8>) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let head = stream.read_u8().await.unwrap();
+        let len = match stream.read_u8().await.unwrap() {
+            126 => usize::from(stream.read_u16().await.unwrap()),
+            127 => usize::try_from(stream.read_u64().await.unwrap()).unwrap(),
+            n => usize::from(n),
+        };
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).await.unwrap();
+        (head & 0x0f, body)
     })
-}
-
-/// A page that reads its screen slowly still gets an answer for every touch it sent: `busy` and `refused` go by a
-/// channel of their own and are never dropped behind video (decision D1178).
-#[tokio::test(flavor = "multi_thread")]
-async fn every_touch_is_answered_while_video_backs_up() {
-    let fake = busy_stream();
-    let s = served(fake.clone()).await;
-    s.daemon.call("agent", "snapshot", json!({})).await.unwrap();
-    let addr = page(s.path.clone(), s.daemon.human_token()).await;
-    let mut stream = upgraded(addr, &token(addr).await).await;
-    view(&mut stream).await;
-    let feeder = feeding(fake, 200_000);
-    tokio::time::sleep(Duration::from_millis(700)).await;
-    const TOUCHES: usize = 150;
-    for _ in 0..TOUCHES {
-        stream
-            .write_all(&masked_text(
-                &json!({"op": "input", "device": "fake:1", "input": {"kind": "button", "button": "home"}})
-                    .to_string(),
-            ))
-            .await
-            .unwrap();
-    }
-    tokio::time::sleep(Duration::from_millis(700)).await;
-    let mut answered = 0;
-    let all = tokio::time::timeout(Duration::from_secs(30), async {
-        while answered < TOUCHES {
-            let (opcode, body) = any_frame(&mut stream).await;
-            let kind = said(opcode, &body)["kind"].as_str().map(str::to_string);
-            if matches!(kind.as_deref(), Some("busy" | "refused")) {
-                answered += 1;
-            }
-            if opcode == 2 {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        }
-    })
-    .await;
-    feeder.abort();
-    assert!(all.is_ok(), "{answered} of {TOUCHES} touches were answered");
+    .await
+    .expect("the page was sent nothing for 10 s")
 }

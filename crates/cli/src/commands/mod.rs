@@ -1,6 +1,6 @@
 //! The CLI verbs: argument parsing, the request each one sends, and how the reply prints.
 
-use std::io::{IsTerminal, Read};
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -18,14 +18,13 @@ use crate::daemon::sources::Sources;
 use crate::daemon::trace::TraceOptions;
 use crate::daemon::{Config, Daemon, socket};
 use phonedriver_core::device::DisplayMode;
-use phonedriver_core::error::{Category, STOPPED_ANSWERING, span};
+use phonedriver_core::error::{STOPPED_ANSWERING, span};
 use phonedriver_core::render::{json_safe, plural};
-use phonedriver_core::scope::AppScope;
 
 use crate::paths;
 use crate::variables;
 use crate::wire::{
-    ActionResult, Approval, BatchResult, Crashed, DeviceEntry, FieldResult, Kind, Observation,
+    ActionResult, BatchResult, Crashed, DeviceEntry, FieldResult, Kind, Observation,
     ScreenshotResult, ShellResult, Transient, VERSION,
 };
 
@@ -46,8 +45,6 @@ mod screens;
 mod show;
 mod steps;
 mod teach;
-#[cfg(test)]
-mod tests;
 mod verb_fields;
 mod verbs;
 

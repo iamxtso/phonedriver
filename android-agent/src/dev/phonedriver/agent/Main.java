@@ -75,7 +75,6 @@ public final class Main {
         Accessibility.closeShadeLeftByAnEndedAgent();
         Input.liftFingersLeftByAnEndedAgent();
         Monitor.start();
-        Stop.start();
         if (args.length > 2
                 && ("crash_push_force".equals(args[2])
                         || ("crash_push".equals(args[2]) && CrashWatch.isEmulator()))) {

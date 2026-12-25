@@ -134,7 +134,7 @@ export function run(bin: Binary, args: string[], timeoutMs: number, signal?: Abo
   });
 }
 
-const KIND_BY_EXIT: Readonly<Record<number, string>> = { 3: "needs_user", 4: "device_gone", 5: "needs_approval", 6: "assert_failed" };
+const KIND_BY_EXIT: Readonly<Record<number, string>> = { 3: "needs_user", 4: "device_gone", 6: "assert_failed" };
 
 /** The error of a command that failed, from its exit code and what it printed. */
 export function failure(ran: Ran): PhonedriverError {

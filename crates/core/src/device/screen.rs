@@ -107,4 +107,8 @@ pub trait DeviceScreen: DeviceCore {
     async fn capture_tree(&self) -> Result<Option<String>> {
         Ok(None)
     }
+    /// The agent's tree after waiting up to `idle_ms` for the platform's UI to be idle (0 skips the wait).
+    async fn capture_tree_waited(&self, _idle_ms: u64) -> Result<Option<String>> {
+        self.capture_tree().await
+    }
 }

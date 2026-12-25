@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  AssertFailed, ERROR_CLASSES, InvalidParams, NeedsApproval, NeedsUser, NotFound, NotAsExpected, NotSettled, PhonedriverError,
+  AssertFailed, ERROR_CLASSES, InvalidParams, NeedsUser, NotFound, NotAsExpected, NotSettled, PhonedriverError,
   Screenshot, ServerError, VersionMismatch, connect, withPhone, socketPath, SPECS, OPTION_WIRE, type Phone, type Step,
 } from "../src/index.js";
 import { dial as dialSocket } from "../src/socket.js";
@@ -23,7 +23,7 @@ const wire: { device: string; cases: Array<{ verb: string; args: unknown[]; opti
 const commands: { device: string; cases: Array<{ verb: string; args: unknown[]; options: Record<string, unknown>; argv: string[] }> } = shared("cli.json");
 const vectors: { cases: Array<{ platform: NodeJS.Platform | "unix"; name: string; env: Record<string, string>; path: string }> } = shared("test/socket-vectors.json");
 const bin = [process.execPath, fake];
-const CLEAN = { PHONEDRIVER_DEVICE: undefined, PHONEDRIVER_GUARD: undefined, PHONEDRIVER_ASK: undefined, PHONEDRIVER_FILES: undefined, PHONEDRIVER_APP_SCOPE: undefined, PHONEDRIVER_BIN: undefined };
+const CLEAN = { PHONEDRIVER_DEVICE: undefined, PHONEDRIVER_FILES: undefined, PHONEDRIVER_BIN: undefined };
 for (const key of Object.keys(CLEAN)) delete process.env[key];
 
 interface Fake {
@@ -103,7 +103,7 @@ describe("what each verb sends the daemon", () => {
   let phone: Phone;
   before(async () => {
     at = await daemon();
-    phone = await connect({ bin, device: wire.device, env: at.env });
+    phone = await connect({ bin, device: wire.device, env: at.env, cwd: at.dir });
   });
   after(async () => {
     await phone.close();
@@ -114,7 +114,7 @@ describe("what each verb sends the daemon", () => {
     test(`${i} ${c.verb} ${JSON.stringify(c.options)}`, async () => {
       const mark = at.sent().length;
       await invoke(phone, c.verb, c.args.map((a) => (a === null ? undefined : a)), c.options);
-      const sent = at.sent().slice(mark).map(([m, p]) => [m, p.folder === process.cwd() ? { ...p, folder: "$CWD" } : p]);
+      const sent = at.sent().slice(mark).map(([m, p]) => [m, p.folder === at.dir ? { ...p, folder: "$CWD" } : p]);
       assert.deepEqual(sent, c.sends);
     });
   });
@@ -211,7 +211,6 @@ describe("replies are the daemon's fields", () => {
     assert.deepEqual((await phone.perf()).data, { measured: 4, unmeasured: 0, notable: [] });
     assert.match((await phone.snapshot({ page: true })).text, /Hello/);
     assert.match((await phone.snapshot({ notifications: true })).text, /Mail: hello/);
-    assert.deepEqual([(await phone.resume()).text, (await phone.resume()).data], ["ok", {}]);
   });
 
   test("a screenshot has the PNG, the size, and saves without blocking", async (t) => {
@@ -238,7 +237,7 @@ describe("replies are the daemon's fields", () => {
 
   test("what a step may not carry is refused before anything is sent", async (t) => {
     const { phone, at } = await phoneOn(t);
-    for (const step of [{ tool: "tap", target: "a", device: "x" }, { tool: "tap", target: "a", autonomous: true }, { tool: "fly" }, { target: "a" }]) {
+    for (const step of [{ tool: "tap", target: "a", device: "x" }, { tool: "fly" }, { target: "a" }]) {
       await assert.rejects(phone.batch([step as Step]), PhonedriverError);
     }
     await assert.rejects(phone.set({ "1,2": "x" }), PhonedriverError);
@@ -292,7 +291,7 @@ describe("secrets", () => {
     seen.push(JSON.stringify(await phone.type(secret, { into: "Password", secret: true })));
     seen.push(JSON.stringify(await phone.set([{ field: "Password", value: secret, secret: true }])));
     seen.push(JSON.stringify(await phone.shell(`echo ${secret}`, { secret: true })));
-    await phone.type(secret, { into: "refuse:secret_field", secret: true }).catch((e: Error) => seen.push(String(e.stack), JSON.stringify(e)));
+    await phone.type(secret, { into: "refuse:refused", secret: true }).catch((e: Error) => seen.push(String(e.stack), JSON.stringify(e)));
     await phone.batch([{ tool: "type", text: secret, secret: true, device: "x" }]).catch((e: Error) => seen.push(String(e.stack), JSON.stringify(e)));
     assert.equal(seen.length, 7);
     for (const s of seen) assert.ok(!s.includes(secret), s);
@@ -308,7 +307,7 @@ describe("the session", () => {
     await phone.close();
     await phone.close();
     const [hello, tap, release] = at.lines().filter((l) => l.method);
-    assert.deepEqual({ ...hello!.params, session: "" }, { version: VERSION, client: "sdk", progress: false, session: "", app_scope: "" });
+    assert.deepEqual({ ...hello!.params, session: "" }, { version: VERSION, client: "sdk", progress: false, session: "" });
     assert.match(hello!.params.session, /^sdk-\d+-[0-9a-f]+$/);
     assert.deepEqual([tap!.params.session, release!.method, release!.params], [hello!.params.session, "release", { session: hello!.params.session }]);
     await new Promise((r) => setTimeout(r, 100));
@@ -338,23 +337,6 @@ describe("the session", () => {
     assert.equal(at.lines().filter((l) => l.method === "release").length, 2);
   });
 
-  test("the guard's environment is the agent's: ask, off, and a word that is neither", async (t) => {
-    const asked = await phoneOn(t, { PHONEDRIVER_ASK: "send, delete" });
-    await asked.phone.tap("A");
-    assert.deepEqual(asked.at.sent().at(-1)![1].ask, ["send", "delete"]);
-    const off = await phoneOn(t, { PHONEDRIVER_GUARD: "off" });
-    await off.phone.tap("A");
-    await off.phone.shell("id");
-    assert.deepEqual([off.at.sent()[0]![1].approval, off.at.sent()[1]![1].force], ["autonomous", true]);
-    const typo = await phoneOn(t, { PHONEDRIVER_ASK: "sned" });
-    await assert.rejects(typo.phone.tap("A"), /PHONEDRIVER_ASK/);
-    assert.deepEqual(typo.at.sent(), []);
-  });
-
-  test("the app scope goes in hello, normalized", async (t) => {
-    const { at } = await phoneOn(t, { PHONEDRIVER_APP_SCOPE: " com.b, com.a ,com.b" });
-    assert.equal(at.lines().find((l) => l.method)!.params.app_scope, "com.a,com.b");
-  });
 });
 
 describe("the connection", () => {
@@ -437,7 +419,7 @@ describe("the connection", () => {
   test("a hello the daemon refuses is thrown as it is", async (t) => {
     const at = await daemon({ FAKE_HELLO_ERROR: "1" });
     t.after(() => at.stop());
-    await assert.rejects(connect({ bin, env: at.env }), (e: unknown) => e instanceof PhonedriverError && e.kind === "scope_mismatch");
+    await assert.rejects(connect({ bin, env: at.env }), (e: unknown) => e instanceof PhonedriverError && e.kind === "refused");
   });
 
   test("a call that times out is dropped, and its late answer is not the next call's", async (t) => {
@@ -499,12 +481,6 @@ describe("the connection", () => {
     await assert.rejects(phone.call("hang"), /no answer/);
     await phone.tap("C");
     assert.deepEqual(expects().slice(2), [[null, true, second]]);
-  });
-
-  test("a device another session holds is refused at once, not waited for", async (t) => {
-    const { phone, at } = await phoneOn(t);
-    await assert.rejects(phone.tap("refuse:device_busy"), (e: unknown) => e instanceof PhonedriverError && e.kind === "device_busy");
-    assert.equal(at.lines().filter((l) => l.method === "act").length, 1);
   });
 
   test("a per-call timeout is the call's own", async (t) => {
@@ -792,7 +768,6 @@ describe("what the command line does", () => {
   test("a command that fails is thrown by its exit code, with what it said", async (t) => {
     const { phone } = await phoneOn(t);
     await assert.rejects(phone.replay("fail6.steps"), (e: unknown) => e instanceof AssertFailed && e.hint === "look at it" && /did not pass/.test(e.reason));
-    await assert.rejects(phone.replay("fail5.steps"), NeedsApproval);
     await assert.rejects(phone.replay("fail3.steps"), NeedsUser);
     await assert.rejects(phone.replay("fail1.steps"), (e: unknown) => e instanceof PhonedriverError && e.kind === "failed");
     await assert.rejects(phone.assertPixels("fail6.png"), (e: unknown) => e instanceof AssertFailed && e.data.actual === "differs");

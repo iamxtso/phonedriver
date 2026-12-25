@@ -105,12 +105,6 @@ pub struct Scope {
     daemon: Option<String>,
 }
 
-#[cfg(feature = "android")]
-fn stop_check(id: &str) -> Option<Check> {
-    crate::daemon::stop::by_hand(id)
-        .then(|| Check::ok(format!("stop {id}"), crate::daemon::stop::ON_THE_PHONE))
-}
-
 fn physical_id(id: &str) -> bool {
     id.starts_with("ios:") || (id.starts_with("android:") && !id.starts_with("android:emulator-"))
 }
@@ -742,7 +736,6 @@ pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Sco
         checks.push(state);
         if ready {
             let id = format!("android:{}", d.serial);
-            checks.extend(stop_check(&id));
             match scope.verdict(&id) {
                 Verdict::Probe => checks.extend(agent_checks(&id).await),
                 Verdict::Skip(why) => checks.push(not_probed("agent", &id, &why)),
@@ -839,11 +832,11 @@ fn device_state(d: &AdbDevice) -> Check {
 /// A probe must not fail because the user's own CLI or MCP session holds the device: it reads, it does not take the lease.
 #[cfg(feature = "android")]
 fn probe_params(id: &str) -> serde_json::Value {
-    json!({"device": id, "share": true})
+    json!({"device": id})
 }
 
 fn probe_snapshot(id: &str) -> serde_json::Value {
-    json!({"device": id, "no_settle": true, "share": true})
+    json!({"device": id, "no_settle": true})
 }
 
 #[cfg(feature = "android")]
@@ -1219,7 +1212,7 @@ async fn act_on(client: &mut Client, id: &str, action: serde_json::Value) -> Res
     client
         .call(
             "act",
-            json!({"device": id, "share": true, "settle": true, "action": action}),
+            json!({"device": id, "settle": true, "action": action}),
         )
         .await
         .map(|_| ())
@@ -1716,7 +1709,7 @@ pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
             }
         }
         if all_ok {
-            println!("ready. `phonedriver snapshot` shows the screen.");
+            println!("ready. `phonedriver layout` shows the screen.");
         }
         all_ok
     }))

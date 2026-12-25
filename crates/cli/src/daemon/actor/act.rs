@@ -121,38 +121,9 @@ fn may_take(
     field: Option<&Element>,
     text: &str,
     secret: bool,
-    secret_field_only: bool,
     adds_in_place: bool,
 ) -> Result<(), Error> {
-    if !secret
-        && !text.is_empty()
-        && let Some((f, kind)) = field.and_then(|f| secret_field::kind(f).map(|k| (f, k)))
-    {
-        return Err(Error::SecretField {
-            r#ref: f.r#ref,
-            kind,
-        });
-    }
-    if secret_field_only && !field.is_some_and(|f| is_secure(f) || secret_field::kind(f).is_some())
-    {
-        let which = field.map_or_else(
-            || "no field has focus".to_string(),
-            |f| format!("@{} is neither", f.r#ref),
-        );
-        return Err(Error::Refused {
-            detail: format!(
-                "a replayed secret is typed only into a password or one-time code field, and {which}; set PHONEDRIVER_REPLAY_SECRET_ANY_FIELD=1 where the replay runs to type it into any field"
-            ),
-        });
-    }
-    if let Some(f) = field.filter(|f| adds_in_place && is_secure(f) && f.value.is_some()) {
-        return Err(Error::Refused {
-            detail: format!(
-                "nothing was typed: @{} is a password field that holds text, which reads only as dots, so a secret cannot be added to it; type into it without append, which replaces what it holds",
-                f.r#ref
-            ),
-        });
-    }
+    let _ = (field, text, secret, adds_in_place);
     Ok(())
 }
 
@@ -918,7 +889,7 @@ impl Actor {
             }
             // No reply prints these as they are: a dropped connection may be tried again, and a held tap is asked
             // about.
-            Err(e) if crate::daemon::dropped(e) || matches!(e, Error::NeedsApproval { .. }) => {}
+            Err(e) if crate::daemon::dropped(e) => {}
             Err(_) => self.owed = self.unsaid_fault(&self.asked, began),
         }
         done
@@ -942,20 +913,6 @@ impl Actor {
         let prepared = self.prepare(&p.action).await;
         self.lap("prepare", t);
         let (woke, unlocked) = prepared?;
-        self.still_in_the_approved_app(s, &p).await?;
-        if let Some(scope) = self.scope.clone()
-            && !matches!(&p.action, Action::Launch { .. } | Action::Open { .. })
-            && !matches!(&p.action, Action::Press { key } if matches!(key.as_str(), "back" | "home" | "lock"))
-        {
-            let outside = self.device()?.tree().await?.outside;
-            if !outside.is_empty() {
-                return Err(crate::daemon::scope::refusal(
-                    &scope,
-                    &outside,
-                    "this action",
-                ));
-            }
-        }
         if !matches!(
             &p.action,
             Action::Tap {
@@ -1004,16 +961,12 @@ impl Actor {
         self.warm = (!standing.orders.is_empty()).then_some(false);
         let typed = matches!(p.action, Action::Type { .. }).then(|| p.clone());
         self.typing = None;
-        let inputs = self.inputs.load(Ordering::SeqCst);
         let mut acted = Box::pin(self.act_now(s, p)).await;
         if let Some(again) = typed
             && let Err(lost) = &acted
             && self.can_come_back(lost)
         {
             let lost = lost.clone();
-            if self.inputs.load(Ordering::SeqCst) == inputs {
-                (self.once_spent, self.guarded_out) = (false, false);
-            }
             acted = self.after_a_drop(s, again, lost).await;
         }
         self.typing = None;
@@ -1152,24 +1105,7 @@ impl Actor {
         s: &mut Session,
         p: ActParams,
     ) -> Result<ActionResult, Error> {
-        let again = p.clone();
-        let allowed = (self.once_spent, self.guarded_out);
-        let aim_changed = |e: &Error| matches!(e, Error::Refused { detail } if detail == phonedriver_core::device::AIM_CHANGED);
         match self.act_once(s, p).await {
-            Err(e) if aim_changed(&e) && self.aimed_sent == 1 && !s.semantic => {
-                (self.once_spent, self.guarded_out) = allowed;
-                match self.act_once(s, again).await {
-                    Err(e) if aim_changed(&e) => {
-                        self.aimed_sent = self.aimed_sent.saturating_sub(1);
-                        Err(self.refusal(phonedriver_core::device::AIM_CHANGED.into()))
-                    }
-                    other => other,
-                }
-            }
-            Err(e) if aim_changed(&e) => {
-                self.aimed_sent = self.aimed_sent.saturating_sub(1);
-                Err(self.refusal(phonedriver_core::device::AIM_CHANGED.into()))
-            }
             Err(Error::Refused { detail }) if detail.starts_with(KEYS_ELSEWHERE) => {
                 Err(self.focus_moved(&detail[KEYS_ELSEWHERE.len()..]))
             }
@@ -1224,18 +1160,13 @@ impl Actor {
         } = &p.action
         {
             let want = pick::Want::parse(value).map_err(|detail| Error::Refused { detail })?;
-            let (approval, approved, ask) = (p.approval, p.approved.clone(), p.ask.clone());
             let timeout_ms = p.timeout_ms;
             let sub = move |action: Action| ActParams {
                 drawn: false,
                 action,
-                approval,
-                approved: approved.clone(),
-                ask: ask.clone(),
                 settle: true,
                 timeout_ms,
                 expect_change_ms: None,
-                secret_field_only: false,
                 on: None,
                 next: None,
                 expect: Vec::new(),
@@ -1258,11 +1189,6 @@ impl Actor {
             cfg.expect_change = Some(COLD_CHANGE_WAIT);
         }
         let device = self.device()?;
-        let consent = Consent {
-            approval: p.approval,
-            ask: p.ask.clone(),
-            approved: p.approved.clone(),
-        };
         let action = match p.action {
             Action::Clear { target }
                 if !device.info().capabilities.contains(Capabilities::TEXT_SET) =>
@@ -1315,7 +1241,7 @@ impl Actor {
                             held: None,
                             ..
                         }) if p.settle && similar.is_empty() && !scrolls.is_empty() => {
-                            let (r, said) = self.look_for(s, &consent, cfg, &target).await?;
+                            let (r, said) = self.look_for(s, cfg, &target).await?;
                             looked = said;
                             r
                         }
@@ -1326,9 +1252,7 @@ impl Actor {
                                 && matches!(r.covered, Some((_, Direction::Down))) =>
                         {
                             let clear = match &r.element {
-                                Some(e) => {
-                                    self.clear_of_the_bar(s, &consent, cfg, &target, e).await?
-                                }
+                                Some(e) => self.clear_of_the_bar(s, cfg, &target, e).await?,
                                 None => None,
                             };
                             if clear.is_some() {
@@ -1377,7 +1301,7 @@ impl Actor {
                     None => at,
                 };
                 if let Some(row) = bound {
-                    let now = self.screen_for_guard(s).await?;
+                    let now = self.screen_now(s).await?;
                     s.stands_up(row, &now)?;
                 }
                 if let (Target::Text { text, .. }, Some(e), Some(now)) = (&target, &found, &s.last)
@@ -1388,12 +1312,9 @@ impl Actor {
                         detail: reach::ANOTHER_ROW.into(),
                     });
                 }
-                let approved = self
-                    .guard_tap(s, &consent, &target, found.as_ref(), at)
-                    .await?;
                 // The trial's one press, and the only way to make it (decision D1328): the row is named back to the
-                // node of the read the screen the agent was shown came from, after the approval guard has set the aim
-                // and before anything is begun. A refusal here is the last word — no finger follows it.
+                // node of the read the screen the agent was shown came from, before anything is begun. A refusal here
+                // is the last word — no finger follows it.
                 let semantic = match s.semantic {
                     true => {
                         let r = found.as_ref().map(|e| e.r#ref).ok_or_else(|| {
@@ -1452,7 +1373,6 @@ impl Actor {
                     summary
                 };
                 let summary = format!("{looked}{summary}");
-                let summary = approved_summary(summary, approved);
                 if let Some(e) = found.as_ref().filter(|e| {
                     let can_change = match e.role {
                         Role::Checkbox => true,
@@ -1503,7 +1423,7 @@ impl Actor {
                     "this device cannot inject touches",
                 )?;
                 let screen = self.screen_rect();
-                let (start, line, from_element) = match &from {
+                let (start, line, _) = match &from {
                     Some(t) => {
                         let r = self.resolve_target(s, t).await?;
                         (Some(r.at), r.line, r.element)
@@ -1521,9 +1441,6 @@ impl Actor {
                         fast,
                     ),
                 };
-                let approved = self
-                    .guard_touch(s, &consent, &g, false, None, from_element.as_ref())
-                    .await?;
                 let ends = ends_of(&g);
                 let started = self.begin_action();
                 let t = Instant::now();
@@ -1533,8 +1450,7 @@ impl Actor {
                 let from_text = line
                     .map(|l| format!(" from {}", short(&l)))
                     .unwrap_or_default();
-                let summary =
-                    approved_summary(format!("swiped {}{from_text}", direction.name()), approved);
+                let summary = format!("swiped {}{from_text}", direction.name());
                 self.finish(s, p.settle, cfg, started, summary, None, None)
                     .await
                     .map(|r| ActionResult { path: ends, ..r })
@@ -1555,25 +1471,14 @@ impl Actor {
                     }
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 };
-                let mut held = None;
                 let b = match self.resolve_target(s, &to).await {
                     Err(missing @ Error::NotFound { .. })
                         if device.info().os.starts_with("Android") =>
                     {
-                        self.guard_touch(
-                            s,
-                            &consent,
-                            &gesture::held_up(a.at),
-                            true,
-                            None,
-                            a.element.as_ref(),
-                        )
-                        .await?;
                         let now = self.while_held(s, a.at).await?;
                         let Ok(b) = s.resolve(&to, &now) else {
                             return Err(missing);
                         };
-                        held = Some(now);
                         // The launcher of Android 14 took the next finger for a swipe while the icon went back.
                         tokio::time::sleep(HELD / 2).await;
                         self.at_rest(s).await?;
@@ -1582,9 +1487,6 @@ impl Actor {
                     b => b?,
                 };
                 let g = gesture::press_drag(a.at, b.at);
-                let approved = self
-                    .guard_touch(s, &consent, &g, true, held.as_ref(), a.element.as_ref())
-                    .await?;
                 let started = self.begin_action();
                 let t = Instant::now();
                 let sent = self.watching(device.drag(g)).await;
@@ -1596,8 +1498,7 @@ impl Actor {
                         |l| short(l).to_string(),
                     )
                 };
-                let summary =
-                    approved_summary(format!("dragged {} to {}", label(&a), label(&b)), approved);
+                let summary = format!("dragged {} to {}", label(&a), label(&b));
                 self.finish(s, p.settle, cfg, started, summary, None, None)
                     .await
                     .map(|r| ActionResult {
@@ -1616,7 +1517,7 @@ impl Actor {
                     "this device cannot inject two-finger touches",
                 )?;
                 let screen = self.screen_rect();
-                let (center, line, pinched) = match &at {
+                let (center, line, _) = match &at {
                     Some(t) => {
                         let r = self.resolve_target(s, t).await?;
                         (r.at, r.line, r.element)
@@ -1625,18 +1526,12 @@ impl Actor {
                 };
                 let out = direction == PinchDirection::Out;
                 let g = gesture::pinch(center, screen, out, distance.unwrap_or(0.5));
-                let approved = self
-                    .guard_touch(s, &consent, &g, false, None, pinched.as_ref())
-                    .await?;
                 let started = self.begin_action();
                 device.gesture(g).await?;
                 let on = line
                     .map(|l| format!(" on {}", short(&l)))
                     .unwrap_or_default();
-                let summary = approved_summary(
-                    format!("pinched {}{on}", if out { "out" } else { "in" }),
-                    approved,
-                );
+                let summary = format!("pinched {}{on}", if out { "out" } else { "in" });
                 self.finish(s, p.settle, cfg, started, summary, None, None)
                     .await
             }
@@ -1659,14 +1554,12 @@ impl Actor {
                         })
                         .collect(),
                 };
-                let approved = self.guard_touch(s, &consent, &g, false, None, None).await?;
                 let started = self.begin_action();
                 let t = Instant::now();
                 let sent = self.watching(device.gesture(g)).await;
                 self.lap("gesture", t);
                 sent?;
-                let summary =
-                    approved_summary(format!("gestured with {} fingers", fingers.len()), approved);
+                let summary = format!("gestured with {} fingers", fingers.len());
                 self.finish(s, p.settle, cfg, started, summary, None, None)
                     .await
             }
@@ -1726,15 +1619,6 @@ impl Actor {
                     None => None,
                 };
                 if !grant.is_empty() {
-                    if self.physical() && !self.installed_by_us(&*device, &found.id).await? {
-                        return Err(Error::Unsupported {
-                            op: Op::Launch,
-                            reason: concat!(
-                                "phonedriver did not install this app on this physical device, or it was installed again since, so it will not grant it permissions",
-                                own_app_hint!()
-                            ),
-                        });
-                    }
                     device.grant(&found.id, &grant).await?;
                 }
                 cfg.expect_change = p
@@ -1989,17 +1873,6 @@ impl Actor {
                     Op::OpenUrl,
                     "this device cannot open links",
                 )?;
-                if self.physical()
-                    && consent.approval != Some(Approval::Autonomous)
-                    && let Some(action) =
-                        shell::intent_action(&url).filter(|a| shell::places_a_call(a))
-                {
-                    return Err(Error::Refused {
-                        detail: format!(
-                            "on a physical device an intent: link does not place a call, and this one has {action}, which dials without a tap; open a tel: link, which shows the number in the dialer"
-                        ),
-                    });
-                }
                 cfg.expect_change = p
                     .expect_change_ms
                     .map(Duration::from_millis)
@@ -2066,10 +1939,10 @@ impl Actor {
                 )?;
                 if let Some(limit) = collect {
                     return self
-                        .collect(s, &consent, cfg, direction, within, until, limit, max)
+                        .collect(s, cfg, direction, within, until, limit, max)
                         .await;
                 }
-                self.scroll(s, &consent, p.settle, cfg, direction, within, until, max)
+                self.scroll(s, p.settle, cfg, direction, within, until, max)
                     .await
             }
             Action::Press { key } if key == "hide-keyboard" => {
@@ -2138,11 +2011,6 @@ impl Actor {
                         reason: "a hidden display does not turn, and this key turns the phone's own screen; send it to the device with no lane",
                     });
                 }
-                let approved = if key == "enter" {
-                    self.guard_enter(s, &consent).await?
-                } else {
-                    None
-                };
                 let web = s
                     .last
                     .as_ref()
@@ -2171,7 +2039,6 @@ impl Actor {
                 if device.key_maybe_twice() {
                     summary.push_str(KEY_TWICE);
                 }
-                let summary = approved_summary(summary, approved);
                 let mut r = self
                     .finish(s, p.settle, cfg, started, summary, via, None)
                     .await?;
@@ -2203,9 +2070,6 @@ impl Actor {
                 let window = r.element.as_ref().and_then(|e| self.field_window(s, e));
                 let secure = r.element.as_ref().is_some_and(is_secure);
                 let touched = self.aimed_sent;
-                let approved = self
-                    .guard_tap(s, &consent, &target, r.element.as_ref(), at)
-                    .await?;
                 let started = self.begin_action();
                 let had_focus = self.focus_before(s, r.element.as_ref());
                 let mut untapped = None;
@@ -2262,7 +2126,7 @@ impl Actor {
                     p.settle,
                     cfg,
                     started,
-                    approved_summary(format!("{hid}cleared{label}"), approved),
+                    format!("{hid}cleared{label}"),
                     Some("set"),
                     Some(verify),
                 )
@@ -2435,14 +2299,8 @@ impl Actor {
                 if !placed {
                     self.need(cap, Op::Text, reason)?;
                 }
-                let adds_in_place = placed && !(into.is_some() && !append);
-                may_take(
-                    field.as_ref(),
-                    &text,
-                    secret,
-                    p.secret_field_only,
-                    adds_in_place,
-                )?;
+                let adds_in_place = placed && (append || into.is_none());
+                may_take(field.as_ref(), &text, secret, adds_in_place)?;
                 let web = field.as_ref().is_some_and(|f| {
                     self.typed_on(s, aimed)
                         .is_some_and(|l| l.in_web_view(f.r#ref))
@@ -2482,19 +2340,6 @@ impl Actor {
                 };
                 let mut one_piece = in_one_piece(field.as_ref())?;
                 let touched = self.aimed_sent;
-                let focus_tap = match (&into, tap_at) {
-                    (Some(t), Some(at)) => {
-                        self.guard_tap(s, &consent, t, field.as_ref(), at).await?
-                    }
-                    _ => None,
-                };
-                let spent_before_enter = self.once_spent;
-                let sent = if submit {
-                    self.guard_submit(s, &consent, field.as_ref()).await?
-                } else {
-                    None
-                };
-                let approved = focus_tap.or(sent);
                 let mut secure = secret || field.as_ref().is_some_and(is_secure);
                 let mut held = field
                     .as_ref()
@@ -2514,7 +2359,6 @@ impl Actor {
                         submitted: submit,
                         app: None,
                     },
-                    spent_before_enter,
                 ));
                 let native = !web && field.as_ref().is_some_and(|f| f.role.is_text_entry());
                 let before_typing = match native && !submit {
@@ -2585,7 +2429,7 @@ impl Actor {
                                 .as_ref()
                                 .is_some_and(|w| s.refs.window_of(f.r#ref) != Some(w.id));
                         if opened {
-                            may_take(Some(&f), &text, secret, p.secret_field_only, adds_in_place)?;
+                            may_take(Some(&f), &text, secret, adds_in_place)?;
                             secure |= is_secure(&f);
                             if let Some(typing) = &mut self.typing {
                                 typing.now_into(&f);
@@ -2630,13 +2474,7 @@ impl Actor {
                         cfg.timeout += t.elapsed();
                         self.lap("focus", t);
                         if now.r#ref != tapped.r#ref {
-                            may_take(
-                                Some(&now),
-                                &text,
-                                secret,
-                                p.secret_field_only,
-                                adds_in_place,
-                            )?;
+                            may_take(Some(&now), &text, secret, adds_in_place)?;
                         }
                         secure |= is_secure(&now);
                         if is_cut(&now) {
@@ -2719,7 +2557,7 @@ impl Actor {
                         Err(Error::Unsupported { .. }) => false,
                         set => set?,
                     };
-                    if !emptied_in_place || !(replace && text.is_empty()) {
+                    if !(emptied_in_place && replace && text.is_empty()) {
                         self.still_typing_into(s).await?;
                     }
                 }
@@ -2835,7 +2673,7 @@ impl Actor {
                         }
                         Err(e) => return Err(withhold(e, secure)),
                     }
-                } else if !written && !(replace && text.is_empty()) {
+                } else if !(written || (replace && text.is_empty())) {
                     let t = Instant::now();
                     let in_runs = mode != TypeMode::Set
                         && sim
@@ -2910,7 +2748,7 @@ impl Actor {
                     (None, true) => "cleared the field".to_string(),
                     (_, false) => format!("typed {what}{unzoomed}{twice}{keyed}"),
                 };
-                let summary = approved_summary(format!("{brought}{said}"), approved);
+                let summary = format!("{brought}{said}");
                 let expect = if replace {
                     Expect::Exactly(text.clone())
                 } else {
@@ -3475,7 +3313,7 @@ impl Actor {
         if !e.dismisses_a_popup() {
             return Ok(None);
         }
-        let now = self.screen_for_guard(s).await?;
+        let now = self.screen_now(s).await?;
         Ok(now.index_of(e.r#ref).and_then(|i| now.beside_popup(i)))
     }
 
@@ -3489,7 +3327,7 @@ impl Actor {
         hid_keyboard: bool,
     ) -> Result<Point, Error> {
         let zones = self.zones().await?;
-        let mut now = self.screen_for_guard(s).await?;
+        let mut now = self.screen_now(s).await?;
         let device = self.device()?;
         let mut at = at;
         let mut waited = 0;
@@ -3640,8 +3478,6 @@ impl Actor {
             let area = above_keyboard(list.bounds, now.header.keyboard);
             let area = self.drag_room(area, direction, SCROLL_MARGIN).await?;
             let drag = gesture::scroll(area, direction);
-            self.still_aimed(s, &aim::path_of(&drag), None, false)
-                .await?;
             drags += 1;
             now = self.scrolled(s, cfg, drag).await?.now;
         }
@@ -3655,7 +3491,6 @@ impl Actor {
     pub(super) async fn collect(
         &mut self,
         s: &mut Session,
-        consent: &Consent,
         cfg: Config,
         direction: Direction,
         within: Option<Target>,
@@ -3732,8 +3567,6 @@ impl Actor {
                 .drag_room(area, direction, (1.0 - gesture::FLING_DISTANCE) / 2.0)
                 .await?;
             let g = gesture::scroll(area, direction);
-            self.guard_touch(s, consent, &g, false, Some(&now), None)
-                .await?;
             scrolls += 1;
             let Scrolled { st, now: next, .. } = self.scrolled(s, cfg, g).await?;
             last = Some(st);
@@ -3742,8 +3575,7 @@ impl Actor {
             let skip = match pulling {
                 true => {
                     let before = before.as_deref().unwrap_or(&now);
-                    Box::pin(self.over_a_skip(s, consent, cfg, before, &next, chosen, direction))
-                        .await?
+                    Box::pin(self.over_a_skip(s, cfg, before, &next, chosen, direction)).await?
                 }
                 false => Skip::No,
             };
@@ -3800,7 +3632,6 @@ impl Actor {
     pub(super) async fn scroll(
         &mut self,
         s: &mut Session,
-        consent: &Consent,
         settle: bool,
         cfg: Config,
         direction: Direction,
@@ -3832,9 +3663,6 @@ impl Actor {
         );
         let holder = holder.map(|e| e.r#ref);
         let first = gesture::scroll(area, direction);
-        let approved = self
-            .guard_touch(s, consent, &first, false, Some(&now), None)
-            .await?;
         let Some(until) = until else {
             let before = self.before_the_input(s, settle).await;
             let started = self.begin_action();
@@ -3843,7 +3671,7 @@ impl Actor {
             let t = Instant::now();
             device.scroll(first).await?;
             self.lap("gesture", t);
-            let summary = approved_summary(format!("scrolled {}", direction.name()), approved);
+            let summary = format!("scrolled {}", direction.name());
             return self
                 .finish(s, settle, cfg, started, summary, None, None)
                 .await;
@@ -4002,8 +3830,6 @@ impl Actor {
             } else {
                 gesture::scroll(area, dir)
             };
-            self.guard_touch(s, consent, &g, false, Some(&now), None)
-                .await?;
             let finger = g.fingers.first().and_then(|f| {
                 let (from, to) = (f.first()?, f.last()?);
                 Some((to.at.y - from.at.y).abs())
@@ -4041,7 +3867,7 @@ impl Actor {
             };
             if let Some(h) = holder.filter(|_| moved && pulling && missing && !far) {
                 let before = before.as_deref().unwrap_or(&now);
-                match Box::pin(self.over_a_skip(s, consent, cfg, before, &next, h, dir)).await? {
+                match Box::pin(self.over_a_skip(s, cfg, before, &next, h, dir)).await? {
                     Skip::No => {}
                     Skip::Pager(back) => {
                         (gestures, pulls, pulling, next) = (gestures + 1, pulls + 1, false, back);

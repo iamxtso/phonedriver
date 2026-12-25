@@ -78,11 +78,29 @@ impl Rig {
         serde_json::from_str(&self.ok(&all)).unwrap()
     }
 
+    pub async fn rpc(&self, method: &str, mut params: Value) -> Value {
+        let socket = self.home.join("run").join("daemon.sock");
+        let mut client = phonedriver::client::Client::connect_to_as(&socket, "default", "cli")
+            .await
+            .unwrap();
+        params
+            .as_object_mut()
+            .unwrap()
+            .entry("device")
+            .or_insert_with(|| serde_json::json!(self.serial));
+        client.call(method, params).await.unwrap()
+    }
+
+    pub async fn snapshot_json(&self, params: Value) -> Value {
+        self.rpc("snapshot", params).await
+    }
+
     pub async fn tab(&self, name: &str) {
         testbed::open_tab(&self.adb, &self.serial, name).await;
         tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
         testbed::clear_log(&self.adb, &self.serial).await;
-        self.ok(&["snapshot", "--no-settle"]);
+        self.snapshot_json(serde_json::json!({"no_settle": true}))
+            .await;
     }
 }
 
@@ -94,8 +112,10 @@ impl Drop for Rig {
 
 pub const UNICODE: &str = "héllo 世界 مرحبا 👋🏽";
 
-pub fn elements(rig: &Rig) -> Vec<Value> {
-    let r = rig.json(&["snapshot", "--no-settle"]);
+pub async fn elements(rig: &Rig) -> Vec<Value> {
+    let r = rig
+        .snapshot_json(serde_json::json!({"no_settle": true, "elements": true}))
+        .await;
     r["elements"].as_array().unwrap().clone()
 }
 

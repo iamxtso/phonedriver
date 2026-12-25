@@ -206,7 +206,6 @@ pub(super) fn own_params(params: &Value) -> Value {
     let mut params = params.clone();
     if let Some(fields) = params.as_object_mut() {
         fields.remove("device");
-        fields.remove("share");
         if fields.get("action").is_some_and(Value::is_null) {
             fields.remove("action");
         }
@@ -461,15 +460,6 @@ pub(crate) fn replay_notes(steps: &[Value]) -> Vec<String> {
     if manual > 0 {
         notes.push(format!(
             "{manual} of them need a person or a model (a secret): a replay stops there"
-        ));
-    }
-    let handoffs = steps
-        .iter()
-        .filter(|s| s["params"]["condition"]["human"].is_object())
-        .count();
-    if handoffs > 0 {
-        notes.push(format!(
-            "{handoffs} of them hand the phone to a person: a replay tells them and waits, and one with no terminal stops there"
         ));
     }
     notes

@@ -1,6 +1,6 @@
 //! A step of a `do` whose control is not on screen: what is in the way is declined, a control of nearly the same name
 //! is taken, a page the job was on is gone back to, and menus, tabs and settings pages are looked through. Nothing
-//! here opens what the guard asks about, and a form that holds typed text is never left.
+//! here opens another screen, and a form that holds typed text is never left.
 
 use phonedriver_core::nochange::NoChange;
 use phonedriver_core::orders::Order;
@@ -183,7 +183,7 @@ const LONG: usize = 3;
 
 const UNDERSTOOD: &[&str] = &["ok", "okay", "got it", "i understand", "understood"];
 
-fn only_informs(now: &Rendered, ask: &[Category]) -> Option<(Element, String)> {
+fn only_informs(now: &Rendered) -> Option<(Element, String)> {
     if !now.header.popup || !now.header.alerts.is_empty() {
         return None;
     }
@@ -208,11 +208,11 @@ fn only_informs(now: &Rendered, ask: &[Category]) -> Option<(Element, String)> {
         .filter(|e| answers(e) && UNDERSTOOD.contains(&folded(e).as_str()));
     let ok = oks.next().filter(|_| oks.next().is_none())?;
     let asks = said.is_empty() || said.iter().any(|t| t.trim_end().ends_with('?'));
-    (!chooses && !asks && guard::category(ok, ask).is_none()).then(|| (ok.clone(), said.join(" ")))
+    (!chooses && !asks).then(|| (ok.clone(), said.join(" ")))
 }
 
 /// A tip laid over the page (a tour, a coach mark): words, and the one button that says they were read.
-fn tip(now: &Rendered, ask: &[Category]) -> Option<(Element, String)> {
+fn tip(now: &Rendered) -> Option<(Element, String)> {
     if !now.header.alerts.is_empty() {
         return None;
     }
@@ -236,7 +236,7 @@ fn tip(now: &Rendered, ask: &[Category]) -> Option<(Element, String)> {
     }
     let ok = &now.elements[at];
     let asks = said.is_empty() || said.iter().any(|t| t.trim_end().ends_with('?'));
-    (!asks && guard::category(ok, ask).is_none()).then(|| (ok.clone(), said.join(" ")))
+    (!asks).then(|| (ok.clone(), said.join(" ")))
 }
 
 /// Android's question which app opens a file, with one app put forward: `Open with Gallery`, `Just once`.
@@ -251,7 +251,6 @@ pub(super) fn offered(now: &Rendered) -> Option<(Element, String)> {
 }
 
 struct Hunt {
-    ask: Vec<Category>,
     began: Instant,
     probes: usize,
     trail: Vec<String>,
@@ -1043,7 +1042,7 @@ fn grew(before: &Rendered, now: &Rendered) -> bool {
 }
 
 /// The button of a page that says something and asks nothing: no field, no choice, no terms to agree to.
-fn onward(now: &Rendered, ask: &[Category]) -> Option<Element> {
+fn onward(now: &Rendered) -> Option<Element> {
     if now.header.popup || !now.header.alerts.is_empty() {
         return None;
     }
@@ -1079,7 +1078,6 @@ fn onward(now: &Rendered, ask: &[Category]) -> Option<Element> {
     };
     by.iter()
         .find_map(|one| taps.iter().find(|e| folded(e) == *one))
-        .filter(|e| guard::category(e, ask).is_none())
         .map(|e| (*e).clone())
 }
 
@@ -1486,14 +1484,7 @@ fn row_made(now: &Rendered, made: &[String]) -> Option<usize> {
 }
 
 /// The controls that lead to other controls and change nothing, the likeliest first.
-fn doors(
-    now: &Rendered,
-    pages: &[Rendered],
-    want: &str,
-    ask: &[Category],
-    within: bool,
-    tapped: &str,
-) -> Vec<Door> {
+fn doors(now: &Rendered, pages: &[Rendered], want: &str, within: bool, tapped: &str) -> Vec<Door> {
     let want = words(want);
     let tapped = words(tapped);
     let making = tapped.first().is_some_and(|act| act == "add");
@@ -1519,7 +1510,6 @@ fn doors(
                     e.role,
                     Role::Switch | Role::Checkbox | Role::Radio | Role::Slider
                 )
-                && guard::category(e, ask).is_none()
         })
         .filter_map(|e| {
             let label = match folded(e) {
@@ -1747,7 +1737,7 @@ fn missing(what: &str, now: &Rendered) -> Error {
     }
 }
 
-/// The same call for a touch the job did not ask for: a human's word for the step itself does not cover it.
+/// The same call for a touch the job did not ask for.
 /// The control and the row's text of `Select in LK512`.
 fn in_what(want: &str) -> Option<(&str, &str)> {
     let (what, row) = [" in ", " for ", " of ", " next to ", " beside "]
@@ -1918,8 +1908,6 @@ fn row_icons(page: &Rendered, raw: &[phonedriver_core::raw::RawNode]) -> Vec<(Re
 pub(super) fn unasked(params: &ActParams, action: Action) -> ActParams {
     ActParams {
         action,
-        approval: params.approval.filter(|a| *a == Approval::Autonomous),
-        approved: None,
         settle: true,
         next: None,
         on: None,
@@ -2045,12 +2033,7 @@ impl Actor {
         };
         let now = self.without_keyboard(s).await?;
         if s.resolve(target, &now).is_err() {
-            let consent = Consent {
-                approval: params.approval,
-                ask: params.ask.clone(),
-                approved: params.approved.clone(),
-            };
-            match self.look_for(s, &consent, Config::action(), target).await {
+            match self.look_for(s, Config::action(), target).await {
                 Ok(_) => {}
                 Err(Error::NotFound { .. }) => return Ok(None),
                 Err(e) => return Err(e),
@@ -2249,12 +2232,7 @@ impl Actor {
             return self.act_on(s, params.clone()).await.map(Some);
         }
         if passed.is_empty() && !looks(&now).is_empty() {
-            let consent = Consent {
-                approval: params.approval,
-                ask: params.ask.clone(),
-                approved: params.approved.clone(),
-            };
-            match self.look_for(s, &consent, Config::action(), &target).await {
+            match self.look_for(s, Config::action(), &target).await {
                 Ok(_) => {
                     let done = self.act_on(s, params.clone()).await;
                     if !field || !lost(&done, &target) {
@@ -2394,7 +2372,6 @@ impl Actor {
             return self.keep(s, params, want, &passed).await;
         }
         let mut hunt = Hunt {
-            ask: params.ask.clone(),
             began: Instant::now(),
             probes: 0,
             trail: Vec::new(),
@@ -2523,7 +2500,7 @@ impl Actor {
             if !matches!(s.resolve(&next, &now), Err(Error::NotFound { .. })) {
                 break;
             }
-            let Some(on) = onward(&now, &params.ask) else {
+            let Some(on) = onward(&now) else {
                 break;
             };
             let tap = Action::Tap {
@@ -2656,14 +2633,13 @@ impl Actor {
         while told.len() < WELCOME_PAGES
             && let Some(now) = s.last.clone()
             && next.is_none_or(|t| matches!(s.resolve(t, &now), Err(Error::NotFound { .. })))
-            && let Some((ok, said)) = only_informs(&now, &params.ask)
+            && let Some((ok, said)) = only_informs(&now)
                 .filter(|_| dialogs)
-                .or_else(|| tip(&now, &params.ask))
+                .or_else(|| tip(&now))
                 .or_else(|| offered(&now))
         {
             if offered(&now).is_some() {
                 self.aimed = None;
-                self.aimed_panels = None;
             }
             let label = ok.label.clone().unwrap_or_default();
             let tap = Action::Tap {
@@ -2946,17 +2922,12 @@ impl Actor {
         if let Some(label) = name(&now) {
             return Ok(label);
         }
-        let consent = Consent {
-            approval: params.approval,
-            ask: params.ask.clone(),
-            approved: params.approved.clone(),
-        };
         let target = Target::Text {
             text: what.into(),
             role: None,
         };
         self.passed.clear();
-        let found = self.look_for(s, &consent, Config::action(), &target).await;
+        let found = self.look_for(s, Config::action(), &target).await;
         let passed = std::mem::take(&mut self.passed);
         match found {
             Err(e) if crate::daemon::dropped(&e) => Err(e),
@@ -3164,7 +3135,7 @@ impl Actor {
             });
         let Some(near) = near else {
             // `New event` brought up a menu of what can be new, and a scroll would close it.
-            let kind = doors(&now, &s.pages, want, &params.ask, false, &s.tapped)
+            let kind = doors(&now, &s.pages, want, false, &s.tapped)
                 .into_iter()
                 .find(|door| door.rank == 0 && !words(&door.label).is_empty())
                 .filter(|door| !door.tab && !hands_on(&s.tapped))
@@ -3641,17 +3612,12 @@ impl Actor {
                 .is_some_and(|e| e.value.is_none() && e.hint.is_none())
         });
         if bare && let Some(front) = self.front_page(s, params, true).await {
-            let consent = Consent {
-                approval: params.approval,
-                ask: params.ask.clone(),
-                approved: params.approved.clone(),
-            };
             let asked = words(want);
             let page = Target::Text {
                 text: want.strip_prefix("Use ").unwrap_or(want).into(),
                 role: None,
             };
-            match self.look_for(s, &consent, Config::action(), &page).await {
+            match self.look_for(s, Config::action(), &page).await {
                 Ok((found, _))
                     if found
                         .element
@@ -4272,7 +4238,6 @@ impl Actor {
         let now = self.fresh(s).await?;
         if app(s) != was_on {
             self.aimed = None;
-            self.aimed_panels = None;
         }
         Ok(now)
     }
@@ -4893,16 +4858,11 @@ impl Actor {
             return Ok(pages);
         }
         self.passed.clear();
-        let consent = Consent {
-            approval: None,
-            ask: Vec::new(),
-            approved: None,
-        };
         let nothing = Target::Text {
             text: "\u{1}".into(),
             role: None,
         };
-        match self.look_for(s, &consent, Config::action(), &nothing).await {
+        match self.look_for(s, Config::action(), &nothing).await {
             Err(Error::NotFound { .. }) | Ok(_) => {}
             Err(e) => return Err(e),
         }
@@ -4957,8 +4917,7 @@ impl Actor {
     }
 
     /// On a web page, brings a step's control into view through the browser where it is not on the screen, in one
-    /// request. Where the page's own list stays behind, a tap goes to the place the browser gives; not for a control
-    /// that would need the person's word, since the approval guard reads that list.
+    /// request. Where the page's own list stays behind, a tap goes to the place the browser gives.
     pub(super) async fn along_the_page(
         &mut self,
         s: &mut Session,
@@ -4988,11 +4947,6 @@ impl Actor {
             tokio::time::sleep(Duration::from_millis(100)).await;
             seen = self.fresh(s).await?;
         }
-        let asks = |name: &String| {
-            [Role::Button, Role::Link]
-                .iter()
-                .any(|role| crate::daemon::guard::classify(*role, name).is_some())
-        };
         let plain = matches!(
             params.action,
             Action::Tap {
@@ -5005,7 +4959,6 @@ impl Actor {
         if !matches!(s.resolve(target, &seen), Err(Error::NotFound { .. }))
             || !plain
             || seen.header.keyboard.is_some()
-            || spot.names.iter().any(asks)
         {
             return Ok(None);
         }
@@ -5394,9 +5347,9 @@ impl Actor {
         let here = self.fresh(s).await?;
         let form = editing(&here);
         let app = here.header.app.as_ref().map(|a| a.id.clone());
-        let mut doors = doors(&here, &s.pages, want, &hunt.ask, depth < DEPTH, &s.tapped);
+        let mut doors = doors(&here, &s.pages, want, depth < DEPTH, &s.tapped);
         for page in passed {
-            for door in self::doors(page, &s.pages, want, &hunt.ask, depth < DEPTH, &s.tapped) {
+            for door in self::doors(page, &s.pages, want, depth < DEPTH, &s.tapped) {
                 if door.rank <= FAR && !doors.iter().any(|d| d.label == door.label) {
                     doors.push(Door {
                         at: Target::Text {
@@ -5441,23 +5394,16 @@ impl Actor {
             hunt.probes += 1;
             let first_seen = hunt.seen.len();
             let at = match at {
-                Target::Text { .. } => {
-                    let consent = Consent {
-                        approval: params.approval.filter(|a| *a == Approval::Autonomous),
-                        ask: params.ask.clone(),
-                        approved: None,
-                    };
-                    match self.look_for(s, &consent, Config::action(), &at).await {
-                        Ok((
-                            Resolved {
-                                element: Some(e), ..
-                            },
-                            _,
-                        )) => Target::Ref { r#ref: e.r#ref },
-                        Err(e) if crate::daemon::dropped(&e) => return Err(e),
-                        _ => continue,
-                    }
-                }
+                Target::Text { .. } => match self.look_for(s, Config::action(), &at).await {
+                    Ok((
+                        Resolved {
+                            element: Some(e), ..
+                        },
+                        _,
+                    )) => Target::Ref { r#ref: e.r#ref },
+                    Err(e) if crate::daemon::dropped(&e) => return Err(e),
+                    _ => continue,
+                },
                 at => at,
             };
             let tap = Action::Tap {
@@ -5480,12 +5426,7 @@ impl Actor {
             let inside = there.header.app.as_ref().map(|a| a.id.clone()) == app;
             let mut passed = Vec::new();
             if moved && inside && rank <= FAR && !looks(&there).is_empty() && !there.header.popup {
-                let consent = Consent {
-                    approval: params.approval,
-                    ask: params.ask.clone(),
-                    approved: params.approved.clone(),
-                };
-                match self.look_for(s, &consent, Config::action(), target).await {
+                match self.look_for(s, Config::action(), target).await {
                     Ok(_) => return Ok(true),
                     Err(e) if crate::daemon::dropped(&e) => return Err(e),
                     Err(_) => passed = std::mem::take(&mut self.passed),

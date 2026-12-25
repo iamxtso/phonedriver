@@ -183,7 +183,7 @@ impl Actor {
                 let keyboard = keyboard_due(before, &tree) && spent < KEYBOARD;
                 let stood = at.saturating_sub(*since);
                 pause = hold.saturating_sub(stood).clamp(PAUSE, HELD_NEW);
-                if stood >= hold && !keyboard && !old_bar && !(away && next.is_some()) {
+                if stood >= hold && !keyboard && !old_bar && (!away || next.is_none()) {
                     let heard = *heard;
                     let now = self.rendered(s, &tree, None);
                     let diff = s.last.as_ref().map(|prev| diff(prev, &now));

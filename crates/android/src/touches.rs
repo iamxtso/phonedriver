@@ -112,14 +112,15 @@ fn screens(listing: &str) -> (HashMap<String, Screen>, bool) {
 }
 
 /// Why a device with touch positions gives no touch to read, said before watching starts.
-pub const SINGLE_TOUCH: &str = "this device's touchscreen sends single-touch positions (`ABS_X`, `ABS_Y` and `BTN_TOUCH`, no `ABS_MT_POSITION_X`), which teach does not read; teach it from the live page's takeover";
+pub const SINGLE_TOUCH: &str = "this device's touchscreen sends single-touch positions (`ABS_X`, `ABS_Y` and `BTN_TOUCH`, no `ABS_MT_POSITION_X`), which teach does not read; teach it from a device that sends multi-touch";
 
 /// Said for a touch whose position the stream never sent.
 pub const NO_PLACE: &str = "the first touch here repeats the place of one made before the watching began, so the screen sent no position for it";
 
 /// Said once when a touchscreen has sent events for this long with no touch read from them.
 const UNREAD_AFTER: f64 = 3.0;
-pub const UNREAD: &str = "teach could read none of this panel's touches in 3 s (end with Enter, then teach from the live page's takeover)";
+pub const UNREAD: &str =
+    "teach could read none of this panel's touches in 3 s (end with Enter, then teach again)";
 
 /// One touchscreen's fingers, followed through its events, turned into `Touch`es in points.
 pub struct Reader {

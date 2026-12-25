@@ -17,11 +17,6 @@
    "doc": "The device went away."
   },
   {
-   "code": -32004,
-   "name": "device_busy",
-   "doc": "Another session holds the device."
-  },
-  {
    "code": -32005,
    "name": "needs_user",
    "doc": "A person has to do something on the device."
@@ -92,16 +87,6 @@
    "doc": "`press` got a key it does not know; `data.valid` lists them."
   },
   {
-   "code": -32019,
-   "name": "needs_approval",
-   "doc": "The action spends money, deletes or sends, and no one approved it."
-  },
-  {
-   "code": -32020,
-   "name": "secret_field",
-   "doc": "Plain text was typed into a password or code field."
-  },
-  {
    "code": -32021,
    "name": "device_driven",
    "doc": "Another phonedriver daemon owns the device's agent."
@@ -145,21 +130,6 @@
    "code": -32029,
    "name": "not_set",
    "doc": "A field of a `set` read back as something else."
-  },
-  {
-   "code": -32030,
-   "name": "handed_back",
-   "doc": "A person took the device over and handed it back."
-  },
-  {
-   "code": -32031,
-   "name": "user_stopped",
-   "doc": "The person stopped the agent on this device."
-  },
-  {
-   "code": -32039,
-   "name": "scope_mismatch",
-   "doc": "The daemon was started with another app scope."
   },
   {
    "code": -32602,

@@ -42,12 +42,8 @@ good = []
 for kind, run in cases.items():
     fresh()
     good.append(row(kind, run))
-fresh("text")
-good.append(row("secret_field", lambda: phone.type("plain text into a password", into="password")))
 fresh()
 good.append(row("not_focused", lambda: phone.type("nothing is focused")))
-fresh("checkout")
-good.append(row("needs_approval", lambda: phone.tap("Place order")))
 fresh("text")
 secret = "pd-secret-" + "x7q2k9"
 seen = []

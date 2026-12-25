@@ -63,26 +63,40 @@ final class Video {
     /** An encoder of the main display, configured before a host asked for its stream (D1367). */
     private static final class Prepared {
         final MediaCodec codec = MediaCodec.createEncoderByType("video/avc");
+        final int displayW;
+        final int displayH;
+        final int rotation;
         int maxSize;
         int[] size;
+        boolean aligned;
 
         Prepared() throws IOException {
             DisplayInfo di = ServiceManager.getDisplayManager().getDisplayInfo(0);
-            int w = di.getSize().getWidth();
-            int h = di.getSize().getHeight();
+            displayW = di.getSize().getWidth();
+            displayH = di.getSize().getHeight();
+            rotation = di.getRotation();
+            int w = displayW;
+            int h = displayH;
             MediaCodecInfo.VideoCapabilities caps =
                     codec.getCodecInfo().getCapabilitiesForType("video/avc").getVideoCapabilities();
             int align = Math.max(caps.getWidthAlignment(), caps.getHeightAlignment());
             boolean capped = software(codec);
             int max = 0;
+            boolean down = false;
             while (true) {
-                int[] asked = fit(w, h, limit(max, capped), align);
+                int[] asked = fit(w, h, limit(max, capped), down ? align : 1);
                 try {
                     codec.configure(format(asked[0], asked[1], FPS), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                     size = asked;
                     maxSize = max;
+                    aligned = down;
                     return;
                 } catch (RuntimeException e) {
+                    if (!down) {
+                        down = true;
+                        codec.reset();
+                        continue;
+                    }
                     max = smaller(w, h, max, capped, align);
                     if (max == 0) {
                         codec.release();
@@ -303,14 +317,25 @@ final class Video {
             lane.fullSize = false;
             lane.askedFps = 0;
             boolean first = true;
+            boolean alignDown = false;
+            int lastW = -1;
+            int lastH = -1;
+            int lastRotation = -1;
             while (true) {
                 DisplayInfo di = ServiceManager.getDisplayManager().getDisplayInfo(0);
                 int dw = di.getSize().getWidth();
                 int dh = di.getSize().getHeight();
                 int rotation = di.getRotation();
+                if (dw != lastW || dh != lastH || rotation != lastRotation) {
+                    lastW = dw;
+                    lastH = dh;
+                    lastRotation = rotation;
+                    alignDown = made != null && made.aligned
+                            && made.displayW == dw && made.displayH == dh && made.rotation == rotation;
+                }
                 cappedFull = lane.fullSize;
                 setFps = lane.askedFps;
-                int[] size = fit(dw, dh, limit(maxSize, capped && !cappedFull), align);
+                int[] size = fit(dw, dh, limit(maxSize, capped && !cappedFull), alignDown ? align : 1);
                 Surface surface = null;
                 GlRelay relay = null;
                 VirtualDisplay display = null;
@@ -367,6 +392,11 @@ final class Video {
                     throw e;
                 } catch (Exception e) {
                     made = null;
+                    if (!alignDown && !started) {
+                        alignDown = true;
+                        System.err.println("encoder rejected exact " + size[0] + "x" + size[1] + ": " + e + "; retrying aligned");
+                        continue;
+                    }
                     int next = started ? 0 : smaller(dw, dh, maxSize, capped && !cappedFull, align);
                     if (next == 0) {
                         throw e;

@@ -1,11 +1,11 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { failure, type Binary, type Ran } from "./cli.js";
 import { defaultBinary } from "./launcher.js";
 import { OPTION_WIRE, SPECS, Verbs } from "./generated.js";
 import { orders, plan, refuse, type Args } from "./plan.js";
-import { appsOf, BatchReply, devicesOf, Forked, Forks, logsOf, matching, Reading, Recording, Reply, screenshotOf, shellOf, snapshotOf, textOf } from "./results.js";
+import { appsOf, BatchReply, devicesOf, Forked, Forks, logsOf, matching, Reading, Recording, Reply, Screenshot, screenshotOf, shellOf, snapshotOf, textOf } from "./results.js";
 import type { Env } from "./socket.js";
 import { refusal, Session } from "./transport.js";
 import {
@@ -42,11 +42,6 @@ function environment(extra: Env = {}): Env {
   return env;
 }
 
-function appScope(set: string): string {
-  const apps = [...new Set(set.split(",").map((a) => a.trim()).filter(Boolean))].sort();
-  return apps.length || !set.trim() ? apps.join(",") : set;
-}
-
 /** A device, driven by one session of the phonedriver daemon. Its lease ends when `close()` runs or the process dies. */
 export class Phone extends Verbs {
   private lastShot: { device: string | undefined; png: Buffer } | null = null;
@@ -64,7 +59,7 @@ export class Phone extends Verbs {
     const env = environment(options.env);
     const command = [options.bin ?? env.PHONEDRIVER_BIN ?? defaultBinary(env)].flat();
     const binary: Binary = { command, env, cwd: options.cwd ?? process.cwd() };
-    const daemon = await Session.open({ binary, appScope: appScope(env.PHONEDRIVER_APP_SCOPE ?? ""), callTimeoutMs: options.callTimeoutMs ?? CALL_MS });
+    const daemon = await Session.open({ binary, callTimeoutMs: options.callTimeoutMs ?? CALL_MS });
     return new Phone(daemon, binary, options.device ?? (env.PHONEDRIVER_DEVICE || undefined), options.callTimeoutMs);
   }
 
@@ -76,7 +71,7 @@ export class Phone extends Verbs {
   /** A verb by its name with the options as the server's tools name them, or any method of the daemon (protocol.md). */
   async call(name: string, args: Record<string, unknown> = {}): Promise<Reply> {
     const spec = SPECS[name];
-    if (spec && spec.tool === name) {
+    if (spec) {
       const unknown = Object.keys(args).find((k) => k !== "device" && !spec.takes.includes(k));
       if (unknown) throw refuse(`\`${name}\` takes no \`${unknown}\``);
       return (await this.dispatch(name, args)) as Reply;
@@ -96,6 +91,13 @@ export class Phone extends Verbs {
   private async dispatch(verb: string, given: Args): Promise<unknown> {
     const { call_timeout_ms: own, ...args } = given;
     const timeoutMs: number = own ?? callTimeout(verb, this.callTimeoutMs);
+    if (verb === "screen" && (args.command === "resolve" || (args.command == null && (args.screenshot != null || args.string != null)))) {
+      const cmd = ["screen", "resolve", "--screenshot", String(args.screenshot ?? ""), "--string", String(args.string ?? "")];
+      const ran = await this.command({ args: cmd, after: [] }, args, timeoutMs);
+      if (ran.code !== 0) throw failure(ran);
+      const text = ran.stdout.trimEnd();
+      return new Reply(text, { text });
+    }
     switch (verb) {
       case "replay":
         return this.replayed(args, timeoutMs);
@@ -121,6 +123,15 @@ export class Phone extends Verbs {
       method = name;
       data = await this.send(name, params, timeoutMs);
     }
+    if (verb === "layout") {
+      const raw = typeof data?.json === "string" ? data.json : "";
+      let text = raw;
+      if (args.pretty) {
+        try { text = JSON.stringify(JSON.parse(raw), null, 2); } catch {}
+      }
+      return new Reply(text, data);
+    }
+    if (verb === "screen") return this.screenReply(args, data);
     switch (SPECS[verb]!.reply) {
       case "snapshot":
         return method === "snapshot" ? snapshotOf(data) : snapshotOf({ ...data, text: textOf(method, data) });
@@ -225,6 +236,25 @@ export class Phone extends Verbs {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  private async screenReply(args: Args, data: any): Promise<Screenshot> {
+    const png = Buffer.from(String(data?.png ?? ""), "base64");
+    const wanted = resolve(this.binary.cwd, args.output == null ? "screenshot.png" : String(args.output));
+    let path = wanted;
+    try { if ((await stat(wanted)).isDirectory()) path = join(wanted, "screenshot.png"); } catch {}
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, png);
+    const texts: string[] = [];
+    for (const warning of data?.warnings ?? []) texts.push(String(warning));
+    for (const file of data?.debug ?? []) {
+      const dp = join(dirname(path), "debug", String(file?.name ?? ""));
+      await mkdir(dirname(dp), { recursive: true });
+      await writeFile(dp, Buffer.from(String(file?.png ?? ""), "base64"));
+      texts.push(`${file?.description ?? ""} written to ${dp}`);
+    }
+    texts.push(`Screenshot written to ${path}`);
+    return new Screenshot(texts.join("\n"), data, png, Number(data?.width ?? 0), Number(data?.height ?? 0));
   }
 
   /** End the session: its lease on the device goes with it. */

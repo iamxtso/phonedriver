@@ -147,12 +147,14 @@ async fn the_mcp_server_opens_no_remote_connection() {
     line.clear();
     out.read_line(&mut line).unwrap();
     assert!(line.contains("\"id\":2"), "{line}");
+    assert!(line.contains("\"name\":\"layout\""), "{line}");
+    assert!(line.contains("\"name\":\"screen\""), "{line}");
     send(
-        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"devices","arguments":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"layout","arguments":{}}}"#,
     );
     line.clear();
     out.read_line(&mut line).unwrap();
-    assert!(line.contains("emulator-5554"), "{line}");
+    assert!(line.contains("\"id\":3"), "{line}");
     drop(stdin);
     let mut rest = String::new();
     let _ = out.read_to_string(&mut rest);

@@ -85,7 +85,7 @@ Android 에뮬레이터를 실행하거나, USB 디버깅을 켠 Android 스마�
 화면은 하나하나 짧은 번호 목록으로 전달됩니다. Android 에뮬레이터의 Settings 앱입니다.
 
 ```console
-$ phonedriver snapshot
+$ phonedriver layout
 app com.android.settings (Settings)
 @e1 button "Search Settings"
 @e2 group scrollable↓
@@ -114,18 +114,6 @@ ok tapped @e24 "Dark theme"
 </p>
 
 2026년 12월 5일에 Android 17 에뮬레이터에서 phonedriver 0.2.0으로, 50회 실행의 중앙값을 `adb shell uiautomator dump`, `screencap`, `input`과 비교해 측정했습니다. 차이는 phonedriver가 스마트폰에서 실행하는 작은 헬퍼 프로세스에서 생깁니다. 헬퍼는 접근성 연결을 계속 열어 둡니다. adb는 매번 새 프로세스를 시작하고 XML을 씁니다. HONOR X8(Android 13)에서는 화면 읽기가 78.5 ms 대 2,507 ms, 스크린샷이 16 ms 대 1,006 ms였습니다. [방법과 원본 데이터.](docs/bench/speed.md)
-
-## 결제 전에 확인하기
-
-탭이 Pay, Buy now, Buy with GPay, Place order, Start subscription, Transfer, Delete account 라벨이 붙은 버튼에 닿으면 phonedriver는 그 탭을 보류하고 Claude Code 자체 프롬프트로 사용자에게 묻습니다. 모델은 이 질문을 볼 수 없고 답할 수도 없습니다. 이런 프롬프트를 표시할 수 없는 클라이언트에서는 탭이 대기하고, 모델이 채팅에서 사용자에게 물어야 합니다.
-
-<p align="center"><img alt="phonedriver가 dominos.co.uk의 Buy with GPay 탭 여부를 물은 뒤의 Claude Code 화면입니다. 사용자가 거절했고, Claude는 주문되지 않았고 결제도 되지 않았다고 보고합니다." src=".github/assets/demo-poster.png" width="100%"></p>
-
-Allow, Allow for this session, Decline 중에서 선택합니다. 에이전트가 묻지 않고 실행되게 하려면 에이전트의 지시문에 그렇게 적으면 되고, 에이전트는 `autonomous: true`를 전달합니다. `PHONEDRIVER_GUARD=off`로 이 검사를 끌 수도 있습니다.
-
-이 검사는 영어, 스페인어, 포르투갈어, 프랑스어, 독일어, 이탈리아어, 네덜란드어, 일본어, 중국어(간체), 한국어, 힌디어로 된 버튼 라벨을 읽습니다. 아이콘만 있는 결제 버튼이나 다른 언어로 라벨이 붙은 버튼은 잡아내지 못합니다. 기본적으로는 결제와 계정 삭제에 대해 묻습니다. 더 많은 동작에 대해 묻게 하려면 `PHONEDRIVER_ASK`를 `send`(Send, Reply, Post, Share), `delete`(Delete, Remove, Clear all), `install`(Install, Uninstall) 중 원하는 값으로 설정하세요. 예: `PHONEDRIVER_ASK=send,delete`. 프롬프트에는 어떤 종류의 탭인지 표시됩니다.
-
-모델은 비밀번호 필드나 일회용 코드 필드에 일반 텍스트를 입력할 수 없습니다. `secret`을 사용하라는 오류를 받습니다. `secret`을 쓰면 텍스트가 로그와 트레이스에 남지 않습니다. iOS 시뮬레이터에서 웹 페이지의 비밀번호 필드는 데몬을 `PHONEDRIVER_SIM_SECRET_KEYS=1`로 실행할 때만 secret을 받으며, 이때는 키 입력으로 넣습니다.
 
 ## 지원 기기
 
@@ -185,7 +173,7 @@ phonedriver는 텔레메트리를 전송하지 않습니다. GitHub에서 처음
 
 **iPhone에서도 작동하나요?** 네. Xcode가 설치된 Mac에서 시뮬레이터나 iPhone, iPad로 사용할 수 있습니다. `phonedriver ios setup`은 Apple developer team으로 러너에 서명하고, `phonedriver wifi on`을 쓰면 케이블을 뺄 수 있습니다.
 
-**에이전트가 이것으로 물건을 살 수 있나요?** 사용자의 답이 없으면 살 수 없습니다. 자율적으로 실행하라고 지시한 경우는 예외입니다. [결제 전에 확인하기](#결제-전에-확인하기)를 참고하세요.
+**에이전트가 이것으로 물건을 살 수 있나요?** 예. phonedriver에는 승인 게이트가 없으며 앱 UI가 허용하는 작업은 에이전트가 실행할 수 있습니다. 중요한 작업은 에뮬레이터나 여분의 기기에서 실행하세요.
 
 **회사에서 사용해도 되나요?** 네. AGPL-3.0이므로 자유롭게 사용할 수 있습니다. 수정한 것을 네트워크 서비스로 다른 사람에게 제공한다면 변경 사항을 공개해야 합니다.
 

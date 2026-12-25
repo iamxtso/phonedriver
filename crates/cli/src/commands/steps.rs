@@ -184,12 +184,8 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
         Verb::Press(PressVerb { key, .. }) => json!({"kind": "press", "key": key}),
         Verb::Back => json!({"kind": "press", "key": "back"}),
         Verb::Home => json!({"kind": "press", "key": "home"}),
-        Verb::Wait(WaitVerb {
-            condition,
-            app,
-            until,
-        }) => {
-            json!({"kind": "wait", "condition": wait_asked(condition, app.as_deref(), until.as_deref())?})
+        Verb::Wait(WaitVerb { condition, app }) => {
+            json!({"kind": "wait", "condition": wait_asked(condition, app.as_deref())?})
         }
         Verb::Check(..) => {
             let mut step = check_json(verb);
@@ -197,19 +193,6 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
             step
         }
         Verb::Find(FindVerb { text, role: None }) => json!({"kind": "snapshot", "find": text}),
-        Verb::Snapshot(v)
-            if !(v.diff
-                || v.interactive
-                || v.pixels
-                || v.audit
-                || v.layout
-                || v.source
-                || v.within.is_some()
-                || v.max_lines.is_some()
-                || v.save_fixture.is_some()) =>
-        {
-            json!({"kind": "snapshot"})
-        }
         _ => {
             return Err(Failure::Local(
                 "that command cannot be a step of a batch".into(),
@@ -336,22 +319,8 @@ pub(crate) async fn run_batch(
         return Err(why);
     }
     let mut p = json!({"steps": steps});
-    if guard_off(guard_env().as_deref()) {
-        p["approval"] = json!(Approval::Autonomous);
-    } else if let Some(a) = g.approval {
-        p["approval"] = json!(a);
-    }
-    if let Some(shown) = &g.approved {
-        p["approved"] = json!(shown);
-    }
-    if !g.ask.is_empty() {
-        p["ask"] = json!(g.ask);
-    }
     if let Some(d) = &g.device {
         p["device"] = json!(d);
-    }
-    if g.share {
-        p["share"] = json!(true);
     }
     put_display(&mut p, g.display);
     if let Some(t) = g.timeout {
@@ -370,7 +339,7 @@ pub(crate) async fn run_batch(
     show_batch(&r, g.json, sent, earlier)
 }
 
-/// The steps a call ran before the ones now sent: a batch goes on from the step the guard held, and its reply counts
+/// The steps a call ran before the ones now sent: a batch goes on after the step that failed, and its reply counts
 /// and lists the steps as the call gave them (decision D567).
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Earlier {

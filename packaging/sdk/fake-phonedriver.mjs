@@ -27,7 +27,7 @@ const observation = (text = SCREEN, more = {}) => ({ header: {}, text, kind: "fu
 const action = (summary, text = "", more = {}) => ({ ok: true, summary, settled: true, settle_ms: 40, changed: true, observation: observation(text), ...more });
 
 function refusal(name, more = {}) {
-  const found = errors.find((e) => e.name === name);
+  const found = errors.find((e) => e.name === name) ?? { code: -32603 };
   return { error: { code: found.code ?? -32603, message: `${name} message`, data: { code_name: name, hint: `${name} hint`, screen: `screen of ${name}`, ...more } } };
 }
 
@@ -84,7 +84,8 @@ function answer(method, p, client) {
     case "page": return { result: { title: "Shop", url: "https://example.com", text: "Hello", omitted_lines: 0 } };
     case "notifications": return { result: { lines: ["Mail: hello"], more: 0 } };
     case "mask": return { result: { text: p.text } };
-    case "resume": return client === "mcp" && p.approval !== "autonomous" ? refusal("needs_approval", { category: "resume" }) : { result: {} };
+    case "layout": return { result: { json: JSON.stringify([{ active: true, bounds: "[0,0][360,800]", content: [{ class: "android.widget.Button", text: "Sign in" }] }]) } };
+    case "screen": return { result: { png: PNG, width: 360, height: 800, debug: [], warnings: [] } };
     case "fork": return { result: { of: "android:emulator-5554", of_model: "Pixel", forks: [{ id: "android:emulator-5556", model: "Pixel (fork 1)", os: "Android 17" }], ms: 83 } };
     case "fork_list": return { result: { forks: [{ id: "android:emulator-5556", model: "Pixel (fork 1)", os: "Android 17", of: "android:emulator-5554", state: "booted", leased_by: null }] } };
     case "record":
@@ -114,7 +115,7 @@ export function serve(path) {
       const m = JSON.parse(line);
       const send = (reply) => socket.writable && socket.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, ...reply }) + "\n");
       if (m.method === "hello") {
-        if (env.FAKE_HELLO_ERROR) send({ error: { code: -32039, message: "not today", data: { code_name: "scope_mismatch", hint: "stop it" } } });
+        if (env.FAKE_HELLO_ERROR) send({ error: { code: -32025, message: "not today", data: { code_name: "refused", hint: "stop it" } } });
         else if (m.params.version !== VERSION) {
           const others = env.FAKE_OTHERS === "none" ? undefined : Number(env.FAKE_OTHERS ?? 0);
           send({ error: { code: -32010, message: `daemon is version ${VERSION}`, data: { code_name: "version_mismatch", daemon_version: VERSION, others } } });
@@ -143,7 +144,7 @@ export function serve(path) {
         }, m.params.ms);
       } else if (m.method === "answer_then_die") socket.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { summary: "last words" } }) + "\n", () => process.exit(3));
       else if (busy && m.params.session !== busy && m.method !== "devices") {
-        const refused = refusal("device_busy");
+        const refused = refusal("refused");
         refused.error.message = `device fake:1 is leased by session ${busy}`;
         send(refused);
       } else {

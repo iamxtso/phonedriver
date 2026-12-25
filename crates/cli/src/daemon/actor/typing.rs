@@ -15,8 +15,6 @@ pub(super) struct Typing {
     /// What the field showed before anything was sent.
     was: String,
     enter: Enter,
-    /// The call's `once` was already used when the guard was asked about Enter (decision D825).
-    spent_before_enter: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -34,7 +32,6 @@ impl Typing {
         append: bool,
         text: &str,
         verify: Verify,
-        spent_before_enter: bool,
     ) -> Typing {
         let was = field.and_then(|f| f.value.clone()).unwrap_or_default();
         let expect = if replace {
@@ -54,7 +51,6 @@ impl Typing {
             },
             was,
             enter: Enter::NotSent,
-            spent_before_enter,
         }
     }
 
@@ -379,9 +375,6 @@ impl Actor {
         let Some(typing) = typing else {
             return self.once_more(s, p).await.map(Ok);
         };
-        if typing.enter == Enter::NotSent {
-            self.once_spent = typing.spent_before_enter;
-        }
         if typing.enter == Enter::Sending {
             return Ok(Err(
                 "whether Enter was sent is not known, so nothing more was sent".into(),
@@ -423,20 +416,7 @@ impl Actor {
                 return self.once_more(s, p).await.map(Ok);
             }
             if typing.verify.submitted {
-                // The approval guard let the Enter through on a screen from before the drop.
-                let consent = Consent {
-                    approval: p.approval,
-                    ask: p.ask.clone(),
-                    approved: p.approved.clone(),
-                };
-                let field = field.clone();
                 s.unsure = true;
-                if let Err(e) = self.guard_submit(s, &consent, Some(&field)).await {
-                    if self.can_come_back(&e) {
-                        return Err(e);
-                    }
-                    return Ok(Err(format!("the text landed and Enter was not sent: {e}")));
-                }
                 self.still_typing_into(s).await?;
                 let device = self.device()?;
                 self.watching(device.key(Key::Enter)).await?;

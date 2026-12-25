@@ -303,7 +303,7 @@ fn cells(axes: &Axes, base: &[(String, String)]) -> Vec<Cell> {
             pairs.extend(
                 row.iter()
                     .filter(|(k, v)| {
-                        !matches!(*k, "persona" | NETWORK) && !(*k == "size" && v == "default")
+                        !(matches!(*k, "persona" | NETWORK) || (*k == "size" && v == "default"))
                     })
                     .map(|(k, v)| (k.to_string(), v.clone())),
             );

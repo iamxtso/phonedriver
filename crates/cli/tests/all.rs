@@ -1,12 +1,5 @@
-#[path = "adb_source.rs"]
-mod adb_source;
-#[path = "aimed.rs"]
-mod aimed;
-mod aimed_ios;
 #[path = "android_forks.rs"]
 mod android_forks;
-#[path = "app_scope.rs"]
-mod app_scope;
 #[path = "assert.rs"]
 mod assert;
 #[path = "checkpoint.rs"]
@@ -23,8 +16,6 @@ mod daemon;
 mod dev;
 #[path = "device_choice.rs"]
 mod device_choice;
-#[path = "device_list.rs"]
-mod device_list;
 #[path = "doctor_touch.rs"]
 mod doctor_touch;
 #[path = "e2e.rs"]
@@ -35,8 +26,6 @@ mod e2e_ios;
 mod env;
 #[path = "expect.rs"]
 mod expect;
-#[path = "expose.rs"]
-mod expose;
 #[path = "support/fakes.rs"]
 mod fakes;
 #[path = "farm.rs"]
@@ -45,22 +34,12 @@ mod farm;
 mod faults;
 #[path = "files.rs"]
 mod files;
-#[path = "files_mcp.rs"]
-mod files_mcp;
 #[path = "fork.rs"]
 mod fork;
-#[path = "guard.rs"]
-mod guard;
-#[path = "guard_property.rs"]
-mod guard_property;
-#[path = "support/guard_rig.rs"]
-mod guard_rig;
 #[path = "heal.rs"]
 mod heal;
 #[path = "hidden_display.rs"]
 mod hidden_display;
-#[path = "human.rs"]
-mod human;
 #[path = "init.rs"]
 mod init;
 #[path = "ios_roaming.rs"]
@@ -73,8 +52,6 @@ mod live;
 mod location;
 #[path = "logs.rs"]
 mod logs;
-#[path = "mcp.rs"]
-mod mcp;
 #[path = "netview.rs"]
 mod netview;
 #[path = "network.rs"]
@@ -111,8 +88,6 @@ mod roaming;
 mod routes;
 #[path = "scenes.rs"]
 mod scenes;
-#[path = "scenes_mcp.rs"]
-mod scenes_mcp;
 #[cfg(unix)]
 #[path = "support/scratch.rs"]
 mod scratch;
@@ -134,8 +109,6 @@ mod sight;
 mod start;
 #[path = "states.rs"]
 mod states;
-#[path = "stop.rs"]
-mod stop;
 #[path = "storage.rs"]
 mod storage;
 #[path = "teach.rs"]

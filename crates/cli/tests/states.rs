@@ -158,14 +158,15 @@ fn header(r: &Value) -> &Value {
 }
 
 async fn screen_width(rig: &Rig) -> f64 {
-    header(&rig.json(&["snapshot", "--no-settle"]))["screen"]["w"]
+    rig.snapshot_json(serde_json::json!({"no_settle": true}))
+        .await["header"]["device"]["screen"]["w"]
         .as_f64()
         .unwrap()
 }
 
 async fn tap_lands_on_b10(rig: &Rig) {
     testbed::clear_log(&rig.adb, &rig.serial).await;
-    let els = elements(rig);
+    let els = elements(rig).await;
     let b = find(&els, "button", "b10").clone();
     let (cx, cy) = center(&b);
     rig.ok(&["tap", &format!("@{}", b["ref"].as_str().unwrap())]);

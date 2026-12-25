@@ -529,16 +529,12 @@ impl Rendered {
         if lines.len() > limit {
             let _ = write!(out, "\n… {} more", lines.len() - limit);
         }
-        if let Some((i, _)) = lines
+        if lines
             .iter()
             .take(limit)
-            .find(|(i, line)| Some(*i) != root && line.contains(" chars)\""))
+            .any(|(i, line)| Some(*i) != root && line.contains(" chars)\""))
         {
-            let r = self.elements[*i].r#ref;
-            let _ = write!(
-                out,
-                "\nhint: `phonedriver snapshot --within @{r}` prints @{r} whole"
-            );
+            let _ = write!(out, "\nhint: `phonedriver layout` prints the screen");
         }
         let bare = lines
             .iter()
@@ -552,9 +548,9 @@ impl Rendered {
             out.push_str(&unlabeled_hint(bare, "control"));
         }
         if self.header.too_large {
-            out.push_str(&format!("\nhint: this screen has more than {} elements and only the first are listed; `phonedriver screenshot` shows the rest, and `tap x,y` taps a point on the picture", crate::raw::MAX_NODES));
+            out.push_str(&format!("\nhint: this screen has more than {} elements and only the first are listed; `phonedriver screen capture` shows the rest, and `tap x,y` taps a point on the picture", crate::raw::MAX_NODES));
         } else if self.header.cut {
-            out.push_str("\nhint: this screen was read in part, so some elements are not listed; `phonedriver screenshot` shows them, and `tap x,y` taps a point on the picture");
+            out.push_str("\nhint: this screen was read in part, so some elements are not listed; `phonedriver screen capture` shows them, and `tap x,y` taps a point on the picture");
         }
         if out.starts_with('\n') {
             out.remove(0);
@@ -706,15 +702,6 @@ impl Rendered {
         }
         if !parts.is_empty() {
             lines.push(parts.join(" · "));
-        }
-        if h.app
-            .as_ref()
-            .is_some_and(|a| a.name.as_deref() == Some(crate::scope::OUTSIDE_NAME))
-        {
-            lines.push(
-                "nothing from it is shown or touched: `press back` or `press home`, then `launch` an app in the scope"
-                    .into(),
-            );
         }
         for a in &h.alerts {
             lines.push(match &a.title {
@@ -1033,7 +1020,7 @@ pub(crate) fn list_size(e: &Element) -> Option<String> {
 
 pub(crate) fn unlabeled_hint(bare: usize, what: &str) -> String {
     format!(
-        "hint: {} with no label: `phonedriver screenshot --unlabeled` shows them",
+        "hint: {} with no label: `phonedriver screen capture` shows them",
         plural(bare as u64, what)
     )
 }

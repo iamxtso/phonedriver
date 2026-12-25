@@ -251,25 +251,20 @@ pub(super) async fn device_verb(
             }
             Ok(format!("ok {}", r["summary"].as_str().unwrap_or_default()))
         }
-        Verb::Setting(SettingVerb {
-            action,
-            args,
-            force,
-        }) => {
-            let force = forced(force, guard_env().as_deref());
+        Verb::Setting(SettingVerb { action, args }) => {
             let mut p = match (action.as_str(), args.as_slice()) {
                 ("find", words) => json!({"find": words.join(" ")}),
                 ("get", [key]) => json!({"key": key}),
-                ("set", [key, value]) => json!({"key": key, "value": value, "force": force}),
+                ("set", [key, value]) => json!({"key": key, "value": value}),
                 ("set", pairs) if pairs.len() % 2 == 0 => {
                     let values: serde_json::Map<String, Value> = pairs
                         .chunks(2)
                         .map(|pair| (pair[0].clone(), json!(pair[1])))
                         .collect();
-                    json!({"values": values, "force": force})
+                    json!({"values": values})
                 }
                 ("open", [screen]) => json!({"open": screen}),
-                ("restore", keys) => json!({"restore": keys, "force": force}),
+                ("restore", keys) => json!({"restore": keys}),
                 ("get", _) => return Err(Failure::Local("setting get takes one key".into())),
                 ("set", _) => {
                     return Err(Failure::Local(
@@ -328,41 +323,6 @@ pub(super) async fn device_verb(
         }
         Verb::Profile(ProfileVerb { command }) => {
             crate::profile::verb(client, &with, command, g.json).await
-        }
-        Verb::Resume => {
-            // On Windows, asking the MCP server's stdin whether it is a terminal waits for the server's own pending read.
-            let mcp = crate::client::DOING.try_with(|_| ()).is_ok();
-            let how = if !mcp && std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
-                "terminal"
-            } else {
-                "agent"
-            };
-            let mut p = json!({"how": how});
-            if let Some(a) = g.approval {
-                p["approval"] = json!(a);
-            }
-            if let Some(shown) = &g.approved {
-                p["approved"] = json!(shown);
-            }
-            let r = client.call("resume", with(p)).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            let device = r["device"].as_str().unwrap_or_default();
-            Ok(if r["resumed"] == true {
-                let at = r["at"].as_str().unwrap_or_default();
-                let place = if r["on"] == "page" {
-                    "on the live page"
-                } else {
-                    "on the phone"
-                };
-                let by = r["by"].as_str().unwrap_or_default();
-                format!(
-                    "resumed {device}: the agent may use it again (stopped {place} at {at}; allowed by {by})"
-                )
-            } else {
-                format!("nothing to resume: {device} was not stopped")
-            })
         }
         _ => unreachable!("execute_verb sends only device verbs here"),
     }
@@ -545,7 +505,6 @@ pub(super) fn device_table(result: &Value, saved: Option<&str>) -> String {
     }
     let any_hidden = devices.iter().any(|d| d.hidden_display.is_some());
     let gone = saved.filter(|id| !devices.iter().any(|d| d.id == *id));
-    let by_hand = devices.iter().any(|d| crate::daemon::stop::by_hand(&d.id));
     let mut head = vec!["ID", "MODEL", "OS", "TIER", "LEASE"];
     if any_hidden {
         head.push("DISPLAY");
@@ -577,18 +536,10 @@ pub(super) fn device_table(result: &Value, saved: Option<&str>) -> String {
                 (false, _) => d.os,
             },
             d.tier,
-            match (&d.stopped, d.leased_by, d.lease_idle_s) {
-                (Some(s), _, _) => match s.on {
-                    phonedriver_core::error::StoppedOn::Phone => {
-                        format!("stopped on the phone at {}", s.at)
-                    }
-                    phonedriver_core::error::StoppedOn::Page => {
-                        format!("stopped on the live page at {}", s.at)
-                    }
-                },
-                (None, Some(by), Some(idle)) => format!("{by} (idle {})", span(idle)),
-                (None, Some(by), None) => by,
-                (None, None, _) => "-".into(),
+            match (d.leased_by, d.lease_idle_s) {
+                (Some(by), Some(idle)) => format!("{by} (idle {})", span(idle)),
+                (Some(by), None) => by,
+                (None, _) => "-".into(),
             },
         ];
         if any_hidden {
@@ -611,11 +562,7 @@ pub(super) fn device_table(result: &Value, saved: Option<&str>) -> String {
         shown.push('\n');
         shown.push_str(&line);
     }
-    if by_hand {
-        format!("{shown}\n{}", crate::daemon::stop::ON_THE_PHONE)
-    } else {
-        shown
-    }
+    shown
 }
 
 pub(super) fn table(rows: &[Vec<String>]) -> String {
@@ -669,4 +616,4 @@ pub(crate) fn show_shell(result: &Value, json: bool) -> Result<String, Failure> 
 }
 
 /// The last line of a reply whose screen gives nothing to act on. The MCP server attaches the picture in its place.
-pub(crate) const EMPTY_SCREEN: &str = "hint: this screen gives no element list; `phonedriver screenshot` shows it, and `tap x,y` taps a point on the picture";
+pub(crate) const EMPTY_SCREEN: &str = "hint: this screen gives no element list; `phonedriver screen capture` shows it, and `tap x,y` taps a point on the picture";

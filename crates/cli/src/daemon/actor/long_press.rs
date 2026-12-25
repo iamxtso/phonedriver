@@ -1,6 +1,6 @@
 //! Decision D1328: the trial's semantic long press is one batch step of the testbed's own hold row. The actor asks the
-//! platform for that one node, once, and sends no finger; a stopped device, a screen outside the app scope, a read that
-//! names another control for the identity and a step that is not the batch's first all refuse before anything is sent.
+//! platform for that one node, once, and sends no finger; a read that names another control for the identity and a
+//! step that is not the batch's first both refuse before anything is sent.
 //!
 //! These are the daemon's own end-to-end tests over the fake device (`phonedriver_core::testing`). They live beside the
 //! actor rather than in `tests/` because a test target needs the crate's binary profile, which `blaze` cannot codegen in
@@ -12,11 +12,9 @@ use phonedriver_core::device::{Device, DeviceCore};
 use phonedriver_core::error::Error;
 use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
-use phonedriver_core::scope::AppScope;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
 
-use crate::daemon::policy::Policy;
 use crate::daemon::rpc::RpcError;
 use crate::daemon::trace::TraceOptions;
 use crate::daemon::{Config, Daemon, DeviceSource, Listed};
@@ -57,10 +55,7 @@ fn hold_tab(package: &str) -> RawTree {
     RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
 }
 
-fn daemon(
-    trees: Vec<RawTree>,
-    scope: Option<&str>,
-) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
+fn daemon(trees: Vec<RawTree>) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
     let fake = Arc::new(FakeDevice::new(trees));
     let home = tempfile::tempdir().unwrap();
     let d = Daemon::start(
@@ -69,9 +64,6 @@ fn daemon(
             home: home.path().to_path_buf(),
         },
         TraceOptions::default(),
-        Vec::new(),
-        Policy::default(),
-        scope.map(|list| AppScope::parse(list).unwrap().unwrap()),
     );
     (d, fake, home)
 }
@@ -131,42 +123,13 @@ fn refusal_of(reply: Result<Value, RpcError>) -> String {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stopped_device_takes_no_trial_press() {
-    let (d, fake, _home) = daemon(vec![hold_tab(TESTBED)], None);
-    let shown = ok(&d, "snapshot", json!({"elements": true})).await;
-    let row = ref_of(&shown, "Hold row");
-    fake.emit(phonedriver_core::device::DeviceEvent::Stopped {
-        at: "14:02:07".into(),
-    });
-    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    let refused = refusal_of(
-        d.call("default", "batch", json!({"steps": [hold_step(&row)]}))
-            .await,
-    );
-    assert!(asked(&fake).is_empty(), "{refused}");
-    assert_eq!(gestures(&fake), 0, "{refused}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_screen_outside_the_app_scope_takes_no_trial_press() {
-    let (d, fake, _home) = daemon(vec![hold_tab(TESTBED)], Some("com.mine"));
-    ok(&d, "snapshot", json!({"elements": true})).await;
-    let refused = refusal_of(
-        d.call("default", "batch", json!({"steps": [hold_step("@e2")]}))
-            .await,
-    );
-    assert!(asked(&fake).is_empty(), "{refused}");
-    assert_eq!(gestures(&fake), 0, "{refused}");
-}
-
-#[tokio::test(start_paused = true)]
 async fn a_row_whose_identity_another_control_holds_is_refused_before_anything_is_sent() {
     let mut tree = hold_tab(TESTBED);
     let mut second = tree.nodes[1].clone();
     second.label = Some("Pin to top".into());
     second.bounds.y = 600.0;
     tree.nodes.push(second);
-    let (d, fake, _home) = daemon(vec![tree], None);
+    let (d, fake, _home) = daemon(vec![tree]);
     let shown = ok(&d, "snapshot", json!({"elements": true})).await;
     let row = ref_of(&shown, "Hold row");
     let refused = refusal_of(

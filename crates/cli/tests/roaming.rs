@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use phonedriver::daemon::android::AdbSource;
-use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_android::adb::Adb;
 use phonedriver_core::device::{Device, DeviceCore, DeviceEvent, DisplayMode};
@@ -749,39 +748,6 @@ async fn a_type_whose_text_landed_before_the_connection_went_is_read_back_over_t
         "{:?}",
         source.fakes[1].calls()
     );
-}
-
-fn answered(held: &RpcError) -> Value {
-    let shown = |field: &str| held.data[field].clone();
-    json!({"action": {"kind": "tap", "target": {"ref": "@e1"}}, "approval": "once",
-        "approved": {"label": shown("label"), "app": shown("app"), "details": shown("details")}})
-}
-
-async fn asked_to_pay_then_dropped(agents: [&str; 2]) -> (Arc<TwoWays>, Result<Value, RpcError>) {
-    let source = TwoWays::showing([button("Pay $12"), button("Pay $12")]);
-    for (fake, agent) in source.fakes.iter().zip(agents) {
-        fake.set_agent(agent);
-    }
-    let (d, home) = daemon(source.clone());
-    ok(&d, "snapshot", json!({})).await;
-    let held = d.call("s", "act", tap_one()).await.unwrap_err();
-    source.lose(0);
-    source.fakes[0].emit(DeviceEvent::Gone);
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-    let allowed = d.call("s", "act", answered(&held)).await;
-    drop(home);
-    (source, allowed)
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_answer_given_for_one_agent_is_not_acted_on_by_another() {
-    let (source, allowed) = asked_to_pay_then_dropped(["first", "second"]).await;
-    let refused = allowed.unwrap_err();
-    assert!(
-        refused.message.contains("its agent replaced"),
-        "{refused:?}"
-    );
-    assert_eq!((source.touches(0), source.touches(1)), (0, 0));
 }
 
 #[tokio::test(start_paused = true)]

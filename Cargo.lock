@@ -2055,6 +2055,7 @@ dependencies = [
  "phonedriver-core",
  "phonedriver-ios",
  "phonedriver-video",
+ "phonedriver-vision",
  "png",
  "proptest",
  "qrcode",
@@ -2160,6 +2161,10 @@ dependencies = [
  "thiserror",
  "tokio",
 ]
+
+[[package]]
+name = "phonedriver-vision"
+version = "0.1.0"
 
 [[package]]
 name = "pin-project"

@@ -69,7 +69,7 @@ fn daemon(phones: Vec<(&'static str, Arc<FakeDevice>)>) -> (Arc<Daemon>, tempfil
 }
 
 #[tokio::test]
-async fn a_profile_is_refused_off_a_lane_and_on_a_phone_without_the_opt_in() {
+async fn a_profile_is_refused_off_a_lane_and_allowed_on_a_phone() {
     let main = lane("Main");
     let phone = lane("Phone");
     let (d, _home) = daemon(vec![
@@ -89,13 +89,7 @@ async fn a_profile_is_refused_off_a_lane_and_on_a_phone_without_the_opt_in() {
     assert!(main.calls().is_empty(), "{:?}", main.calls());
 
     let ask = json!({"device": "android:R000TEST+b", "action": "new", "apps": [APP]});
-    let refused = d.call("one", "profile", ask.clone()).await.unwrap_err();
-    assert!(refused.message.contains("--on-phone"), "{refused:?}");
-    assert!(phone.calls().is_empty(), "{:?}", phone.calls());
-
-    let mut opted = ask;
-    opted["on_phone"] = json!(true);
-    let made = d.call("one", "profile", opted).await.unwrap();
+    let made = d.call("one", "profile", ask).await.unwrap();
     assert_eq!(made["made"], true, "{made}");
 }
 

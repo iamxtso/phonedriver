@@ -2,9 +2,65 @@
 //! codes.
 
 use phonedriver_core::element::{Element, ElementState, Role};
-use phonedriver_core::error::SecretKind;
 
-use crate::daemon::guard::{is_cjk, tokens};
+fn tokens(text: &str) -> Vec<String> {
+    let lower: String = phonedriver_core::text::fold(text)
+        .chars()
+        .filter(|c| *c != '\'')
+        .map(|c| {
+            if c.is_alphanumeric()
+                || matches!(
+                    c,
+                    '$' | '€'
+                        | '£'
+                        | '¥'
+                        | '￥'
+                        | '₹'
+                        | '₩'
+                        | '₺'
+                        | '₽'
+                        | '฿'
+                        | '₱'
+                        | '₫'
+                        | '₪'
+                        | '₦'
+                        | '₴'
+                        | '₸'
+                        | '₡'
+                        | '₲'
+                        | '₵'
+                )
+                || matches!(c, '.' | ',' | '#' | 'x')
+                || is_devanagari(c)
+            {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    lower
+        .split_whitespace()
+        .map(|t| t.trim_matches(|c| c == '.' || c == ',').to_string())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+fn is_devanagari(c: char) -> bool {
+    ('\u{0900}'..='\u{097F}').contains(&c) && !matches!(c, '।' | '॥')
+}
+
+pub(crate) fn is_cjk(c: char) -> bool {
+    matches!(
+        c,
+        '\u{1100}'..='\u{11FF}'
+            | '\u{3040}'..='\u{30FF}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{AC00}'..='\u{D7AF}'
+            | '々'
+    )
+}
 
 const CODE_PHRASES: &[&str] = &[
     "otp",
@@ -147,9 +203,9 @@ fn names_a_code(text: &str, whole_label: bool) -> bool {
 
 /// Why plain text must not go into this field: a password field, or a text field whose label, hint or id names a
 /// one-time code. The element model has no autofill hint or input type, so the words are all there is.
-pub fn kind(e: &Element) -> Option<SecretKind> {
+pub fn kind(e: &Element) -> Option<()> {
     if e.role == Role::SecureField || e.state.contains(ElementState::PASSWORD) {
-        return Some(SecretKind::Password);
+        return Some(());
     }
     if !e.role.is_text_entry() {
         return None;
@@ -162,7 +218,7 @@ pub fn kind(e: &Element) -> Option<SecretKind> {
                 .is_some_and(|i| f(&i.replace('_', " "), false))
     };
     if names(names_a_code) {
-        return Some(SecretKind::Code);
+        return Some(());
     }
-    names(names_a_card_code).then_some(SecretKind::CardCode)
+    names(names_a_card_code).then_some(())
 }

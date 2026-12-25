@@ -4,8 +4,6 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use phonedriver_core::element::Role;
-use phonedriver_core::error::Category;
 use serde_json::{Value, json};
 
 use crate::client::{Client, Failure};
@@ -77,17 +75,26 @@ fn mix(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
-/// Whether a step spends money or deletes: the guard's own words for a tap's target.
+/// Whether a step spends money or deletes: the words for a tap's target.
 pub fn spends_or_deletes(described: &str) -> bool {
     let label = described
         .split('"')
         .nth(1)
         .filter(|t| !t.is_empty())
-        .unwrap_or(described);
-    matches!(
-        crate::daemon::guard::classify(Role::Button, label),
-        Some(Category::Payment | Category::Delete | Category::Account)
-    )
+        .unwrap_or(described)
+        .to_lowercase();
+    [
+        "pay",
+        "buy",
+        "purchase",
+        "order",
+        "checkout",
+        "delete",
+        "remove",
+        "uninstall",
+    ]
+    .iter()
+    .any(|w| label.contains(w))
 }
 
 /// The API 37 emulator answers `mCurrentFocus=null` with an app in front, so the focused app's record is read.

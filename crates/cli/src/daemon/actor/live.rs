@@ -146,8 +146,6 @@ pub(super) struct Lease {
     pub(super) terminal: bool,
     /// Held for a watcher: any other session takes the device at once, and it stays connected.
     pub(super) viewer: bool,
-    /// Held by a person on the live page: no other session takes it, and it does not lapse (decision D172).
-    pub(super) person: bool,
 }
 
 /// What a device was last opened over, and what was opened.
@@ -293,15 +291,11 @@ pub(super) enum Signal {
     Display(Size),
     Power,
     Gone,
-    Stopped,
 }
 
 /// On a device that does not push its power state, a screen found on and unlocked stays that way for this long
 /// unless a window or display event says otherwise: reading the power state costs a round trip on every action.
 pub(super) const AWAKE_REUSE: Duration = Duration::from_secs(1);
-/// How long the screen read for a point tap's guard check may serve the next point tap, while no window change or
-/// repaint of a quarter of the screen has arrived since.
-pub(super) const GUARD_VIEW_REUSE: Duration = Duration::from_secs(1);
 
 impl Actor {
     /// The settle parameters for a call that only observes. Right after an action that was sent without settling, the
@@ -400,10 +394,6 @@ impl Actor {
                 self.power_heard = true;
                 return None;
             }
-            Signal::Stopped => {
-                self.lease = None;
-                return None;
-            }
         };
         let significant = match input {
             Input::WindowChanged => true,
@@ -427,55 +417,29 @@ impl Actor {
         Some(input)
     }
 
-    pub(super) fn acquire(
-        &mut self,
-        session: &str,
-        terminal: bool,
-        share: bool,
-    ) -> Result<(), Error> {
-        let now = Instant::now();
+    pub(super) fn acquire(&mut self, session: &str, terminal: bool) -> Result<(), Error> {
         if let Some(t) = self.teaching.as_ref().filter(|t| t.session != session) {
-            return Err(Error::DeviceBusy {
-                id: self.id.clone(),
-                held_by: t.session.clone(),
-                idle_s: 0,
-                expires_s: 0,
+            return Err(Error::Refused {
+                detail: format!(
+                    "this device is being taught by session {}; stop that with `phonedriver teach --stop` first",
+                    t.session
+                ),
             });
         }
-        let fresh = Lease {
-            session: session.to_string(),
-            last_call: now,
-            terminal,
-            viewer: false,
-            person: false,
-        };
+        let now = Instant::now();
         match &mut self.lease {
-            Some(l) if l.session == session => l.last_call = now,
-            Some(l) if l.viewer => self.lease = Some(fresh),
-            Some(l) if l.person => {
-                return Err(Error::DeviceBusy {
-                    id: self.id.clone(),
-                    held_by: l.session.clone(),
-                    idle_s: 0,
-                    expires_s: 0,
+            Some(l) if l.session == session => {
+                l.last_call = now;
+                l.terminal = terminal;
+            }
+            _ => {
+                self.lease = Some(Lease {
+                    session: session.to_string(),
+                    last_call: now,
+                    terminal,
+                    viewer: false,
                 });
             }
-            Some(l) if share => l.last_call = now,
-            Some(l) => {
-                let idle = now.saturating_duration_since(l.last_call);
-                let hold = if l.terminal { TERMINAL_HOLD } else { LEASE_TTL };
-                if l.terminal && idle >= hold {
-                    self.lease = Some(fresh);
-                    return Ok(());
-                }
-                return Err(Error::DeviceBusy {
-                    id: self.id.clone(),
-                    held_by: l.session.clone(),
-                    idle_s: idle.as_secs(),
-                    expires_s: hold.saturating_sub(idle).as_secs(),
-                });
-            }
-            None => self.lease = Some(fresh),
         }
         Ok(())
     }
@@ -499,18 +463,12 @@ impl Actor {
         self.awake = None;
         self.guard_view = None;
         self.forget_apps();
-        let mut device = match again {
+        let device = match again {
             true => self.source.connect_again(&self.id, display).await?,
             false => self.source.connect_on(&self.id, display).await?,
         };
-        if let Some(scope) = &self.scope {
-            device = Arc::new(ScopedDevice::new(device, scope.clone()));
-        }
-        self.stops.hear(&self.id, &*device);
-        let device: Arc<dyn Device> = Arc::new(crate::daemon::stop::Stoppable::new(
+        let device: Arc<dyn Device> = Arc::new(crate::daemon::inputs::Counted::new(
             device,
-            self.stops.clone(),
-            &self.id,
             self.inputs.clone(),
             self.tape.clone(),
         ));
@@ -587,12 +545,6 @@ impl Actor {
                 (false, false) => None,
             };
             self.moved = line.or(self.moved.take());
-            if moved && !self.source.encrypted(&self.id) {
-                self.downgraded = Some(format!("moved from {} to {}", was.over, now.over));
-            }
-        }
-        if self.source.encrypted(&self.id) {
-            self.downgraded = None;
         }
         self.opened_on = Some(now);
     }
@@ -602,10 +554,6 @@ impl Actor {
         if let Some(opened) = &mut self.opened_on {
             (opened.agent, opened.hidden) = (None, None);
         }
-    }
-
-    pub(super) fn agent(&self) -> Option<String> {
-        self.live.as_ref().and_then(|l| l.device.agent())
     }
 
     /// Opens a held device again over another of its connections as soon as one is lost, inside the time its agent
@@ -647,17 +595,6 @@ impl Actor {
 
     /// `dispatch`, giving up the connection if it stops answering while the call waits on it (decision D823).
     pub(super) async fn watched(&mut self, s: &mut Session, call: Call) -> Result<Value, Error> {
-        if call.carries_an_answer()
-            && let Some(asked) = &s.asked_of
-            && *asked != self.agent()
-        {
-            return Err(Error::Refused {
-                detail: format!(
-                    "the connection to {} was lost and its agent replaced since the person was asked, so their answer is not acted on and nothing was sent: look again and ask again",
-                    self.id
-                ),
-            });
-        }
         let held = self.live.as_ref().map(|l| Arc::downgrade(&l.device));
         let source = self.source.clone();
         let id = self.id.clone();

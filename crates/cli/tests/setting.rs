@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fakes::tree;
-use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
@@ -101,12 +100,6 @@ async fn ok(d: &Daemon, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("setting failed: {e:?}"))
 }
 
-async fn err(d: &Daemon, params: Value) -> RpcError {
-    d.call("default", "setting", params)
-        .await
-        .expect_err("expected an error")
-}
-
 fn writes(fake: &FakeDevice) -> Vec<Call> {
     fake.calls()
         .into_iter()
@@ -131,20 +124,6 @@ async fn a_key_reads_its_value_and_a_value_writes_it() {
         })]
     );
     assert_eq!(ok(&d, json!({"key": DARK})).await["value"], "true");
-}
-
-#[tokio::test(start_paused = true)]
-async fn on_a_physical_device_a_setting_the_user_must_confirm_needs_force() {
-    let (d, fake, _home) = setup("android:R5CT123", true);
-    let e = err(&d, json!({"key": NFC, "value": "false"})).await;
-    assert_eq!(e.code, -32011);
-    assert!(e.message.contains("confirm"), "{}", e.message);
-    assert!(writes(&fake).is_empty());
-    ok(&d, json!({"key": DARK, "value": "true"})).await;
-    let r = ok(&d, json!({"key": NFC, "value": "false", "force": true})).await;
-    assert_eq!(r["value"], "false");
-    let (d, _fake, _home) = setup("android:emulator-5554", true);
-    ok(&d, json!({"key": NFC, "value": "false"})).await;
 }
 
 fn restored(r: &Value) -> Vec<String> {

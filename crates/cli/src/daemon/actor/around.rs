@@ -62,13 +62,7 @@ impl Actor {
     }
 
     /// Moves the drawing by about `(x, y)` pixels with a finger in the middle of `area`.
-    async fn pan(
-        &mut self,
-        s: &mut Session,
-        params: &ActParams,
-        area: Area,
-        (x, y): (i32, i32),
-    ) -> Result<(), Error> {
+    async fn pan(&mut self, s: &mut Session, area: Area, (x, y): (i32, i32)) -> Result<(), Error> {
         let mid = (
             area.x as f32 + area.w as f32 / 2.0,
             area.y as f32 + area.h as f32 / 2.0,
@@ -78,12 +72,6 @@ impl Actor {
             y: mid.1 + side * y as f32 / 2.0,
         };
         let g = gesture::pan(point(-1.0), point(1.0));
-        let consent = Consent {
-            approval: params.approval.filter(|a| *a == Approval::Autonomous),
-            ask: params.ask.clone(),
-            approved: None,
-        };
-        self.guard_touch(s, &consent, &g, false, None, None).await?;
         self.begin_action();
         let device = self.device()?;
         self.watching(device.drag(g)).await?;
@@ -114,12 +102,11 @@ impl Actor {
     async fn drag_on(
         &mut self,
         s: &mut Session,
-        params: &ActParams,
         walk: &mut Walk,
         by: (i32, i32),
         known: bool,
     ) -> Result<Option<bool>, Error> {
-        self.pan(s, params, walk.area, by).await?;
+        self.pan(s, walk.area, by).await?;
         let now = self.at_rest_drawn().await?;
         if !known && moving(&walk.last, &now).is_none() {
             return Ok(None);
@@ -154,19 +141,18 @@ impl Actor {
     async fn step(
         &mut self,
         s: &mut Session,
-        params: &ActParams,
         walk: &mut Walk,
         by: (i32, i32),
     ) -> Result<bool, Error> {
         let to = walk.at.0 - by.0;
         let known = by.1 == 0 && walk.span.contains(&to);
-        match self.drag_on(s, params, walk, by, known).await? {
+        match self.drag_on(s, walk, by, known).await? {
             None => Ok(false),
             Some(false) => Ok(true),
             // Another row was drawn there, so this one has a gap and not its end.
             Some(true) if known => Ok(true),
             Some(true) => {
-                self.drag_on(s, params, walk, (-by.0, -by.1), false).await?;
+                self.drag_on(s, walk, (-by.0, -by.1), false).await?;
                 walk.shots.pop();
                 Ok(false)
             }
@@ -176,7 +162,6 @@ impl Actor {
     pub(super) async fn look_around(
         &mut self,
         s: &mut Session,
-        params: &ActParams,
         step: usize,
     ) -> Result<ActionResult, Error> {
         self.whole = None;
@@ -199,7 +184,7 @@ impl Actor {
             (0, -reach(all.h)),
             (0, reach(all.h)),
         ] {
-            self.pan(s, params, all, by).await?;
+            self.pan(s, all, by).await?;
             let now = self.at_rest_drawn().await?;
             if let Some(found) = moving(&last, &now) {
                 area = Some(area.map_or(found, |a| a.with(found)));
@@ -248,13 +233,13 @@ impl Actor {
         let (wide, high) = (area.w as i32, area.h as i32);
         let mut cut = [false; 4];
         while walk.at.0 > -SIDES * wide {
-            if !self.step(s, params, &mut walk, (dx, 0)).await? {
+            if !self.step(s, &mut walk, (dx, 0)).await? {
                 cut[0] = true;
                 break;
             }
         }
         while walk.at.1 > -SIDES * high {
-            if !self.step(s, params, &mut walk, (0, dy)).await? {
+            if !self.step(s, &mut walk, (0, dy)).await? {
                 cut[1] = true;
                 break;
             }
@@ -269,7 +254,7 @@ impl Actor {
                     -1 => walk.at.0 >= SIDES * wide,
                     _ => walk.at.0 <= -SIDES * wide,
                 };
-                if end || !self.step(s, params, &mut walk, (way * dx, 0)).await? {
+                if end || !self.step(s, &mut walk, (way * dx, 0)).await? {
                     cut[2] |= way < 0 && !end;
                     break;
                 }
@@ -282,7 +267,7 @@ impl Actor {
             if walk.at.1 >= SIDES * high {
                 break;
             }
-            if !self.step(s, params, &mut walk, (0, -dy)).await? {
+            if !self.step(s, &mut walk, (0, -dy)).await? {
                 cut[3] = true;
                 break;
             }
@@ -316,11 +301,7 @@ impl Actor {
                     (true, false) => (off.0.clamp(-dx, dx), 0),
                     (false, false) => break,
                 };
-                if self
-                    .drag_on(s, params, &mut walk, by, true)
-                    .await?
-                    .is_none()
-                {
+                if self.drag_on(s, &mut walk, by, true).await?.is_none() {
                     break;
                 }
             }
@@ -426,7 +407,7 @@ impl Actor {
                 -v.clamp(-far, far)
             };
             let by = (most(need.0, area.w), most(need.1, area.h));
-            self.pan(s, params, area, by).await?;
+            self.pan(s, area, by).await?;
             whole.now = (at.0 - by.0, at.1 - by.1);
         }
         Err(lost("the screen no longer shows a part of that picture"))

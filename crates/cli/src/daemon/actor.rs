@@ -15,7 +15,7 @@ use phonedriver_core::device::{
 };
 use phonedriver_core::diff::{Change, DiffOrFull, Field, diff, drop_echo, drop_set};
 use phonedriver_core::element::{Actions, Element, ElementState, Ref, Role, Source};
-use phonedriver_core::error::{Category, Direction, Error, Op, ScrollEnd, UserAction};
+use phonedriver_core::error::{Direction, Error, Op, ScrollEnd, UserAction};
 use phonedriver_core::fault::Fault;
 use phonedriver_core::geometry::{Point, Rect, Size};
 use phonedriver_core::gesture;
@@ -29,7 +29,6 @@ use phonedriver_core::render::{
     quote, reads_as_package,
 };
 use phonedriver_core::requests;
-use phonedriver_core::scope::AppScope;
 use phonedriver_core::settings::{SettingOp, SettingReply};
 use phonedriver_core::settle::{Config, Detector, Input, State};
 use phonedriver_core::similar::{SUGGEST_WITHIN, normalized_distance};
@@ -41,22 +40,21 @@ use self::orders::Standing;
 use self::press::Press;
 use super::DeviceSource;
 use super::checkbox;
+use super::collect;
 use super::journal::{self, Kept};
-use super::ledger::{Entry, Ledger};
 use super::originals::{self, Original};
-use super::scope::ScopedDevice;
+use super::secret_field;
 use super::secrets::Secrets;
 use super::session::{Resolved, Session};
 use super::shell;
 use super::verify::{Expect, Verdict, Verify};
-use super::{collect, guard, secret_field};
 use crate::wire::{
-    ActParams, Action, ActionResult, Animating, AppParams, Approval, Approved, BatchParams,
-    BatchResult, BuildParams, CheckParams, CheckSameParams, ClipboardParams, Crashed, FindParams,
-    JournalParams, Kind, LogsParams, NotificationsParams, Observation, OnScreen, PageParams,
-    PinchDirection, RecordAction, RecordParams, ScreenshotParams, ScreenshotResult, SettingParams,
-    ShellParams, ShellResult, SnapshotParams, Step, StepFailure, StepResult, Target, Transient,
-    TypeMode, VpnState, WaitCondition, WaitParams,
+    ActParams, Action, ActionResult, Animating, AppParams, BatchParams, BatchResult, BuildParams,
+    CheckParams, CheckSameParams, ClipboardParams, Crashed, FindParams, JournalParams, Kind,
+    LayoutParams, LogsParams, NotificationsParams, Observation, OnScreen, PageParams,
+    PinchDirection, RecordAction, RecordParams, ScreenParams, ScreenshotParams, ScreenshotResult,
+    SettingParams, ShellParams, ShellResult, SnapshotParams, Step, StepFailure, StepResult, Target,
+    Transient, TypeMode, VpnState, WaitCondition, WaitParams,
 };
 use crate::wire::{HIDDEN, PATH_LEFT_OUT, PATHS_NOTE};
 
@@ -64,6 +62,8 @@ use crate::wire::{HIDDEN, PATH_LEFT_OUT, PATHS_NOTE};
 pub enum Call {
     Snapshot(SnapshotParams),
     Screenshot(ScreenshotParams),
+    Layout(LayoutParams),
+    Screen(ScreenParams),
     Act(ActParams),
     Wait(WaitParams),
     Check(CheckParams),
@@ -104,19 +104,11 @@ pub enum Call {
     Health,
     /// A watcher asks to see the device: when nobody holds it, a lease that yields to anyone and the connection.
     Attach,
-    /// A person takes the device over from the live page (decision D172): the lease is theirs at once.
-    Take,
-    /// The person hands the device back: the lease is free, and each session's next call that acts does nothing.
-    HandBack,
-    /// A touch, text or key from the person who took the device over. The guard does not ask: it is their own hand.
-    Person(crate::wire::PersonInput),
     Release,
-    /// `Release`, and the session's state on this device is dropped: its last screen, journal and approvals.
+    /// `Release`, and the session's state on this device is dropped: its last screen and journal.
     Forget,
     /// A person shows a flow on the device (decision D229); its reply waits until the teaching ends.
     Teach(crate::wire::TeachParams),
-    /// A person lifted the stop (decision D238): the device is told it may take input again.
-    Resume,
 }
 
 impl Call {
@@ -126,6 +118,8 @@ impl Call {
             Call::Act(_) => "action",
             Call::Batch(_) => "batch",
             Call::Snapshot(_) => "snapshot",
+            Call::Layout(_) => "layout",
+            Call::Screen(_) => "screen",
             _ => "call",
         }
     }
@@ -149,21 +143,14 @@ impl Call {
             Call::Release
                 | Call::Forget
                 | Call::ProfileEnd
-                | Call::Resume
                 | Call::Attach
-                | Call::Take
-                | Call::HandBack
-                | Call::Person(_)
                 | Call::Teach(crate::wire::TeachParams { stop: true, .. })
         )
     }
 
     /// Calls that tidy up after a client, which run even when that client has gone.
     fn tidies_up(&self) -> bool {
-        matches!(
-            self,
-            Call::Release | Call::Forget | Call::ProfileEnd | Call::HandBack
-        )
+        matches!(self, Call::Release | Call::Forget | Call::ProfileEnd)
     }
 
     /// What shows whether a call of this kind that was cut took effect.
@@ -176,19 +163,10 @@ impl Call {
             Call::Env(_) => "`env`",
             Call::Checkpoint(_) => "`checkpoint list`",
             Call::Record(_) => "`record stop`, which names the file if one is running,",
+            Call::Layout(_) => "`layout`",
+            Call::Screen(_) => "`screen capture`",
             _ => "`snapshot`",
         }
-    }
-
-    /// Whether the person answered a question for this call.
-    fn carries_an_answer(&self) -> bool {
-        let approval = match self {
-            Call::Act(p) => p.approval,
-            Call::Batch(p) => p.approval,
-            Call::Files(p) => p.approval,
-            _ => None,
-        };
-        matches!(approval, Some(Approval::Once | Approval::Session))
     }
 
     /// Running it twice ends the same, whatever of it reached the device the first time (D697).
@@ -198,23 +176,14 @@ impl Call {
             || matches!(self, Call::Act(p) if matches!(p.action, Action::Launch { restart: true, .. }))
     }
 
-    /// Whether the call carries text given as a secret (decisions D826, D1161).
-    fn holds_secret(&self) -> bool {
-        let (method, params) = match self {
-            Call::Act(p) => ("act", json!({"action": p.action})),
-            Call::Batch(p) => ("batch", json!({"steps": p.steps})),
-            Call::Shell(p) => ("shell", json!({"secret": p.secret})),
-            _ => return false,
-        };
-        super::secrets::inspect(method, &params).holds
-    }
-
     /// Nothing is done to the device, so a tree read may rest on an earlier walk (decision D640).
     fn only_looks(&self) -> bool {
         matches!(
             self,
             Call::Snapshot(_)
                 | Call::Screenshot(_)
+                | Call::Layout(_)
+                | Call::Screen(_)
                 | Call::Wait(_)
                 | Call::Assert(_)
                 | Call::Find(_)
@@ -239,7 +208,6 @@ pub struct Job {
     pub session: String,
     /// The session is command lines, not an MCP server: its hold on the device yields after `TERMINAL_HOLD`.
     pub terminal: bool,
-    pub share: bool,
     pub display: DisplayMode,
     pub call: Call,
     /// Where the progress lines of this call go: the connection that sent it.
@@ -283,30 +251,6 @@ impl Held {
     pub fn live(&self) -> bool {
         !self.terminal || self.idle().is_some_and(|idle| idle < TERMINAL_HOLD)
     }
-
-    /// The refusal `acquire` gives `session` after the call running now, when it surely will: another session's
-    /// lease that does not yield and has a second or more left. A call refused here waits for nothing (D1225).
-    pub fn refuses(&self, id: &str, session: &str) -> Option<Error> {
-        let holder = self
-            .session
-            .as_ref()
-            .filter(|s| *s != session && !self.yields)?;
-        let idle = self.idle()?;
-        let hold = if self.terminal {
-            TERMINAL_HOLD
-        } else {
-            LEASE_TTL
-        };
-        let left = hold
-            .checked_sub(idle)
-            .filter(|left| *left >= Duration::from_secs(1))?;
-        Some(Error::DeviceBusy {
-            id: id.to_string(),
-            held_by: holder.clone(),
-            idle_s: idle.as_secs(),
-            expires_s: left.as_secs(),
-        })
-    }
 }
 
 #[derive(Clone)]
@@ -322,10 +266,6 @@ pub fn spawn(
     source: Arc<dyn DeviceSource>,
     home: PathBuf,
     secrets: Arc<Secrets>,
-    ledger: Arc<Ledger>,
-    scope: Option<Arc<AppScope>>,
-    notices: Arc<super::notify::Desk>,
-    stops: Arc<super::stop::Stops>,
 ) -> Handle {
     let (tx, rx) = mpsc::channel(32);
     let (held, seen) = watch::channel(Held::default());
@@ -343,7 +283,6 @@ pub fn spawn(
         inputs: Arc::default(),
         opened_on: None,
         moved: None,
-        downgraded: None,
         kept: None,
         making_profile: false,
         sessions: HashMap::new(),
@@ -394,7 +333,6 @@ pub fn spawn(
         guard_view: None,
         front_seen: Mutex::new(None),
         aimed: None,
-        aimed_panels: None,
         pictures: Vec::new(),
         whole: None,
         aimed_sent: 0,
@@ -409,9 +347,6 @@ pub fn spawn(
         passed: Vec::new(),
         hunted: Vec::new(),
         stuck: None,
-        once_spent: false,
-        guarded_out: false,
-        obeying: false,
         crashes_said: Default::default(),
         apps: Arc::default(),
         reshaped: None,
@@ -423,14 +358,10 @@ pub fn spawn(
         copying: None,
         copies: Arc::default(),
         secrets,
-        ledger,
         settings_store: None,
         dressed_here: false,
         env_checked: false,
-        scope,
-        notices,
         teaching: None,
-        stops,
 
         why: why.clone(),
     };
@@ -457,8 +388,6 @@ struct Actor {
     opened_on: Option<Opened>,
     /// What the next reply says of a move to another connection (decision D822).
     moved: Option<String>,
-    /// Set when the device moved onto an unencrypted connection; cleared once it is back on an encrypted one (D826).
-    downgraded: Option<String>,
     /// The Android user of this lane as last seen: it outlives the lease and the connection, so that the user can
     /// still be removed after either is gone (decision D616).
     kept: Option<profile::Kept>,
@@ -553,9 +482,6 @@ struct Actor {
     front_seen: Mutex<Option<aim::Seen>>,
     /// The front application window the call in hand was aimed at, from its first read (decision D362).
     aimed: Option<phonedriver_core::taken::Front>,
-    /// The System UI panels over the app at the aimed call's first read, which a touch with no element may go into
-    /// (decision D1307).
-    aimed_panels: Option<Vec<i32>>,
     /// What the `Picture` steps of the last call took, until its reply asks for them.
     pictures: Vec<(String, String)>,
     /// What the last `look around` laid together, for taps on it.
@@ -584,12 +510,6 @@ struct Actor {
     hunted: Vec<String>,
     /// The app of this call that was declared unanswering: nothing more of its screen is read (decision D834).
     stuck: Option<Crashed>,
-    /// The call's `once` has let a held input through, and covers no other (decision D825).
-    once_spent: bool,
-    /// The guard or an order under `autonomous` let a held input of this call through: the call is not run again.
-    guarded_out: bool,
-    /// The tap being sent is a standing order's own (decision D952).
-    obeying: bool,
     /// The crashes read from the log that a reply has named, by app and process.
     crashes_said: HashSet<(String, u32)>,
     /// The apps this connection's device listed, kept for names it holds exactly (`app_named`). The list read at
@@ -612,13 +532,12 @@ struct Actor {
     names: Arc<Mutex<HashMap<String, String>>>,
     recording: Option<Taping>,
     /// Shared with every connection of this actor, which adds the gestures it sends while a recording draws them.
-    tape: Arc<super::stop::Tape>,
+    tape: Arc<super::inputs::Tape>,
     ended_by_release: Option<Value>,
     /// The copy a `record stop` began, which its reply waits for off the actor.
     copying: Option<live::Copying>,
     copies: live::Copies,
     secrets: Arc<Secrets>,
-    ledger: Arc<Ledger>,
     /// The name of this device's record of changed settings, once a call has needed it; a release reads the
     /// record after the connection is gone.
     settings_store: Option<String>,
@@ -626,23 +545,13 @@ struct Actor {
     dressed_here: bool,
     /// Whether this daemon has looked for a pin that a replay of an earlier daemon left on the device.
     env_checked: bool,
-    scope: Option<Arc<AppScope>>,
-    notices: Arc<super::notify::Desk>,
     teaching: Option<teach::Teaching>,
-    stops: Arc<super::stop::Stops>,
 
     why: Arc<super::why::Ring>,
 }
 
-macro_rules! own_app_hint {
-    () => {
-        ". For your own app under test, list its package in PHONEDRIVER_APPS_UNDER_TEST in the environment the daemon starts with (run `phonedriver daemon stop` first if it is running)"
-    };
-}
-
 mod act;
 mod aim;
-mod approval;
 mod appsight;
 mod around;
 mod assert;
@@ -665,7 +574,6 @@ mod observe;
 mod ops;
 mod orders;
 mod perf;
-mod person;
 pub mod pick;
 mod press;
 mod profile;
@@ -679,6 +587,7 @@ mod sight;
 mod teach;
 mod timing;
 mod typing;
+mod views;
 mod wait;
 
 use self::finding::*;
@@ -708,7 +617,6 @@ async fn next_signal(live: &mut Option<Live>) -> Signal {
             Ok(DeviceEvent::DisplayChanged { screen, .. }) => Signal::Display(screen),
             Ok(DeviceEvent::Gone | DeviceEvent::DensityChanged) => Signal::Gone,
             Ok(DeviceEvent::Locked(_)) => Signal::Power,
-            Ok(DeviceEvent::Stopped { .. }) => Signal::Stopped,
             Err(broadcast::error::RecvError::Closed) => pending().await,
         },
     }
@@ -724,12 +632,7 @@ const LISTED_IN_THE_DARK: &str =
 
 fn nothing_to_act_on(s: &Session) -> bool {
     s.last.as_ref().is_some_and(|last| {
-        let outside = last
-            .header
-            .app
-            .as_ref()
-            .is_some_and(|a| a.name.as_deref() == Some(phonedriver_core::scope::OUTSIDE_NAME));
-        !outside && tree_is_hollow(last) && !last.elements.iter().any(|e| e.source == Source::Ocr)
+        tree_is_hollow(last) && !last.elements.iter().any(|e| e.source == Source::Ocr)
     })
 }
 
@@ -744,7 +647,6 @@ fn zero() -> Rect {
 
 impl Actor {
     async fn run(mut self, mut rx: mpsc::Receiver<Job>) {
-        let mut stops = self.stops.changes();
         let mut tending = None;
         loop {
             match (self.lease.is_some(), &tending) {
@@ -760,11 +662,7 @@ impl Actor {
             let expiry = self
                 .lease
                 .as_ref()
-                .filter(|l| {
-                    !l.person
-                        && self.teaching.is_none()
-                        && !(self.recording.is_some() && !l.terminal)
-                })
+                .filter(|l| self.teaching.is_none() && (self.recording.is_none() || l.terminal))
                 .map(|l| l.last_call + LEASE_TTL);
             tokio::select! {
                 job = rx.recv() => {
@@ -788,7 +686,7 @@ impl Actor {
                                 detail: format!("the client went away before this {name} began; nothing was sent"),
                             });
                         }
-                        self.handle(job.session, job.terminal, job.share, job.display, job.call).await
+                        self.handle(job.session, job.terminal, job.display, job.call).await
                     }));
                     let result = work.await;
                     if self.action_began != began {
@@ -868,12 +766,8 @@ impl Actor {
                     self.follow().await;
                 }
                 event = teach::next(&mut self.teaching) => self.teach_event(event).await,
-                Ok(()) = stops.changed() => {}
             }
             self.note_who_holds_the_profile();
-            if self.stops.get(&self.id).is_some() {
-                self.lease = None;
-            }
             self.publish();
         }
     }
@@ -895,7 +789,7 @@ impl Actor {
             last_call: self.lease.as_ref().map(|l| l.last_call),
             busy: self.busy,
             terminal: self.lease.as_ref().is_some_and(|l| l.terminal),
-            yields: self.lease.as_ref().is_some_and(|l| l.viewer || l.person),
+            yields: self.lease.as_ref().is_some_and(|l| l.viewer),
             hidden_display: self.live.as_ref().and_then(|l| l.device.hidden_display()),
             device: self.live.as_ref().map(|l| l.device.clone()),
             profile: self.kept.is_some() || self.making_profile,
@@ -961,14 +855,6 @@ async fn press(device: &dyn Device, key: &str) -> Result<Option<&'static str>, E
     })
 }
 
-/// What the human has said about held actions, for one action: their approval, the opt-in categories to ask about,
-/// and what they were shown when they approved.
-struct Consent {
-    approval: Option<Approval>,
-    ask: Vec<Category>,
-    approved: Option<Box<Approved>>,
-}
-
 fn stale(r: Ref, s: &Session) -> Error {
     Error::StaleRef {
         r#ref: r,
@@ -986,13 +872,6 @@ fn unreachable_state() -> Error {
 
 fn to_value<T: serde::Serialize>(v: T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
-}
-
-fn approved_summary(summary: String, note: Option<&str>) -> String {
-    match note {
-        Some(note) => format!("{summary}; {note}"),
-        None => summary,
-    }
 }
 
 /// The field shows `text` and nothing else, or is gone.

@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 
 use super::session::Session;
 use crate::wire::{
-    Action, ActionResult, AssertParams, Assertion, CheckParams, HumanCondition, Kind, OnScreen,
-    PointJson, Target, Until, WaitCondition,
+    Action, ActionResult, AssertParams, Assertion, CheckParams, Kind, OnScreen, PointJson, Target,
+    WaitCondition,
 };
 use phonedriver_core::render::Rendered;
 
@@ -329,13 +329,6 @@ pub fn wait(condition: &WaitCondition, s: &Session) -> Value {
         WaitCondition::Log(l) => WaitCondition::Log(l.clone()),
         WaitCondition::Notification(n) => WaitCondition::Notification(n.clone()),
         WaitCondition::Request(r) => WaitCondition::Request(r.clone()),
-        WaitCondition::Human(h) => WaitCondition::Human(HumanCondition {
-            what: h.what.clone(),
-            until: h.until.as_ref().map(|u| match u {
-                Until::Appears(t) => Until::Appears(lasting(t, s, &mut by_position)),
-                Until::Gone(t) => Until::Gone(lasting(t, s, &mut by_position)),
-            }),
-        }),
     };
     call("wait", json!({"condition": condition}))
 }

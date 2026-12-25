@@ -39,81 +39,83 @@ pub(crate) struct CheckpointVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct SnapshotVerb {
-    /// Print only what changed since the last observation.
+pub(crate) struct LayoutVerb {
+    /// Return a flat list of nodes instead of a tree.
     #[arg(long)]
-    pub(crate) diff: bool,
-    /// Print only the elements that can be tapped, typed into or scrolled.
+    pub(crate) flat: bool,
+    /// Return the full tree, including non-interactive and hidden elements.
     #[arg(long)]
-    pub(crate) interactive: bool,
-    /// Print only this element's subtree, its own text uncut: `@ref`.
-    #[arg(long, alias = "in")]
-    pub(crate) within: Option<String>,
-    /// Cut the output to this many lines.
+    pub(crate) full: bool,
+    /// Do not wait for Android's UI to be idle before reading the layout.
     #[arg(long)]
-    pub(crate) max_lines: Option<usize>,
-    /// Read the screen's pixels with OCR and add the text the tree lacks. Done automatically when the tree is empty or a web view has no children.
-    #[arg(long)]
-    pub(crate) pixels: bool,
-    /// Add the screen's accessibility problems: controls with no name a screen reader can say, and tap targets
-    /// under 44x44pt on iOS or 48x48 on Android. With `--source`, a finding on an Android layout view gets the
-    /// attribute change that ends it.
-    #[arg(long)]
-    pub(crate) audit: bool,
-    /// Add what is drawn wrong: texts and controls that cover each other, text cut short or off the screen's side,
-    /// text under WCAG AA's contrast (4.5:1, or 3:1 for large text), and a screen that did not redraw since this
-    /// session's last `--layout`.
-    #[arg(long)]
-    pub(crate) layout: bool,
-    /// With `--layout`: list the contrast findings on stock iOS buttons and bars, which are otherwise counted in
-    /// one line.
-    #[arg(long, requires = "layout")]
-    pub(crate) all: bool,
-    /// After each element, the file and line of the app's code that made it: a Flutter or React Native debug build, or an Android app's layout views. A Jetpack Compose app gets only its layout views that have an id: Compose lines are not in this release.
-    #[arg(long)]
-    pub(crate) source: bool,
-    /// Save the device's own tree and a screenshot as a test fixture.
-    #[arg(long, hide = true)]
-    pub(crate) save_fixture: Option<String>,
-    /// Where `--save-fixture` writes; the default is the core crate's fixture directory.
-    #[arg(long, hide = true)]
-    pub(crate) fixture_dir: Option<PathBuf>,
+    pub(crate) no_idle: bool,
+    /// Pretty-print the returned JSON.
+    #[arg(short = 'p', long)]
+    pub(crate) pretty: bool,
+    /// Write the layout to this file, or to `layout.json` inside this directory. If omitted, print it.
+    #[arg(short = 'o', long, value_name = "PATH")]
+    pub(crate) output: Option<PathBuf>,
 }
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct ScreenshotVerb {
-    /// Write the PNG to this file, as `-o` does.
-    #[arg(conflicts_with = "output")]
-    pub(crate) file: Option<PathBuf>,
-    /// Write the PNG here, on this machine, instead of printing the path on the daemon's machine.
-    #[arg(short, long)]
+pub(crate) struct ScreenVerb {
+    #[command(subcommand)]
+    pub(crate) command: ScreenCommand,
+}
+
+#[derive(Args, Clone)]
+#[group(skip)]
+pub(crate) struct ScreenCaptureVerb {
+    /// Detect and label UI elements on the screenshot with numbered bounding boxes (`#0`, `#1`, and so on).
+    #[arg(short = 'a', long)]
+    pub(crate) annotate: bool,
+    /// Write the screenshot to this file, or to `screenshot.png` inside this directory. The default is
+    /// `screenshot.png` in the current directory.
+    #[arg(short = 'o', long, value_name = "PATH")]
     pub(crate) output: Option<PathBuf>,
-    /// Draw a box and the `@eN` ref on every element that can be tapped or typed into.
+    /// Used with `--annotate`. Weak threshold (`0` to `1`) for edge detection (default: 0.05).
+    #[arg(long = "edge-thresh-weak", default_value_t = 0.05)]
+    pub(crate) edge_thresh_weak: f32,
+    /// Used with `--annotate`. Strong threshold (`0` to `1`) for edge detection (default: 0.1).
+    #[arg(long = "edge-thresh-strong", default_value_t = 0.1)]
+    pub(crate) edge_thresh_strong: f32,
+    /// Used with `--annotate`. Minimum shape area in dp² before feature detection (default: 10.0).
+    #[arg(long = "min-area", default_value_t = 10.0)]
+    pub(crate) min_area: f64,
+    /// Used with `--annotate`. Minimum ratio of a shape's area to its bounding box (default: 0.2).
+    #[arg(long = "min-rect", default_value_t = 0.2)]
+    pub(crate) min_rect: f64,
+    /// Used with `--annotate`. Minimum shape roundness (default: 0.2).
+    #[arg(long = "min-round", default_value_t = 0.2)]
+    pub(crate) min_round: f64,
+    /// Used with `--annotate`. Minimum parent feature area in dp² required to keep nested child features
+    /// (default: 1000.0).
+    #[arg(long = "min-nested-area", default_value_t = 1000.0)]
+    pub(crate) min_nested_area: f64,
+    /// Used with `--annotate`: MIN_EUCLIDEAN or MIN_ANISOTROPIC.
+    #[arg(long = "distance", default_value = "MIN_EUCLIDEAN")]
+    pub(crate) distance: String,
+    /// Used with `--annotate`: GREEDY or FH.
+    #[arg(long = "features", default_value = "FH")]
+    pub(crate) features: String,
+    /// Used with `--annotate`. Grouping threshold for the feature algorithm (default: 15).
+    #[arg(long = "threshold", default_value_t = 15.0)]
+    pub(crate) threshold: f64,
+    /// Output intermediate feature detection steps for parameter tuning.
     #[arg(long)]
-    pub(crate) marks: bool,
-    /// Only this element (`@ref` or its text) with 8 points around it. The output says the screen point of the
-    /// picture's top left: add it to a pixel of the picture to get the point to tap. With `--unlabeled`, only
-    /// the unlabeled controls inside it.
-    #[arg(long, value_name = "TARGET")]
-    pub(crate) within: Option<String>,
-    /// One small picture of just the controls the snapshot shows with no text, side by side, each with its ref
-    /// beside it. With none on screen, no picture is taken.
-    #[arg(long, conflicts_with = "marks")]
-    pub(crate) unlabeled: bool,
-    /// Only the parts of the screen with detail the snapshot has no text for (a map, a canvas, a chart), each
-    /// cut out with the screen point of its top left. With none, no picture is taken.
-    #[arg(long, conflicts_with_all = ["marks", "unlabeled", "within", "output", "file"])]
-    pub(crate) unexplained: bool,
-    /// Say what changed since this earlier screenshot (PNG), as text, instead of taking a picture: `same`, or the
-    /// regions whose pixels differ and the text that differs in them (`~ "Save" → "Saved" at 130,208`), with the
-    /// point to tap. With a second file, that file is compared instead of the screen now. Text is read from the
-    /// pictures, so it works for any app.
-    #[arg(long, num_args = 1..=2, value_names = ["BEFORE", "AFTER"], conflicts_with_all = ["marks", "unlabeled", "unexplained", "within", "output", "file"])]
-    pub(crate) compare: Vec<PathBuf>,
-    /// With `--compare`: also write the later picture with the changed regions boxed.
-    #[arg(long, value_name = "FILE", requires = "compare")]
-    pub(crate) diff_image: Option<PathBuf>,
+    pub(crate) debug: bool,
+}
+
+#[derive(Args, Clone)]
+#[group(skip)]
+pub(crate) struct ScreenResolveVerb {
+    /// A screenshot captured with `screen capture --annotate`.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) screenshot: PathBuf,
+    /// The string to substitute coordinates into.
+    #[arg(long, value_name = "STRING")]
+    pub(crate) string: String,
 }
 
 #[derive(Args, Clone)]
@@ -133,9 +135,6 @@ pub(crate) struct TapVerb {
     /// The tap opens a date or time picker: set it to this date (`2026-12-18`) or time (`19:45`, 24-hour), read it back and confirm.
     #[arg(long)]
     pub(crate) select: Option<String>,
-    /// Tap a button that spends money or cannot be undone without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -145,9 +144,6 @@ pub(crate) struct DragVerb {
     pub(crate) from: String,
     /// Where it lifts.
     pub(crate) to: String,
-    /// Run it even when it commits a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -162,9 +158,6 @@ pub(crate) struct PinchVerb {
     /// How far apart the fingers end (out) or start (in), as a share of the screen's shorter side; default 0.5.
     #[arg(long)]
     pub(crate) distance: Option<f32>,
-    /// Run it even when it commits a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -174,7 +167,7 @@ pub(crate) struct LaunchVerb {
     pub(crate) app: String,
     /// Grant these runtime permissions first, so their dialog never appears: `notifications`, `camera`,
     /// `location`, or a full name such as `android.permission.CAMERA` (Android); `photos`, `location` and the other
-    /// `simctl privacy` services (Simulator). A physical device only takes this for apps phonedriver installed or listed in `PHONEDRIVER_APPS_UNDER_TEST`.
+    /// `simctl privacy` services (Simulator).
     #[arg(long, value_delimiter = ',')]
     pub(crate) grant: Vec<String>,
     /// Stop the app first, so it opens on its first screen instead of where it was left.
@@ -240,9 +233,6 @@ pub(crate) struct SwipeVerb {
     /// Drag quickly, which lets a list fling.
     #[arg(long)]
     pub(crate) fast: bool,
-    /// Run it even when it commits a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -263,9 +253,6 @@ pub(crate) struct ScrollVerb {
     /// Keep scrolling and print every row of the list, up to this many (100 when no number is given).
     #[arg(long, num_args = 0..=1, default_missing_value = "100", conflicts_with = "until")]
     pub(crate) collect: Option<u32>,
-    /// Run it even when it commits a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -305,9 +292,6 @@ pub(crate) struct TypeVerb {
     /// Read the text from stdin or PHONEDRIVER_SECRET and keep it out of logs and traces.
     #[arg(long)]
     pub(crate) secret: bool,
-    /// With `--submit`, send a form that spends money or cannot be undone without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -325,9 +309,6 @@ pub(crate) struct SetVerb {
     /// A field whose value is read from stdin or PHONEDRIVER_SECRET, never from arguments; set last.
     #[arg(long, value_name = "FIELD")]
     pub(crate) secret: Option<String>,
-    /// Run it even when it taps a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -335,9 +316,6 @@ pub(crate) struct SetVerb {
 pub(crate) struct ClearVerb {
     /// `@ref`, `x,y` or the field's text.
     pub(crate) target: String,
-    /// Run it even when it commits a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -351,9 +329,6 @@ pub(crate) struct ShellVerb {
     /// Keep this many lines of output (default 40, 0 keeps all).
     #[arg(long)]
     pub(crate) head: Option<usize>,
-    /// Run a command that is refused on a physical device (wipes, `rm -r` of storage, removing apps phonedriver did not install).
-    #[arg(long)]
-    pub(crate) force: bool,
     /// Kill the command after this many seconds (default 30, at most 600).
     #[arg(long)]
     pub(crate) time_limit: Option<u64>,
@@ -393,7 +368,7 @@ pub(crate) struct ReplayVerb {
     /// Run on another build of an app than the one the file was saved on, which it otherwise refuses.
     #[arg(long)]
     pub(crate) any_build: bool,
-    /// Stop after this step: an approval given for one step covers that step alone.
+    /// Stop after this step.
     #[arg(skip)]
     pub(crate) until: Option<usize>,
     /// Go on after a failed assertion and report every one that failed (the exit code is 6), where it stops at
@@ -694,9 +669,6 @@ pub(crate) struct SettingVerb {
     /// Words to look for, the key, keys each followed by its new value, the screen's key, or the keys to restore.
     #[arg(required_if_eq_any = [("action", "find"), ("action", "get"), ("action", "set"), ("action", "open")])]
     pub(crate) args: Vec<String>,
-    /// Write a setting the device marks as one its user must confirm, on a physical device.
-    #[arg(long)]
-    pub(crate) force: bool,
 }
 
 #[derive(Args, Clone)]
@@ -711,9 +683,6 @@ pub(crate) struct FilesVerb {
     /// Where a push goes instead of the folder its type picks: `photos` or `downloads`.
     #[arg(long, value_parser = ["photos", "downloads"])]
     pub(crate) to: Option<String>,
-    /// The human approved this transfer on their own phone.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
@@ -731,24 +700,17 @@ pub(crate) struct ClipboardVerb {
 pub(crate) struct PressVerb {
     /// The key or button.
     pub(crate) key: String,
-    /// Run it even when it commits a payment or another held action, without asking the human. Only when the user has granted full autonomy.
-    #[arg(long)]
-    pub(crate) autonomous: bool,
 }
 
 #[derive(Args, Clone)]
 #[group(skip)]
 pub(crate) struct WaitVerb {
     /// `settled`, a text or `@ref` to appear, `gone:<text>` (or `gone:@ref`) to leave, `vpn:up`, `vpn:down`,
-    /// `log:<text>`, `notification:<text>`, `request:<text>` or `human:<what the person is to do>`.
+    /// `log:<text>`, `notification:<text>` or `request:<text>`.
     pub(crate) condition: String,
     /// With `log:` or `notification:`, only this app's: its name or id.
     #[arg(long)]
     pub(crate) app: Option<String>,
-    /// With `human:`, what ends the wait: a text or `@ref` to appear, or `gone:<text>`. Without it the wait
-    /// ends when the screen is another one and has been still for 3 s.
-    #[arg(long)]
-    pub(crate) until: Option<String>,
 }
 
 #[derive(Args, Clone)]
@@ -895,16 +857,6 @@ pub(crate) struct LiveVerb {
     /// under phonedriver's home while this runs.
     #[arg(long)]
     pub(crate) notify_link: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct ExposeVerb {
-    /// The app's id, as its folder under `paths/` is named.
-    pub(crate) app: String,
-    /// Print the tools, their arguments and the files they come from, and exit.
-    #[arg(long)]
-    pub(crate) list: bool,
 }
 
 #[derive(Args, Clone)]

@@ -23,7 +23,7 @@
   <a href="https://neon.com"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/neon-dark.svg"><img alt="Neon" src=".github/assets/neon-light.svg" height="52"></picture></a>
 </p>
 
-phonedriver gives an AI agent the controls of a phone, an Android phone or an iPhone, real or virtual. It reads the screen, taps a button, and reports what changed, and it asks you before it taps Pay. Use it through MCP with Claude Code, Codex or Cursor, or from the command line. The 2.7x is the token total on [nine phone jobs](#fewer-tokens), measured on 5 December 2026 with phonedriver 0.2.0 against mobile-mcp 1.0.21. On 10 November 2026 it was 6.9x, with 0.1.0 against mobile-mcp 1.0.16.
+phonedriver gives an AI agent the controls of a phone, an Android phone or an iPhone, real or virtual. It reads the screen, taps a button, and reports what changed. Use it through MCP with Claude Code, Codex or Cursor, or from the command line. The 2.7x is the token total on [nine phone jobs](#fewer-tokens), measured on 5 December 2026 with phonedriver 0.2.0 against mobile-mcp 1.0.21. On 10 November 2026 it was 6.9x, with 0.1.0 against mobile-mcp 1.0.16.
 
 Ask it to test your signup form. Change a setting buried three screens deep. Find the step where your app stops working.
 
@@ -54,7 +54,7 @@ phonedriver 0.2.0
   ✓ Claude Code knows phonedriver; restart it (added, for every project)
   ✓ iPhone 17 · iOS 26.5 · SpringBoard · 13 elements · 5.0 s
 
-  try   phonedriver snapshot
+  try   phonedriver layout
         phonedriver tap "Maps"
         phonedriver live
 ```
@@ -143,7 +143,7 @@ The shell and PowerShell installers are in the [install guide](https://phonedriv
 Each screen arrives as a short numbered list. This is the Settings app on an Android emulator:
 
 ```console
-$ phonedriver snapshot
+$ phonedriver layout
 app com.android.settings (Settings)
 @e1 button "Search Settings"
 @e2 group scrollable↓
@@ -248,18 +248,6 @@ phone.close()
 
 A refusal is an exception with its kind, hint and the screen it happened on (`NotFound`, `Ambiguous`, `NotAsExpected`, `NeedsApproval`, and the rest). Both SDKs have no dependencies, and Python's registers a pytest `phone` fixture that releases the device after each test. [Reference](docs/reference.md#tests-in-typescript-and-python).
 
-## Asking before it pays
-
-When a tap lands on a button labeled Pay, Buy now, Buy with GPay, Place order, Start subscription, Transfer or Delete account, phonedriver holds the tap and asks you in Claude Code's own prompt. The model never sees that question and can't answer it. In a client that can't show such a prompt, the tap waits and the model has to ask you in chat.
-
-<p align="center"><img alt="Claude Code after phonedriver asked about tapping Buy with GPay on dominos.co.uk: the human declined, and Claude reports that no order was placed and nothing was charged." src=".github/assets/demo-poster.png" width="100%"></p>
-
-You choose Allow, Allow for this session, or Decline. If you want an agent to run without asking, you can say so in its instructions, and it passes `autonomous: true`; you can also turn the check off with `PHONEDRIVER_GUARD=off`.
-
-The check reads button labels in English, Spanish, Portuguese, French, German, Italian, Dutch, Japanese, Chinese (Simplified), Korean and Hindi. It does not catch a payment button that is only an icon, or one labeled in another language. By default it asks about payments and deleting an account. To be asked about more, set `PHONEDRIVER_ASK` to any of `send` (Send, Reply, Post, Share), `delete` (Delete, Remove, Clear all) and `install` (Install, Uninstall), for example `PHONEDRIVER_ASK=send,delete`. The prompt says which kind of tap it is.
-
-The model can't type plain text into a password field or a one-time code field. It gets an error that tells it to use `secret`, which keeps the text out of logs and traces and shows it as `•••` if a later screen prints it. On an iOS Simulator, a password field in a web page takes a secret only when the daemon runs with `PHONEDRIVER_SIM_SECRET_KEYS=1`, which types it as keys. [How the guard decides.](https://phonedriver.dev/docs/approval-guard/)
-
 ## Devices
 
 | Device | You need |
@@ -297,7 +285,7 @@ Wi-Fi from Windows uses a small addition to idevice, the library phonedriver tal
 
 - 0.2.0 was run on Android emulators (API 26 and 37), a HONOR X8 (Android 13), the iOS Simulator and an iPhone 13 Pro Max; earlier versions also on an iPhone 14 Plus and an iPad Pro. Other Android phones use the same path. Bug reports from them are welcome.
 - A tap alone takes 27 to 33 ms on an Android emulator (0.2.0), and took 450 to 530 ms on a real iPhone in 0.1.0 measurements. The 574 ms in the Speed chart is a tap, the wait until the screen stops changing, and the list of what changed; it was 514 ms in 0.1.1, and that loss is not explained yet.
-- The model can do anything on the phone you could do with your finger. For unattended runs, use an emulator or a spare phone. On a real test phone, `PHONEDRIVER_APP_SCOPE=com.example.app` keeps the agent's reads and taps to your app and refuses `shell`; it is not a sandbox, and [the docs](docs/reference.md#app-scope) list what it does not cover. On a shared adb server, `PHONEDRIVER_DENY_DEVICES` or a `~/.phonedriver/devices` file keeps phones that must never be driven out of reach: they are not listed, not probed by `doctor`, and never get the agent ([reference](docs/reference.md#devices-an-agent-must-not-touch)).
+- The model can do anything on the phone you could do with your finger. For unattended runs, use an emulator or a spare phone. phonedriver has no approval, app-scope or device-list gates.
 - phonedriver never enters a passcode, and on a real phone it can't pass Face ID or a fingerprint check. On a locked phone a command stops and says the device is locked. phonedriver keeps a phone awake while an agent is using it. Screens that block screenshots, as some banking apps do, come out black in a screenshot, though their text can still be read.
 
 ## FAQ
@@ -310,7 +298,7 @@ Wi-Fi from Windows uses a small addition to idevice, the library phonedriver tal
 
 **Why does an iPhone need a Mac, and why does the signing expire?** Apple lets a computer drive an iPhone only through its developer tools: a small test app (the runner) that Xcode builds and signs with your Apple ID. A free Apple ID's signature lasts 7 days and a paid developer account's a year; when it has run out, the next phonedriver command signs the runner again by itself, with the phone attached and unlocked. The Simulator needs no signing. phonedriver never enters a passcode and can't pass Face ID on a real phone, on purpose: unlock it yourself, and it stays awake while the agent works.
 
-**Can my agent buy things with it?** Not without your answer, unless you have told it to run autonomously. See [Asking before it pays](#asking-before-it-pays).
+**Can my agent buy things with it?** Yes. phonedriver has no approval gate: anything the app's UI allows, the agent can do. Run it on an emulator or spare phone when that matters.
 
 **Can I use it at work?** Yes. It is AGPL-3.0: you can use it freely. If you change it and offer it to others as a network service, you must publish your changes.
 

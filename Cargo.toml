@@ -44,6 +44,10 @@ opt-level = 3
 [profile.dev.package.phonedriver-video]
 opt-level = 3
 
+# The layout/screen detection pipeline (`phonedriver-vision`) is a pixel loop: unoptimized it took 2.4 s a picture.
+[profile.dev.package.phonedriver-vision]
+opt-level = 3
+
 # The video tests encode and decode every picture of a composed recording as PNG, which unoptimized took most of
 # their minute (Windows debug build, 2026-12-23); debug builds compress screenshots with the same crates.
 [profile.dev.package.png]

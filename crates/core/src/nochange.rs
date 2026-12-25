@@ -57,9 +57,7 @@ impl NoChange {
     /// The next step worth taking after this reason, in the command line's words.
     pub fn hint(&self) -> Option<String> {
         match self {
-            NoChange::Drew { r#ref, .. } => Some(format!(
-                "`phonedriver screenshot --unexplained` crops what the snapshot has no text for, `phonedriver screenshot --within @{ref}` that element"
-            )),
+            NoChange::Drew { .. } => Some("`phonedriver screen capture` shows the screen".into()),
             NoChange::Covered { panel: true, .. } => {
                 Some("`phonedriver press back` usually closes it, or tap what it holds".into())
             }

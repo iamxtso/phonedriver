@@ -2,7 +2,7 @@
 
 use phonedriver_core::diff::{BACK_CALLS, Change, DiffOrFull, back_to, diff_below};
 use phonedriver_core::element::{Actions, Element, ElementState, Ref, Role, Source};
-use phonedriver_core::error::{Category, Direction, Error};
+use phonedriver_core::error::{Direction, Error};
 use phonedriver_core::geometry::{Point, Rect};
 use phonedriver_core::refs::RefTable;
 use phonedriver_core::render::{Rendered, TextMatch, quote, shown_value};
@@ -51,11 +51,8 @@ pub struct Session {
     /// The last diff for a reply was of a screen the agent had left, back again: to the app, a new screen.
     pub came_back: bool,
     /// The agent the person was last asked about, when a call of this session needed their answer (decision D929).
-    pub asked_of: Option<Option<String>>,
     /// The last snapshot merged text from pixels, so target resolution does too.
     pub ocr: bool,
-    /// The categories of guarded tap the human allowed for the rest of this session; it ends with the daemon.
-    pub guard_allowed: Vec<Category>,
     /// Text fields the agent was shown that later screens dropped, newest last, with the ref they had.
     gone: Vec<Element>,
     /// The hint each text field with an id showed while it was empty, by app and id (decision D349): Flutter drops a
@@ -97,10 +94,6 @@ pub struct Session {
     /// When this session's last action began, on the actor's clock: a wait for a notification counts the ones
     /// posted since then.
     pub acted_at: Option<std::time::Duration>,
-    /// The human allowed this session to list the names of the files on their phone; it ends with the daemon.
-    pub files_listed: bool,
-    /// A person took the device over and handed it back since this session's last call (decision D172).
-    pub handed_back: bool,
     /// When this session first called on the device: `logs --net` lists the requests seen since.
     pub opened: Option<tokio::time::Instant>,
     /// What the actions run under the `perf` order cost the app (decision D445).
@@ -1363,8 +1356,8 @@ fn holds_as_words(label: &str, query: &str, extra_words: Option<usize>) -> bool 
         && label.match_indices(query).any(|(at, _)| {
             let before = label[..at].chars().next_back();
             let after = label[at + query.len()..].chars().next();
-            !(joins_a_word(first) && before.is_some_and(joins_a_word))
-                && !(joins_a_word(last) && after.is_some_and(joins_a_word))
+            !((joins_a_word(first) && before.is_some_and(joins_a_word))
+                || (joins_a_word(last) && after.is_some_and(joins_a_word)))
         })
 }
 

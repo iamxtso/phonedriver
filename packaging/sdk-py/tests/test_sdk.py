@@ -23,7 +23,7 @@ WIRE: Dict[str, Any] = json.loads((SHARED / "wire.json").read_text(encoding="utf
 COMMANDS: Dict[str, Any] = json.loads((SHARED / "cli.json").read_text(encoding="utf-8"))
 VECTORS: List[Dict[str, Any]] = json.loads((SHARED / "test" / "socket-vectors.json").read_text(encoding="utf-8"))["cases"]
 RESERVED = {"in", "as", "from", "type", "async", "await", "is", "not", "or", "and", "global"}
-CLEAN = ["PHONEDRIVER_DEVICE", "PHONEDRIVER_GUARD", "PHONEDRIVER_ASK", "PHONEDRIVER_FILES", "PHONEDRIVER_APP_SCOPE", "PHONEDRIVER_BIN"]
+CLEAN = ["PHONEDRIVER_DEVICE", "PHONEDRIVER_FILES", "PHONEDRIVER_BIN"]
 
 
 @pytest.fixture(autouse=True)
@@ -119,7 +119,7 @@ def fakes() -> Iterator[Any]:
 def wired() -> Iterator[Tuple[Phone, Fake]]:
     saved = {k: os.environ.pop(k) for k in CLEAN if k in os.environ}
     at = Fake().serve()
-    p = Phone(WIRE["device"], bin=BIN, env=at.env)
+    p = Phone(WIRE["device"], bin=BIN, env=at.env, cwd=at.dir)
     yield p, at
     p.close()
     at.stop()
@@ -137,7 +137,7 @@ def test_each_verb_sends_the_daemon_what_the_table_says(wired: Tuple[Phone, Fake
     getattr(phone, case["verb"])(*case["args"], **{py(k): v for k, v in case["options"].items()})
     sent = at.sent()[mark:]
     for _, params in sent:
-        if params.get("folder") == os.getcwd():
+        if params.get("folder") == at.dir:
             params["folder"] = "$CWD"
     assert sent == case["sends"]
 
@@ -172,7 +172,7 @@ def test_a_typed_secret_is_in_no_reply_and_no_error(fakes: Any) -> None:
     seen.append(repr(vars(phone.set([{"field": "Password", "value": secret, "secret": True}]))))
     seen.append(repr(vars(phone.shell(f"echo {secret}", secret=True))))
     refused: List[Callable[[], object]] = [
-        lambda: phone.type(secret, into="refuse:secret_field", secret=True),
+        lambda: phone.type(secret, into="refuse:refused", secret=True),
         lambda: phone.batch([{"tool": "type", "text": secret, "secret": True, "device": "x"}]),
     ]
     for bad in refused:

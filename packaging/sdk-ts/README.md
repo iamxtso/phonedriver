@@ -41,7 +41,7 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `scroll(direction, {in, until, max, collect})` | `until` scrolls to a text |
 | `swipe(direction?, {from, to, pinch, distance, fast})` | a finger gesture |
 | `press(key)`, `back()` | `home`, `back`, `enter`, `hide-keyboard`, and so on |
-| `wait(condition?, {log, notification, vpn, human, app, timeoutMs})` | a text shows, `gone:<text>`, `settled`, a log line |
+| `wait(condition?, {log, notification, vpn, app, timeoutMs})` | a text shows, `gone:<text>`, `settled`, a log line |
 | `check(target, {equals, as})` | a `Reading` (`label`, `value`); with `equals`, a different value throws `NotAsExpected` |
 | `screenshot({marks, compare, within, unlabeled, unexplained})` | a `Screenshot` with `.png`, `.width`, `.height` and `await .save(path)` |
 | `replay(file, {save, from, vars, anyBuild, screens, as})` | run a saved steps file; a `ReplayReply` with `.steps`, `.ms`, `.verified`, `.assertions[]`, `.latency[]` (the `within_ms` steps), `.arrived`, `.devices`. With `save: true`, write the session's steps to the file |
@@ -52,12 +52,14 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `dev(artifact, path, {vars, hotReload, vmService, metroPort, build})` | one round of `phonedriver dev --once`: `.arrived`, `.changes[]`; a path that does not arrive throws |
 | `devices({boot})`, `apps({action, app})`, `logs(...)` | `.devices[]`, `.apps[]`, and `.app`, `.output`, `.omitted`, `.crash` |
 | `shell(command, {grep, head, settle, secret})` | `.exit`, `.stdout`, `.stderr`, `.timedOut`, `.ms`; a nonzero exit is not an error. The two streams are tidied, see below |
-| `batch(steps, {autonomous, expect, timeoutMs})` | steps such as `{tool: "tap", target: "Save"}`; a `{tool: "check", target: "Total", as: "before"}` before a change and a `{tool: "check_same", target: "Total", from: "before"}` after it hold the value to that reading in the one call, and an older daemon says so before anything is sent; the step that fails throws its own error with `data.step` |
+| `batch(steps, {expect, timeoutMs})` | steps such as `{tool: "tap", target: "Save"}`; a `{tool: "check", target: "Total", as: "before"}` before a change and a `{tool: "check_same", target: "Total", from: "before"}` after it hold the value to that reading in the one call, and an older daemon says so before anything is sent; the step that fails throws its own error with `data.step` |
 | `record(action, {path, fps, ripples})` | `"start"` or `"stop"`; a `Recording` with `.path` and, once stopped, `.ms`, `.bytes`, `.frames`, `.width`, `.height`, `.steps`, `.stepsPath` |
 | `fork({n, stop})`, `forkList()`, `forkRm(...)` | copies of an emulator or Simulator: `.of`, `.forks[]` |
 | `clear`, `checkpoint`, `rewind`, `release` | a field emptied, saved app states, the device let go |
 | `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | the device's own controls, with the options of the command of the same name (`network`, `location` and `camera` are `sensor network`, `sensor location` and `sensor camera`) |
-| `where`, `perf`, `storage`, `drain`, `routes`, `expect`, `resume` | what the daemon measured or holds; `reply.data` is its object |
+| `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
+| `layout({flat, full, noIdle, pretty})` | the layout tree as JSON text in the Android CLI shape |
+| `screen({command, annotate, output, edgeThreshWeak, edgeThreshStrong, minArea, minRect, minRound, minNestedArea, distance, features, threshold, debug, screenshot, string})` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
 | `assertText(text, {timeoutMs})`, `assertNoText(text)`, `assertValue(target, expected, {timeoutMs})`, `assertScreen(landmark, {timeoutMs})` | hold the screen to a condition; one that does not hold throws `AssertFailed` |
 | `assertPixels(baseline, {region, tolerance, update})` | the screen against a baseline `.png` in the `cwd` of `connect`; `update: true` keeps one |
@@ -73,7 +75,7 @@ Calls that act also take `timeoutMs` and `noSettle`. Every result has `.text`, a
 
 ## Refusals are typed
 
-A call that phonedriver refuses throws a `PhonedriverError` (or the subclass for its kind: `NotFound`, `Ambiguous`, `StaleRef`, `OffScreen`, `Timeout`, `NotAsExpected`, `NeedsApproval`, `SecretField`, and the rest of the table in [docs/protocol.md](../../docs/protocol.md)). It carries `code`, `kind`, `reason`, `hint`, `screen` (the screen at the failure, when the server sent one) and `data`. `error.message` is the reason, the `hint:` line and the screen.
+A call that phonedriver refuses throws a `PhonedriverError` (or the subclass for its kind: `NotFound`, `Ambiguous`, `StaleRef`, `OffScreen`, `Timeout`, `NotAsExpected`, and the rest of the table in [docs/protocol.md](../../docs/protocol.md)). It carries `code`, `kind`, `reason`, `hint`, `screen` (the screen at the failure, when the server sent one) and `data`. `error.message` is the reason, the `hint:` line and the screen.
 
 ```ts
 try {
@@ -82,8 +84,6 @@ try {
   if (e instanceof NotFound) console.log(e.hint, e.screen);
 }
 ```
-
-An action that spends money, deletes or sends is refused with `NeedsApproval` unless the call passes `autonomous: true`.
 
 ## Secrets
 

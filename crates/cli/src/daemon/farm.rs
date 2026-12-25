@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::rpc::RpcError;
-use super::{Asked, Daemon, DeviceSource, named, progress};
+use super::{Asked, Daemon, named, progress};
 use crate::farm::config::Host;
 use crate::farm::link::{self, Chan, Incoming, Link, State};
 use crate::wire::VERSION;
@@ -380,17 +380,7 @@ pub enum Target {
 }
 
 /// The methods beside the actor's (`ACTOR_METHODS`) that name a device and go to the host that has it.
-const ALSO_ROUTED: &[&str] = &[
-    "video",
-    "why",
-    "device",
-    "stop",
-    "resume",
-    "takeover",
-    "person",
-    "approval_answer",
-    "approval_ask",
-];
+const ALSO_ROUTED: &[&str] = &["video", "why", "device"];
 
 /// Whether a call of `method` for a host's device is sent to that host.
 pub fn routed_to_a_host(method: &str) -> bool {
@@ -812,7 +802,7 @@ impl Daemon {
                 continue;
             };
             let Ok(mine) = result else { return };
-            for key in ["approvals", "recent", "inspect", "stopped"] {
+            for key in ["recent", "inspect"] {
                 for item in state[key].as_array().into_iter().flatten() {
                     let mut item = item.clone();
                     qualify(&host, &mut item);

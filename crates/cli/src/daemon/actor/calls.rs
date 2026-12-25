@@ -18,16 +18,7 @@ impl Actor {
                 self.live = previous;
             }
         }
-        let holds = call.holds_secret();
-        if holds && (self.moved.is_some() || self.downgraded.is_some()) {
-            self.keeps_the_secret()?;
-        }
-        let secret = holds && self.source.encrypted(&self.id);
         let movable = self.source.can_move(&self.id).await;
-        if secret && movable && self.live.is_none() && self.opened_on.is_some() {
-            self.reopen(display).await?;
-            self.keeps_the_secret()?;
-        }
         let spare = movable.then(|| call.clone());
         let began = tokio::time::Instant::now();
         let sent = self.inputs.load(Ordering::SeqCst);
@@ -57,14 +48,8 @@ impl Actor {
         if !interrupted {
             self.live = None;
         }
-        if unsent || (again.same_twice() && !self.guarded_out) {
-            if unsent {
-                (self.once_spent, self.guarded_out) = (false, false);
-            }
+        if unsent || again.same_twice() {
             self.reopen(display).await?;
-            if secret {
-                self.keeps_the_secret()?;
-            }
             let mut again = again;
             let earlier = again.resume_wait(began.elapsed());
             let result = self.watched(s, again).await;
@@ -88,36 +73,14 @@ impl Actor {
         })
     }
 
-    /// Refuses a call that carries a secret once the device has moved off an encrypted connection onto one that is
-    /// not (decision D826); nothing of the call has been sent over the new one.
-    fn keeps_the_secret(&mut self) -> Result<(), Error> {
-        if self.source.encrypted(&self.id) {
-            self.downgraded = None;
-            return Ok(());
-        }
-        let moved = self
-            .moved
-            .take()
-            .or_else(|| self.downgraded.clone())
-            .unwrap_or_else(|| "moved to a connection that is not encrypted".into());
-        Err(Error::Refused {
-            detail: format!(
-                "{} {moved}; this connection is not encrypted (over Wi-Fi from a Mac the runner's traffic is plain TCP), so nothing of this call, which carries a secret, was sent over it. Plug the cable back in to send secrets over an encrypted connection",
-                self.id
-            ),
-        })
-    }
-
     pub(super) async fn handle(
         &mut self,
         session: String,
         terminal: bool,
-        share: bool,
         display: DisplayMode,
         call: Call,
     ) -> Result<Value, Error> {
         self.stuck = None;
-        (self.once_spent, self.guarded_out) = (false, false);
         if matches!(call, Call::ProfileEnd) {
             if session == "daemon" {
                 self.end_recording_for_release().await;
@@ -154,12 +117,6 @@ impl Actor {
         {
             return self.teach_stop(p).await;
         }
-        if matches!(call, Call::Resume) {
-            if let Some(device) = self.live.as_ref().map(|l| l.device.clone()) {
-                device.resume().await?;
-            }
-            return Ok(json!({}));
-        }
         if matches!(call, Call::Attach) {
             if self.lease.is_none() {
                 self.lease = Some(Lease {
@@ -167,7 +124,6 @@ impl Actor {
                     last_call: Instant::now(),
                     terminal: true,
                     viewer: true,
-                    person: false,
                 });
             } else if let Some(l) = self.lease.as_mut().filter(|l| l.session == session) {
                 l.last_call = Instant::now();
@@ -178,62 +134,10 @@ impl Actor {
             self.publish();
             return Ok(json!({"connected": self.live.is_some()}));
         }
-        match call {
-            Call::Take => {
-                self.lease = Some(Lease {
-                    session,
-                    last_call: Instant::now(),
-                    terminal: false,
-                    viewer: false,
-                    person: true,
-                });
-                self.publish();
-                self.ensure_live(DisplayMode::Main).await?;
-                self.publish();
-                return Ok(json!({"taken": true}));
-            }
-            Call::HandBack => {
-                let held = self
-                    .lease
-                    .as_ref()
-                    .is_some_and(|l| l.person && l.session == session);
-                if held {
-                    self.lease = None;
-                }
-                for (name, s) in &mut self.sessions {
-                    if *name != session {
-                        s.set_last(None);
-                        s.handed_back = true;
-                    }
-                }
-                self.publish();
-                if held {
-                    self.remember_what_the_person_typed().await?;
-                }
-                return Ok(json!({}));
-            }
-            Call::Person(input) => {
-                if !self
-                    .lease
-                    .as_ref()
-                    .is_some_and(|l| l.person && l.session == session)
-                {
-                    return Err(Error::Refused {
-                        detail: "this page has not taken the phone over".into(),
-                    });
-                }
-                self.ensure_live(DisplayMode::Main).await?;
-                if self.teaching.is_some() {
-                    self.teach_person(&input).await;
-                }
-                return self.person(input).await.map(|()| json!({}));
-            }
-            _ => {}
-        }
         let taken_for_a_profile = self.lease.is_none()
             && self.live.is_none()
             && matches!(&call, Call::Profile(p) if matches!(p.action, crate::wire::ProfileAction::New));
-        self.acquire(&session, terminal, share)?;
+        self.acquire(&session, terminal)?;
         self.busy = true;
         self.publish();
         let t = Instant::now();
@@ -252,8 +156,6 @@ impl Actor {
         let seen = s.last.clone();
         let result = if let Call::Teach(p) = &call {
             self.teach_start(&mut s, &session, p).await
-        } else if std::mem::take(&mut s.handed_back) && acts(&call) {
-            self.after_hand_back(&mut s).await
         } else if call.ends_when_its_client_goes() {
             let what = match call {
                 Call::Wait(_) => "wait",
@@ -271,9 +173,6 @@ impl Actor {
         };
         if crate::daemon::progress::client_gone() {
             s.last = seen;
-        }
-        if matches!(result, Err(Error::NeedsApproval { .. })) {
-            s.asked_of = Some(self.agent());
         }
         let result = result.map(|mut done| {
             if let (Some(moved), Value::Object(fields)) = (self.moved.take(), &mut done) {
@@ -302,11 +201,7 @@ impl Actor {
         if taken_for_a_profile && result.is_err() {
             self.drop_lease();
         }
-        if let Some(l) = self
-            .lease
-            .as_mut()
-            .filter(|l| l.session == session || share)
-        {
+        if let Some(l) = self.lease.as_mut().filter(|l| l.session == session) {
             l.last_call = Instant::now();
         }
         self.publish();
@@ -316,7 +211,7 @@ impl Actor {
             self.follow().await;
         }
         match result {
-            Err(e) if self.guarded_out && crate::daemon::dropped(&e) => Err(Error::Interrupted {
+            Err(e) if crate::daemon::dropped(&e) => Err(Error::Interrupted {
                 detail: format!(
                     "the connection to {} dropped after the guard let an input of this call through ({e}): it may or may not have landed, and nothing of the call is run again; {look} to see",
                     self.id
@@ -375,15 +270,7 @@ impl Actor {
     }
 
     pub(super) fn find_app<'a>(&self, installed: &'a [App], query: &str) -> Result<&'a App, Error> {
-        find_app(installed, query).map_err(|e| match (&self.scope, e) {
-            (Some(scope), Error::NoApp { query, .. }) => Error::Refused {
-                detail: format!(
-                    "no app named \"{query}\" is in the app scope ({}): phonedriver lists, launches and changes only those apps. Name one of them; the scope is the person's setting (PHONEDRIVER_APP_SCOPE)",
-                    scope.list()
-                ),
-            },
-            (_, e) => e,
-        })
+        find_app(installed, query)
     }
 
     pub(super) fn live_tree(&self) -> bool {
@@ -502,6 +389,8 @@ impl Actor {
                 to_value(seen)
             }
             Call::Screenshot(p) => to_value(self.screenshot(s, p).await?),
+            Call::Layout(p) => self.layout(p).await?,
+            Call::Screen(p) => self.screen(p).await?,
             Call::Act(p) => {
                 let (began, all) = (Instant::now(), every_request(&p.expect));
                 let asks_drawn = p.drawn;
@@ -680,9 +569,6 @@ impl Actor {
                         params[name] = value;
                     }
                 }
-                if p.force {
-                    params["force"] = json!(true);
-                }
                 if let Some(keys) = &p.restore {
                     params["restore"] = json!(keys);
                 }
@@ -734,7 +620,7 @@ impl Actor {
             Call::Routes(p) => self.routes(s, p).await?,
             Call::Notifications(p) => self.notifications(p).await?,
             Call::Files(p) => {
-                let done = self.files(s, p).await?;
+                let done = self.files(p).await?;
                 if let Some(name) = done["pushed"].as_str() {
                     s.journal.push(journal::call(
                         "files",
@@ -755,15 +641,9 @@ impl Actor {
                 json!({"name": p.name})
             }
             Call::Health => self.health().await?,
-            Call::Release
-            | Call::Forget
-            | Call::ProfileEnd
-            | Call::Attach
-            | Call::Take
-            | Call::Resume
-            | Call::HandBack
-            | Call::Person(_)
-            | Call::Teach(_) => json!({}),
+            Call::Release | Call::Forget | Call::ProfileEnd | Call::Attach | Call::Teach(_) => {
+                json!({})
+            }
         };
         Ok(value)
     }

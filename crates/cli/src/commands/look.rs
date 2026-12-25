@@ -6,123 +6,104 @@ pub(super) async fn look_verb(
     g: &Globals,
 ) -> Result<String, Failure> {
     let with = |params: Value| on_device(g, params);
-    let approval = guard_override(&verb, g.approval, guard_env().as_deref());
     match verb {
-        Verb::Snapshot(SnapshotVerb {
-            diff,
-            interactive,
-            within,
-            max_lines,
-            pixels,
-            audit,
-            layout,
-            all,
-            source,
-            save_fixture,
-            fixture_dir,
-        }) => {
-            let mut p = json!({
-                "diff": diff, "interactive": interactive, "max_lines": max_lines, "pixels": pixels, "audit": audit, "layout": layout, "layout_all": all,
-                "no_settle": g.no_settle, "elements": g.json, "capture": save_fixture.is_some(),
-            });
-            if source {
-                p["source"] = json!(true);
-                p["folder"] = json!(std::env::current_dir().ok());
-            }
-            if let Some(w) = within {
-                p["within"] = json!(w.trim_start_matches('@'));
-            }
-            if let Some(t) = g.timeout {
-                p["timeout_ms"] = json!(t);
-            }
-            let result = client.call("snapshot", with(p)).await?;
-            let obs: Observation = decode(&result)?;
-            if let Some(name) = save_fixture {
-                save_fixture_files(client, &with(json!({})), &obs, &name, fixture_dir).await?;
-            }
-            if g.json {
-                return Ok(result.to_string());
-            }
-            let mut out = if obs.text.is_empty() {
-                "no change".to_string()
-            } else {
-                obs.text
-            };
-            if obs.empty {
-                out.push('\n');
-                out.push_str(EMPTY_SCREEN);
-            }
-            Ok(out)
-        }
-        Verb::Screenshot(ScreenshotVerb {
-            compare,
-            diff_image,
-            ..
-        }) if !compare.is_empty() => {
-            let before = read_picture(&compare[0]).map_err(Failure::Local)?;
-            let result = client
-                .call("screenshot", with(json!({"marks": false, "inline": true})))
-                .await?;
-            let shot: ScreenshotResult = decode(&result)?;
-            let now = base64::engine::general_purpose::STANDARD
-                .decode(shot.data_b64.unwrap_or_default())
-                .map_err(|e| Failure::Local(format!("the daemon sent bad image data: {e}")))?;
-            let text = compared(&before, &now, diff_image.as_deref()).map_err(Failure::Local)?;
-            masked(client, &text).await
-        }
-        Verb::Screenshot(ScreenshotVerb {
-            file,
+        Verb::Layout(LayoutVerb {
+            flat,
+            full,
+            no_idle,
+            pretty,
             output,
-            marks,
-            within,
-            unlabeled,
-            unexplained,
-            ..
         }) => {
-            let output = output.or(file);
-            let mut params = json!({"marks": marks, "unlabeled": unlabeled});
-            if unexplained {
-                params["unexplained"] = json!(true);
-            }
-            if let Some(w) = &within {
-                params["within"] = parse_target(w);
-            }
-            if output.is_some() {
-                params["inline"] = json!(true);
-            }
-            let result = client.call("screenshot", with(params)).await?;
-            let shot: ScreenshotResult = decode(&result)?;
-            let path = match (output, &shot.data_b64) {
-                (Some(out), Some(data)) => {
-                    let bytes = base64::engine::general_purpose::STANDARD
-                        .decode(data)
-                        .map_err(|e| {
-                            Failure::Local(format!("the daemon sent bad image data: {e}"))
-                        })?;
-                    std::fs::write(&out, bytes).map_err(|e| {
-                        Failure::Local(format!("cannot write {}: {e}", out.display()))
-                    })?;
-                    out.display().to_string()
-                }
-                _ => shot.path.clone(),
+            let result = client
+                .call(
+                    "layout",
+                    with(json!({"flat": flat, "full": full, "no_idle": no_idle})),
+                )
+                .await?;
+            let raw = result["json"].as_str().unwrap_or("[]").to_string();
+            let text = if pretty {
+                serde_json::from_str::<Value>(&raw)
+                    .ok()
+                    .and_then(|v| serde_json::to_string_pretty(&v).ok())
+                    .unwrap_or(raw)
+            } else {
+                raw
             };
+            if let Some(out) = output {
+                let path =
+                    crate::output::target(Some(&out), "layout.json").map_err(Failure::Local)?;
+                crate::output::write(&path, text.as_bytes()).map_err(Failure::Local)?;
+                return Ok(format!("Layout written to {}", path.display()));
+            }
             if g.json {
                 return Ok(result.to_string());
             }
-            if let Some(refs) = &shot.unlabeled {
-                return Ok(unlabeled_reply(refs, &shot, &path));
+            Ok(text)
+        }
+        Verb::Screen(ScreenVerb {
+            command: ScreenCommand::Resolve(resolve),
+        }) => resolve_file(&resolve.screenshot, &resolve.string).map_err(Failure::Local),
+        Verb::Screen(ScreenVerb {
+            command: ScreenCommand::Capture(capture),
+        }) => {
+            let path = crate::output::target(capture.output.as_deref(), "screenshot.png")
+                .map_err(Failure::Local)?;
+            if let Some(parent) = path.parent()
+                && !parent.exists()
+            {
+                return Err(Failure::Local(format!(
+                    "Specified output directory '{}' does not exist",
+                    parent.display()
+                )));
             }
-            if let Some(parts) = &shot.unexplained {
-                return Ok(unexplained_reply(parts, true));
+            let params = json!({
+                "annotate": capture.annotate,
+                "edge_thresh_weak": capture.edge_thresh_weak,
+                "edge_thresh_strong": capture.edge_thresh_strong,
+                "min_area": capture.min_area,
+                "min_rect": capture.min_rect,
+                "min_round": capture.min_round,
+                "min_nested_area": capture.min_nested_area,
+                "distance": capture.distance,
+                "features": capture.features,
+                "threshold": capture.threshold,
+                "debug": capture.debug,
+            });
+            let result = client.call("screen", with(params)).await?;
+            let shot: crate::wire::ScreenResult = decode(&result)?;
+            for warning in &shot.warnings {
+                eprintln!("{warning}");
             }
-            let mut line = format!("{path} {}x{}", shot.width, shot.height);
-            if let Some(o) = shot.origin {
-                line.push_str(&format!(" from {},{}", o.x, o.y));
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&shot.png)
+                .map_err(|e| Failure::Local(format!("the daemon sent bad image data: {e}")))?;
+            let debug_dir = path.parent().map(|p| p.join("debug"));
+            let mut said = Vec::new();
+            for file in &shot.debug {
+                let Some(dir) = &debug_dir else {
+                    return Err(Failure::Local(
+                        "the output path has no parent directory".into(),
+                    ));
+                };
+                let debug_path = dir.join(&file.name);
+                let data = base64::engine::general_purpose::STANDARD
+                    .decode(&file.png)
+                    .map_err(|e| {
+                        Failure::Local(format!("the daemon sent bad debug image data: {e}"))
+                    })?;
+                crate::output::write(&debug_path, &data).map_err(Failure::Local)?;
+                said.push(format!(
+                    "{} written to {}",
+                    file.description,
+                    debug_path.display()
+                ));
             }
-            if let Some(n) = shot.marks {
-                line.push_str(&format!(" · {}", plural(n.into(), "mark")));
+            crate::output::write(&path, &bytes).map_err(Failure::Local)?;
+            said.push(format!("Screenshot written to {}", path.display()));
+            if g.json {
+                return Ok(result.to_string());
             }
-            Ok(line)
+            Ok(said.join("\n"))
         }
         Verb::Logs(LogsVerb {
             app,
@@ -266,12 +247,6 @@ pub(super) async fn look_verb(
             if let Some(folder) = &g.files {
                 p["folder"] = json!(folder);
             }
-            if let Some(a) = approval {
-                p["approval"] = json!(a);
-            }
-            if let Some(shown) = &g.approved {
-                p["approved"] = json!(shown);
-            }
             let r = client.call("files", with(p)).await?;
             if g.json {
                 return Ok(r.to_string());
@@ -342,63 +317,19 @@ pub(super) async fn look_verb(
     }
 }
 
-pub(super) fn read_picture(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
-}
-
-/// The reply to `screenshot --unlabeled`: how many controls, the strip's size and file, then their refs in the
-/// strip's order. With none there is no file.
-pub(super) fn unlabeled_reply(
-    refs: &[phonedriver_core::element::Ref],
-    shot: &ScreenshotResult,
-    path: &str,
-) -> String {
-    if refs.is_empty() {
-        return format!("ok {NO_UNLABELED}");
-    }
-    let list: Vec<String> = refs.iter().map(ToString::to_string).collect();
-    format!(
-        "ok {} · {}x{} px · {path}\n{}",
-        plural(refs.len() as u64, "unlabeled control"),
-        shot.width,
-        shot.height,
-        list.join(" ")
-    )
-}
-
-pub(crate) const NO_UNLABELED: &str = "no unlabeled controls on this screen";
-
-/// The reply to `screenshot --unexplained`: how many parts, then each part's top left in screen points, its size and
-/// (with `files`) its file, and how a pixel of a part becomes a point to tap. With none there is no file.
-pub(crate) fn unexplained_reply(parts: &[crate::wire::Part], files: bool) -> String {
-    let Some(first) = parts.first() else {
-        return format!("ok {NO_UNEXPLAINED}");
-    };
-    let mut out = format!(
-        "ok {} the snapshot has no text for",
-        plural(parts.len() as u64, "part")
-    );
-    for p in parts {
-        out.push_str(&format!(
-            "\nat {},{} · {}x{} px",
-            p.origin.x, p.origin.y, p.width, p.height
-        ));
-        if files {
-            out.push_str(" · ");
-            out.push_str(&p.path);
+/// Substitutes `#N` labels in `text` using the feature metadata inside the annotated PNG at `path`.
+pub(crate) fn resolve_file(path: &std::path::Path, text: &str) -> Result<String, String> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("'{}' does not exist", path.display()));
         }
-    }
-    let (px, py) = (first.width / 2, first.height / 2);
-    out.push_str(&format!(
-        "\nhint: a pixel is its part's top left plus the pixel: {px},{py} in the first is `tap {},{}`",
-        first.origin.x + px as f32,
-        first.origin.y + py as f32
-    ));
-    out
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    let features = crate::screen::feature_data(&bytes)
+        .map_err(|_| format!("No feature data found in {}", path.display()))?;
+    Ok(crate::screen::substitute(text, &features))
 }
-
-pub(crate) const NO_UNEXPLAINED: &str =
-    "the snapshot has text for all of this screen, so no picture was taken";
 
 /// `text` with every secret the daemon remembers masked: for text this process made from what the screen shows, such
 /// as the words a comparison read from a screenshot (decision D105).
@@ -407,88 +338,8 @@ pub(crate) async fn masked(client: &mut Client, text: &str) -> Result<String, Fa
     Ok(reply["text"].as_str().unwrap_or_default().to_string())
 }
 
-/// The report on two screenshots, and with `image` the later one written with its changed regions boxed.
-pub(crate) fn compared(
-    before: &[u8],
-    after: &[u8],
-    image: Option<&std::path::Path>,
-) -> Result<String, String> {
-    let report = crate::compare::compare(before, after, 0.0)?;
-    let mut text = crate::compare::render(&report);
-    if let Some(path) = image.filter(|_| !report.regions.is_empty()) {
-        let marks: Vec<phonedriver_video::marks::Mark> = report
-            .regions
-            .iter()
-            .enumerate()
-            .map(|(i, r)| phonedriver_video::marks::Mark {
-                label: (i + 1).to_string(),
-                x: r.x,
-                y: r.y,
-                w: r.w,
-                h: r.h,
-            })
-            .collect();
-        let boxed = phonedriver_video::marks::draw_marks(after, &marks)?;
-        std::fs::write(path, boxed).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-        text.push_str(&format!("\n{}", path.display()));
-    }
-    Ok(text)
-}
-
 /// Says on a terminal how long a person has had, in one line that is rewritten each second, until `work` is done.
-pub(super) async fn counting<T>(
-    what: &str,
-    total_ms: u64,
-    work: impl std::future::Future<Output = T>,
-) -> T {
-    let clock = |ms: u64| format!("{}:{:02}", ms / 60_000, ms / 1000 % 60);
-    let what: String = what.chars().filter(|c| !c.is_control()).collect();
-    let started = std::time::Instant::now();
-    let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
-    tokio::pin!(work);
-    loop {
-        tokio::select! {
-            out = &mut work => {
-                eprint!("\r\x1b[2K");
-                return out;
-            }
-            _ = tick.tick() => eprint!(
-                "\r\x1b[2K… waiting for a person: {what} ({} of {})",
-                clock(started.elapsed().as_millis() as u64),
-                clock(total_ms)
-            ),
-        }
-    }
-}
-
-pub(super) fn wait_asked(
-    condition: &str,
-    app: Option<&str>,
-    until: Option<&str>,
-) -> Result<Value, Failure> {
-    if let Some(what) = condition.strip_prefix("human:") {
-        let what = what.trim();
-        if what.is_empty() {
-            return Err(Failure::Local(
-                "`human:` needs what the person is to do, as in `human:\"sign in\"`; nothing was waited for"
-                    .into(),
-            ));
-        }
-        let mut human = json!({"what": what});
-        if let Some(until) = until {
-            human["until"] = match until.strip_prefix("gone:") {
-                Some(rest) => json!({"gone": parse_target(rest)}),
-                None => json!({"appears": parse_target(until)}),
-            };
-        }
-        return Ok(json!({"human": human}));
-    }
-    if until.is_some() {
-        return Err(Failure::Local(
-            "`--until` goes with `human:`: it says what ends the person's turn; nothing was waited for"
-                .into(),
-        ));
-    }
+pub(super) fn wait_asked(condition: &str, app: Option<&str>) -> Result<Value, Failure> {
     Ok(wait_condition(condition, app))
 }
 
@@ -512,52 +363,12 @@ pub(super) fn wait_condition(condition: &str, app: Option<&str>) -> Value {
     }
 }
 
-pub(super) async fn save_fixture_files(
-    client: &mut Client,
-    common: &Value,
-    obs: &Observation,
-    name: &str,
-    dir: Option<PathBuf>,
-) -> Result<(), Failure> {
-    let id = obs
-        .header
-        .device
-        .as_ref()
-        .map(|d| d.id.clone())
-        .unwrap_or_default();
-    let platform = match id.split(':').next() {
-        Some("android") => "android",
-        _ => "ios",
-    };
-    let dir = dir.unwrap_or_else(|| PathBuf::from("crates/core/tests/fixtures").join(platform));
-    let tree = obs
-        .capture
-        .as_deref()
-        .ok_or_else(|| Failure::Local("this device cannot capture its tree".into()))?;
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(dir.join(format!("{name}.json")), tree))
-        .map_err(|e| Failure::Local(format!("cannot write the fixture: {e}")))?;
-    let mut params = common.clone();
-    params["inline"] = json!(true);
-    let shot: ScreenshotResult = decode(&client.call("screenshot", params).await?)?;
-    let bytes = match &shot.data_b64 {
-        Some(data) => base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|e| Failure::Local(format!("the daemon sent bad image data: {e}")))?,
-        None => std::fs::read(&shot.path)
-            .map_err(|e| Failure::Local(format!("cannot read the fixture screenshot: {e}")))?,
-    };
-    std::fs::write(dir.join(format!("{name}.png")), bytes)
-        .map_err(|e| Failure::Local(format!("cannot write the fixture screenshot: {e}")))?;
-    Ok(())
-}
-
 pub(super) fn no_match(text: &str) -> String {
     let refs = text
         .split('|')
         .all(|q| crate::daemon::session::ref_query(q).is_some());
     if refs {
-        "no match on this screen\nhint: those refs are not on the current screen; run `phonedriver snapshot` to see current refs".to_string()
+        "no match on this screen\nhint: those refs are not on the current screen; run `phonedriver layout` to see current refs".to_string()
     } else if text.contains(['[', '(', '\\']) {
         "no match on this screen\nhint: `find` matches words and A|B, not patterns".to_string()
     } else {

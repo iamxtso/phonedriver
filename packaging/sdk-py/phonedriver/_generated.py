@@ -11,7 +11,7 @@ Step = Dict[str, Any]
 
 SPECS: Dict[str, Dict[str, Any]] = {
   "launch": {
-    "tool": "launch",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -29,7 +29,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "open": {
-    "tool": "launch",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -67,7 +67,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "tap": {
-    "tool": "tap",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -78,7 +78,6 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "long",
       "select",
       "then",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -86,7 +85,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "type": {
-    "tool": "type",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -98,7 +97,6 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "append",
       "secret",
       "then",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -106,7 +104,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "set": {
-    "tool": "set",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -114,12 +112,11 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "fields",
       "then",
       "timeout_ms",
-      "autonomous",
       "no_settle"
     ]
   },
   "scroll": {
-    "tool": "scroll",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -129,7 +126,6 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "until",
       "max",
       "collect",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -137,7 +133,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "swipe": {
-    "tool": "swipe",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
@@ -148,7 +144,6 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "pinch",
       "distance",
       "fast",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -156,13 +151,12 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "press": {
-    "tool": "press",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
     "takes": [
       "key",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -170,12 +164,11 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "back": {
-    "tool": "press",
+    "tool": "act",
     "reply": "screen",
     "positional": 0,
     "options": True,
     "takes": [
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -183,13 +176,12 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "clear": {
-    "tool": "type",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": True,
     "takes": [
       "into",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -204,7 +196,6 @@ SPECS: Dict[str, Dict[str, Any]] = {
     "takes": [
       "steps",
       "timeout_ms",
-      "autonomous",
       "expect",
       "keep"
     ]
@@ -219,13 +210,12 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "vpn",
       "log",
       "notification",
-      "human",
       "app",
       "timeout_ms"
     ]
   },
   "check": {
-    "tool": "batch",
+    "tool": "check",
     "reply": "reading",
     "positional": 1,
     "options": True,
@@ -236,7 +226,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_text": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": True,
@@ -246,7 +236,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_no_text": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": False,
@@ -255,7 +245,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_value": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 2,
     "options": True,
@@ -266,7 +256,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_screen": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": True,
@@ -276,7 +266,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_pixels": {
-    "tool": "batch",
+    "tool": "assert_pixels",
     "reply": "text",
     "positional": 1,
     "options": True,
@@ -289,21 +279,21 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_audit": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": False,
     "takes": []
   },
   "assert_net_clean": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": False,
     "takes": []
   },
   "assert_net_seen": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": True,
@@ -313,7 +303,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_perf": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": True,
@@ -327,7 +317,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "assert_storage": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": True,
@@ -515,7 +505,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "release": {
-    "tool": "devices",
+    "tool": "release",
     "reply": "text",
     "positional": 0,
     "options": False,
@@ -586,8 +576,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "push",
       "pull",
       "list",
-      "to",
-      "autonomous"
+      "to"
     ]
   },
   "setting": {
@@ -601,8 +590,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "value",
       "values",
       "open",
-      "restore",
-      "force"
+      "restore"
     ]
   },
   "network": {
@@ -660,7 +648,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     ]
   },
   "record": {
-    "tool": "screenshot",
+    "tool": "record",
     "reply": "record",
     "positional": 1,
     "options": True,
@@ -728,13 +716,39 @@ SPECS: Dict[str, Dict[str, Any]] = {
       "clear"
     ]
   },
-  "resume": {
-    "tool": "devices",
+  "layout": {
+    "tool": "layout",
     "reply": "text",
     "positional": 0,
     "options": True,
     "takes": [
-      "autonomous"
+      "flat",
+      "full",
+      "no_idle",
+      "pretty"
+    ]
+  },
+  "screen": {
+    "tool": "screen",
+    "reply": "screenshot",
+    "positional": 0,
+    "options": True,
+    "takes": [
+      "command",
+      "annotate",
+      "output",
+      "edge_thresh_weak",
+      "edge_thresh_strong",
+      "min_area",
+      "min_rect",
+      "min_round",
+      "min_nested_area",
+      "distance",
+      "features",
+      "threshold",
+      "debug",
+      "screenshot",
+      "string"
     ]
   }
 }
@@ -760,45 +774,45 @@ class Verbs:
         """The elements whose label or hint contains `text`, in any case."""
         return self._run("find", {"find": text}, {})  # type: ignore[no-any-return]
 
-    def tap(self, target: str, *, role: Optional[str] = None, count: Optional[int] = None, long: Optional[int] = None, select: Optional[str] = None, then: Optional[List[str]] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def tap(self, target: str, *, role: Optional[str] = None, count: Optional[int] = None, long: Optional[int] = None, select: Optional[str] = None, then: Optional[List[str]] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Tap an element by @ref, #id, text or x,y."""
-        return self._run("tap", {"target": target}, {"role": role, "count": count, "long": long, "select": select, "then": then, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("tap", {"target": target}, {"role": role, "count": count, "long": long, "select": select, "then": then, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def type(self, text: str, *, into: Optional[str] = None, mode: Optional[str] = None, submit: Optional[bool] = None, append: Optional[bool] = None, secret: Optional[bool] = None, then: Optional[List[str]] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def type(self, text: str, *, into: Optional[str] = None, mode: Optional[str] = None, submit: Optional[bool] = None, append: Optional[bool] = None, secret: Optional[bool] = None, then: Optional[List[str]] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Type text into a field (the focused one unless `into`). With `secret` the text is masked in every reply."""
-        return self._run("type", {"text": text}, {"into": into, "mode": mode, "submit": submit, "append": append, "secret": secret, "then": then, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("type", {"text": text}, {"into": into, "mode": mode, "submit": submit, "append": append, "secret": secret, "then": then, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def set(self, fields: SetFields, *, then: Optional[List[str]] = None, timeout_ms: Optional[int] = None, autonomous: Optional[bool] = None, no_settle: Optional[bool] = None) -> Reply:
+    def set(self, fields: SetFields, *, then: Optional[List[str]] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Put form fields in the state their values name, in order, each read back."""
-        return self._run("set", {"fields": fields}, {"then": then, "timeout_ms": timeout_ms, "autonomous": autonomous, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("set", {"fields": fields}, {"then": then, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def scroll(self, direction: Literal["up", "down", "left", "right"], *, in_: Optional[str] = None, until: Optional[str] = None, max: Optional[int] = None, collect: Optional[int] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def scroll(self, direction: Literal["up", "down", "left", "right"], *, in_: Optional[str] = None, until: Optional[str] = None, max: Optional[int] = None, collect: Optional[int] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Scroll a list, or until `until` shows."""
-        return self._run("scroll", {"direction": direction}, {"in": in_, "until": until, "max": max, "collect": collect, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("scroll", {"direction": direction}, {"in": in_, "until": until, "max": max, "collect": collect, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def swipe(self, direction: Optional[Literal["up", "down", "left", "right"]] = None, *, from_: Optional[str] = None, to: Optional[str] = None, pinch: Optional[str] = None, distance: Optional[float] = None, fast: Optional[bool] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def swipe(self, direction: Optional[Literal["up", "down", "left", "right"]] = None, *, from_: Optional[str] = None, to: Optional[str] = None, pinch: Optional[str] = None, distance: Optional[float] = None, fast: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """A finger gesture: flip pages, dismiss, drag from one target to another, pinch."""
-        return self._run("swipe", {"direction": direction}, {"from": from_, "to": to, "pinch": pinch, "distance": distance, "fast": fast, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("swipe", {"direction": direction}, {"from": from_, "to": to, "pinch": pinch, "distance": distance, "fast": fast, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def press(self, key: str, *, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def press(self, key: str, *, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Press a key: home, back, recents, enter, hide-keyboard, lock, volume-up, and so on."""
-        return self._run("press", {"key": key}, {"autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("press", {"key": key}, {"expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def back(self, *, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def back(self, *, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Go back (the back key, or the navigation bar's back button on iOS)."""
-        return self._run("back", {}, {"autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("back", {}, {"expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def clear(self, target: str, *, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    def clear(self, target: str, *, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Empty a field."""
-        return self._run("clear", {"into": target}, {"autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return self._run("clear", {"into": target}, {"expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    def batch(self, steps: Sequence[Step], *, timeout_ms: Optional[int] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None) -> BatchReply:
+    def batch(self, steps: Sequence[Step], *, timeout_ms: Optional[int] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None) -> BatchReply:
         """Run steps in one call; stops at the first failure. A step is `{tool, ...that tool's arguments}`."""
-        return self._run("batch", {"steps": steps}, {"timeout_ms": timeout_ms, "autonomous": autonomous, "expect": expect, "keep": keep})  # type: ignore[no-any-return]
+        return self._run("batch", {"steps": steps}, {"timeout_ms": timeout_ms, "expect": expect, "keep": keep})  # type: ignore[no-any-return]
 
-    def wait(self, condition: Optional[str] = None, *, vpn: Optional[str] = None, log: Optional[str] = None, notification: Optional[str] = None, human: Optional[str] = None, app: Optional[str] = None, timeout_ms: Optional[int] = None) -> Reply:
+    def wait(self, condition: Optional[str] = None, *, vpn: Optional[str] = None, log: Optional[str] = None, notification: Optional[str] = None, app: Optional[str] = None, timeout_ms: Optional[int] = None) -> Reply:
         """Wait until a condition holds: a text shows, `gone:<text>`, or `settled`; or a `log` line, a `notification`, a `vpn` state."""
-        return self._run("wait", {"condition": condition}, {"vpn": vpn, "log": log, "notification": notification, "human": human, "app": app, "timeout_ms": timeout_ms})  # type: ignore[no-any-return]
+        return self._run("wait", {"condition": condition}, {"vpn": vpn, "log": log, "notification": notification, "app": app, "timeout_ms": timeout_ms})  # type: ignore[no-any-return]
 
     def check(self, target: str, *, equals: Optional[str] = None, as_: Optional[str] = None) -> Reading:
         """Read an element and, with `equals`, require its value. Touches nothing."""
@@ -920,13 +934,13 @@ class Verbs:
         """Read the clipboard, or write `set`."""
         return self._run("clipboard", {}, {"set": set})  # type: ignore[no-any-return]
 
-    def files(self, *, push: Optional[str] = None, pull: Optional[str] = None, list: Optional[str] = None, to: Optional[str] = None, autonomous: Optional[bool] = None) -> Reply:
+    def files(self, *, push: Optional[str] = None, pull: Optional[str] = None, list: Optional[str] = None, to: Optional[str] = None) -> Reply:
         """List the device's files, push one from PHONEDRIVER_FILES or pull one into it."""
-        return self._run("files", {}, {"push": push, "pull": pull, "list": list, "to": to, "autonomous": autonomous})  # type: ignore[no-any-return]
+        return self._run("files", {}, {"push": push, "pull": pull, "list": list, "to": to})  # type: ignore[no-any-return]
 
-    def setting(self, *, find: Optional[str] = None, key: Optional[str] = None, value: Optional[str] = None, values: Optional[Dict[str, str]] = None, open: Optional[str] = None, restore: Optional[bool] = None, force: Optional[bool] = None) -> Reply:
+    def setting(self, *, find: Optional[str] = None, key: Optional[str] = None, value: Optional[str] = None, values: Optional[Dict[str, str]] = None, open: Optional[str] = None, restore: Optional[bool] = None) -> Reply:
         """Find, read, write, open or restore system settings by key."""
-        return self._run("setting", {}, {"find": find, "key": key, "value": value, "values": values, "open": open, "restore": restore, "force": force})  # type: ignore[no-any-return]
+        return self._run("setting", {}, {"find": find, "key": key, "value": value, "values": values, "open": open, "restore": restore})  # type: ignore[no-any-return]
 
     def network(self, *, profile: Optional[str] = None, clear: Optional[bool] = None) -> Reply:
         """The device's networks; with `profile`, shape its traffic."""
@@ -976,9 +990,13 @@ class Verbs:
         """Standing orders for the session: set, clear or list them."""
         return self._run("expect", {}, {"set": set, "clear": clear})  # type: ignore[no-any-return]
 
-    def resume(self, *, autonomous: Optional[bool] = None) -> Reply:
-        """Let the agent go on after a person stopped it."""
-        return self._run("resume", {}, {"autonomous": autonomous})  # type: ignore[no-any-return]
+    def layout(self, *, flat: Optional[bool] = None, full: Optional[bool] = None, no_idle: Optional[bool] = None, pretty: Optional[bool] = None) -> Reply:
+        """Return the layout tree of the screen as JSON text in the Android CLI shape."""
+        return self._run("layout", {}, {"flat": flat, "full": full, "no_idle": no_idle, "pretty": pretty})  # type: ignore[no-any-return]
+
+    def screen(self, *, command: Optional[Literal["capture", "resolve"]] = None, annotate: Optional[bool] = None, output: Optional[str] = None, edge_thresh_weak: Optional[float] = None, edge_thresh_strong: Optional[float] = None, min_area: Optional[float] = None, min_rect: Optional[float] = None, min_round: Optional[float] = None, min_nested_area: Optional[float] = None, distance: Optional[Literal["MIN_EUCLIDEAN", "MIN_ANISOTROPIC"]] = None, features: Optional[Literal["GREEDY", "FH"]] = None, threshold: Optional[float] = None, debug: Optional[bool] = None, screenshot: Optional[str] = None, string: Optional[str] = None) -> Screenshot:
+        """Capture the screen, or resolve #N labels in an annotated screenshot."""
+        return self._run("screen", {}, {"command": command, "annotate": annotate, "output": output, "edge_thresh_weak": edge_thresh_weak, "edge_thresh_strong": edge_thresh_strong, "min_area": min_area, "min_rect": min_rect, "min_round": min_round, "min_nested_area": min_nested_area, "distance": distance, "features": features, "threshold": threshold, "debug": debug, "screenshot": screenshot, "string": string})  # type: ignore[no-any-return]
 
 
 class AsyncVerbs:
@@ -1001,45 +1019,45 @@ class AsyncVerbs:
         """The elements whose label or hint contains `text`, in any case."""
         return await self._run("find", {"find": text}, {})  # type: ignore[no-any-return]
 
-    async def tap(self, target: str, *, role: Optional[str] = None, count: Optional[int] = None, long: Optional[int] = None, select: Optional[str] = None, then: Optional[List[str]] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def tap(self, target: str, *, role: Optional[str] = None, count: Optional[int] = None, long: Optional[int] = None, select: Optional[str] = None, then: Optional[List[str]] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Tap an element by @ref, #id, text or x,y."""
-        return await self._run("tap", {"target": target}, {"role": role, "count": count, "long": long, "select": select, "then": then, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("tap", {"target": target}, {"role": role, "count": count, "long": long, "select": select, "then": then, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def type(self, text: str, *, into: Optional[str] = None, mode: Optional[str] = None, submit: Optional[bool] = None, append: Optional[bool] = None, secret: Optional[bool] = None, then: Optional[List[str]] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def type(self, text: str, *, into: Optional[str] = None, mode: Optional[str] = None, submit: Optional[bool] = None, append: Optional[bool] = None, secret: Optional[bool] = None, then: Optional[List[str]] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Type text into a field (the focused one unless `into`). With `secret` the text is masked in every reply."""
-        return await self._run("type", {"text": text}, {"into": into, "mode": mode, "submit": submit, "append": append, "secret": secret, "then": then, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("type", {"text": text}, {"into": into, "mode": mode, "submit": submit, "append": append, "secret": secret, "then": then, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def set(self, fields: SetFields, *, then: Optional[List[str]] = None, timeout_ms: Optional[int] = None, autonomous: Optional[bool] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def set(self, fields: SetFields, *, then: Optional[List[str]] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Put form fields in the state their values name, in order, each read back."""
-        return await self._run("set", {"fields": fields}, {"then": then, "timeout_ms": timeout_ms, "autonomous": autonomous, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("set", {"fields": fields}, {"then": then, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def scroll(self, direction: Literal["up", "down", "left", "right"], *, in_: Optional[str] = None, until: Optional[str] = None, max: Optional[int] = None, collect: Optional[int] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def scroll(self, direction: Literal["up", "down", "left", "right"], *, in_: Optional[str] = None, until: Optional[str] = None, max: Optional[int] = None, collect: Optional[int] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Scroll a list, or until `until` shows."""
-        return await self._run("scroll", {"direction": direction}, {"in": in_, "until": until, "max": max, "collect": collect, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("scroll", {"direction": direction}, {"in": in_, "until": until, "max": max, "collect": collect, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def swipe(self, direction: Optional[Literal["up", "down", "left", "right"]] = None, *, from_: Optional[str] = None, to: Optional[str] = None, pinch: Optional[str] = None, distance: Optional[float] = None, fast: Optional[bool] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def swipe(self, direction: Optional[Literal["up", "down", "left", "right"]] = None, *, from_: Optional[str] = None, to: Optional[str] = None, pinch: Optional[str] = None, distance: Optional[float] = None, fast: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """A finger gesture: flip pages, dismiss, drag from one target to another, pinch."""
-        return await self._run("swipe", {"direction": direction}, {"from": from_, "to": to, "pinch": pinch, "distance": distance, "fast": fast, "autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("swipe", {"direction": direction}, {"from": from_, "to": to, "pinch": pinch, "distance": distance, "fast": fast, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def press(self, key: str, *, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def press(self, key: str, *, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Press a key: home, back, recents, enter, hide-keyboard, lock, volume-up, and so on."""
-        return await self._run("press", {"key": key}, {"autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("press", {"key": key}, {"expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def back(self, *, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def back(self, *, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Go back (the back key, or the navigation bar's back button on iOS)."""
-        return await self._run("back", {}, {"autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("back", {}, {"expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def clear(self, target: str, *, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
+    async def clear(self, target: str, *, expect: Optional[List[str]] = None, keep: Optional[bool] = None, timeout_ms: Optional[int] = None, no_settle: Optional[bool] = None) -> Reply:
         """Empty a field."""
-        return await self._run("clear", {"into": target}, {"autonomous": autonomous, "expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
+        return await self._run("clear", {"into": target}, {"expect": expect, "keep": keep, "timeout_ms": timeout_ms, "no_settle": no_settle})  # type: ignore[no-any-return]
 
-    async def batch(self, steps: Sequence[Step], *, timeout_ms: Optional[int] = None, autonomous: Optional[bool] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None) -> BatchReply:
+    async def batch(self, steps: Sequence[Step], *, timeout_ms: Optional[int] = None, expect: Optional[List[str]] = None, keep: Optional[bool] = None) -> BatchReply:
         """Run steps in one call; stops at the first failure. A step is `{tool, ...that tool's arguments}`."""
-        return await self._run("batch", {"steps": steps}, {"timeout_ms": timeout_ms, "autonomous": autonomous, "expect": expect, "keep": keep})  # type: ignore[no-any-return]
+        return await self._run("batch", {"steps": steps}, {"timeout_ms": timeout_ms, "expect": expect, "keep": keep})  # type: ignore[no-any-return]
 
-    async def wait(self, condition: Optional[str] = None, *, vpn: Optional[str] = None, log: Optional[str] = None, notification: Optional[str] = None, human: Optional[str] = None, app: Optional[str] = None, timeout_ms: Optional[int] = None) -> Reply:
+    async def wait(self, condition: Optional[str] = None, *, vpn: Optional[str] = None, log: Optional[str] = None, notification: Optional[str] = None, app: Optional[str] = None, timeout_ms: Optional[int] = None) -> Reply:
         """Wait until a condition holds: a text shows, `gone:<text>`, or `settled`; or a `log` line, a `notification`, a `vpn` state."""
-        return await self._run("wait", {"condition": condition}, {"vpn": vpn, "log": log, "notification": notification, "human": human, "app": app, "timeout_ms": timeout_ms})  # type: ignore[no-any-return]
+        return await self._run("wait", {"condition": condition}, {"vpn": vpn, "log": log, "notification": notification, "app": app, "timeout_ms": timeout_ms})  # type: ignore[no-any-return]
 
     async def check(self, target: str, *, equals: Optional[str] = None, as_: Optional[str] = None) -> Reading:
         """Read an element and, with `equals`, require its value. Touches nothing."""
@@ -1161,13 +1179,13 @@ class AsyncVerbs:
         """Read the clipboard, or write `set`."""
         return await self._run("clipboard", {}, {"set": set})  # type: ignore[no-any-return]
 
-    async def files(self, *, push: Optional[str] = None, pull: Optional[str] = None, list: Optional[str] = None, to: Optional[str] = None, autonomous: Optional[bool] = None) -> Reply:
+    async def files(self, *, push: Optional[str] = None, pull: Optional[str] = None, list: Optional[str] = None, to: Optional[str] = None) -> Reply:
         """List the device's files, push one from PHONEDRIVER_FILES or pull one into it."""
-        return await self._run("files", {}, {"push": push, "pull": pull, "list": list, "to": to, "autonomous": autonomous})  # type: ignore[no-any-return]
+        return await self._run("files", {}, {"push": push, "pull": pull, "list": list, "to": to})  # type: ignore[no-any-return]
 
-    async def setting(self, *, find: Optional[str] = None, key: Optional[str] = None, value: Optional[str] = None, values: Optional[Dict[str, str]] = None, open: Optional[str] = None, restore: Optional[bool] = None, force: Optional[bool] = None) -> Reply:
+    async def setting(self, *, find: Optional[str] = None, key: Optional[str] = None, value: Optional[str] = None, values: Optional[Dict[str, str]] = None, open: Optional[str] = None, restore: Optional[bool] = None) -> Reply:
         """Find, read, write, open or restore system settings by key."""
-        return await self._run("setting", {}, {"find": find, "key": key, "value": value, "values": values, "open": open, "restore": restore, "force": force})  # type: ignore[no-any-return]
+        return await self._run("setting", {}, {"find": find, "key": key, "value": value, "values": values, "open": open, "restore": restore})  # type: ignore[no-any-return]
 
     async def network(self, *, profile: Optional[str] = None, clear: Optional[bool] = None) -> Reply:
         """The device's networks; with `profile`, shape its traffic."""
@@ -1217,9 +1235,13 @@ class AsyncVerbs:
         """Standing orders for the session: set, clear or list them."""
         return await self._run("expect", {}, {"set": set, "clear": clear})  # type: ignore[no-any-return]
 
-    async def resume(self, *, autonomous: Optional[bool] = None) -> Reply:
-        """Let the agent go on after a person stopped it."""
-        return await self._run("resume", {}, {"autonomous": autonomous})  # type: ignore[no-any-return]
+    async def layout(self, *, flat: Optional[bool] = None, full: Optional[bool] = None, no_idle: Optional[bool] = None, pretty: Optional[bool] = None) -> Reply:
+        """Return the layout tree of the screen as JSON text in the Android CLI shape."""
+        return await self._run("layout", {}, {"flat": flat, "full": full, "no_idle": no_idle, "pretty": pretty})  # type: ignore[no-any-return]
+
+    async def screen(self, *, command: Optional[Literal["capture", "resolve"]] = None, annotate: Optional[bool] = None, output: Optional[str] = None, edge_thresh_weak: Optional[float] = None, edge_thresh_strong: Optional[float] = None, min_area: Optional[float] = None, min_rect: Optional[float] = None, min_round: Optional[float] = None, min_nested_area: Optional[float] = None, distance: Optional[Literal["MIN_EUCLIDEAN", "MIN_ANISOTROPIC"]] = None, features: Optional[Literal["GREEDY", "FH"]] = None, threshold: Optional[float] = None, debug: Optional[bool] = None, screenshot: Optional[str] = None, string: Optional[str] = None) -> Screenshot:
+        """Capture the screen, or resolve #N labels in an annotated screenshot."""
+        return await self._run("screen", {}, {"command": command, "annotate": annotate, "output": output, "edge_thresh_weak": edge_thresh_weak, "edge_thresh_strong": edge_thresh_strong, "min_area": min_area, "min_rect": min_rect, "min_round": min_round, "min_nested_area": min_nested_area, "distance": distance, "features": features, "threshold": threshold, "debug": debug, "screenshot": screenshot, "string": string})  # type: ignore[no-any-return]
 
 
 class NoDevice(PhonedriverError):
@@ -1232,10 +1254,6 @@ class AmbiguousDevice(PhonedriverError):
 
 class DeviceGone(PhonedriverError):
     """The device went away."""
-
-
-class DeviceBusy(PhonedriverError):
-    """Another session holds the device."""
 
 
 class NeedsUser(PhonedriverError):
@@ -1294,14 +1312,6 @@ class UnknownKey(PhonedriverError):
     """`press` got a key it does not know; `data.valid` lists them."""
 
 
-class NeedsApproval(PhonedriverError):
-    """The action spends money, deletes or sends, and no one approved it."""
-
-
-class SecretField(PhonedriverError):
-    """Plain text was typed into a password or code field."""
-
-
 class DeviceDriven(PhonedriverError):
     """Another phonedriver daemon owns the device's agent."""
 
@@ -1338,18 +1348,6 @@ class NotSet(PhonedriverError):
     """A field of a `set` read back as something else."""
 
 
-class HandedBack(PhonedriverError):
-    """A person took the device over and handed it back."""
-
-
-class UserStopped(PhonedriverError):
-    """The person stopped the agent on this device."""
-
-
-class ScopeMismatch(PhonedriverError):
-    """The daemon was started with another app scope."""
-
-
 class InvalidParams(PhonedriverError):
     """The arguments do not fit the tool."""
 
@@ -1366,7 +1364,6 @@ ERROR_CLASSES: Dict[str, type] = {
     "no_device": NoDevice,
     "ambiguous_device": AmbiguousDevice,
     "device_gone": DeviceGone,
-    "device_busy": DeviceBusy,
     "needs_user": NeedsUser,
     "stale_ref": StaleRef,
     "not_found": NotFound,
@@ -1381,8 +1378,6 @@ ERROR_CLASSES: Dict[str, type] = {
     "not_reached": NotReached,
     "no_app": NoApp,
     "unknown_key": UnknownKey,
-    "needs_approval": NeedsApproval,
-    "secret_field": SecretField,
     "device_driven": DeviceDriven,
     "disabled": Disabled,
     "not_focused": NotFocused,
@@ -1392,9 +1387,6 @@ ERROR_CLASSES: Dict[str, type] = {
     "not_as_expected": NotAsExpected,
     "not_picked": NotPicked,
     "not_set": NotSet,
-    "handed_back": HandedBack,
-    "user_stopped": UserStopped,
-    "scope_mismatch": ScopeMismatch,
     "invalid_params": InvalidParams,
     "assert_failed": AssertFailed,
     "interrupted": Interrupted,
@@ -1404,7 +1396,6 @@ ERROR_CODES: Dict[int, str] = {
     -32001: "no_device",
     -32002: "ambiguous_device",
     -32003: "device_gone",
-    -32004: "device_busy",
     -32005: "needs_user",
     -32006: "stale_ref",
     -32007: "not_found",
@@ -1419,8 +1410,6 @@ ERROR_CODES: Dict[int, str] = {
     -32016: "not_reached",
     -32017: "no_app",
     -32018: "unknown_key",
-    -32019: "needs_approval",
-    -32020: "secret_field",
     -32021: "device_driven",
     -32022: "disabled",
     -32023: "not_focused",
@@ -1430,12 +1419,9 @@ ERROR_CODES: Dict[int, str] = {
     -32027: "not_as_expected",
     -32028: "not_picked",
     -32029: "not_set",
-    -32030: "handed_back",
-    -32031: "user_stopped",
-    -32039: "scope_mismatch",
     -32602: "invalid_params",
     -32032: "assert_failed",
     -32033: "interrupted",
 }
 
-__all__ = ["Verbs", "AsyncVerbs", "SetFields", "Step", "SPECS", "ERROR_CLASSES", "ERROR_CODES", "NoDevice", "AmbiguousDevice", "DeviceGone", "DeviceBusy", "NeedsUser", "StaleRef", "NotFound", "Ambiguous", "OffScreen", "VersionMismatch", "Unsupported", "NotSettled", "Timeout", "AutomationConflict", "Transport", "NotReached", "NoApp", "UnknownKey", "NeedsApproval", "SecretField", "DeviceDriven", "Disabled", "NotFocused", "PointOffScreen", "Refused", "Crashed", "NotAsExpected", "NotPicked", "NotSet", "HandedBack", "UserStopped", "ScopeMismatch", "InvalidParams", "AssertFailed", "Interrupted"]
+__all__ = ["Verbs", "AsyncVerbs", "SetFields", "Step", "SPECS", "ERROR_CLASSES", "ERROR_CODES", "NoDevice", "AmbiguousDevice", "DeviceGone", "NeedsUser", "StaleRef", "NotFound", "Ambiguous", "OffScreen", "VersionMismatch", "Unsupported", "NotSettled", "Timeout", "AutomationConflict", "Transport", "NotReached", "NoApp", "UnknownKey", "DeviceDriven", "Disabled", "NotFocused", "PointOffScreen", "Refused", "Crashed", "NotAsExpected", "NotPicked", "NotSet", "InvalidParams", "AssertFailed", "Interrupted"]

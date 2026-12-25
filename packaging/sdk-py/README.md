@@ -56,7 +56,7 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 | `scroll(direction, in_=, until=, max=, collect=)` | `until` scrolls to a text |
 | `swipe(direction=, from_=, to=, pinch=, distance=, fast=)` | a finger gesture |
 | `press(key)`, `back()` | `home`, `back`, `enter`, `hide-keyboard`, and so on |
-| `wait(condition=, log=, notification=, vpn=, human=, app=, timeout_ms=)` | a text shows, `gone:<text>`, `settled`, a log line |
+| `wait(condition=, log=, notification=, vpn=, app=, timeout_ms=)` | a text shows, `gone:<text>`, `settled`, a log line |
 | `check(target, equals=, as_=)` | a `Reading` (`label`, `value`); with `equals`, a different value raises `NotAsExpected` |
 | `screenshot(marks=, compare=, within=, unlabeled=, unexplained=)` | a `Screenshot` with `.png`, `.width`, `.height` and `.save(path)` |
 | `replay(file, save=, from_=, vars=, any_build=, screens=, as_=)` | run a saved steps file; a `ReplayReply` with `.steps`, `.ms`, `.verified`, `.assertions`, `.latency` (the `within_ms` steps), `.arrived`, `.devices`. With `save=True`, write the session's steps to the file |
@@ -67,12 +67,14 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 | `dev(artifact, path, vars=, hot_reload=, vm_service=, metro_port=, build=)` | one round of `phonedriver dev --once`: `.arrived`, `.changes`; a path that does not arrive raises |
 | `devices(boot=)`, `apps(action=, app=)`, `logs(...)` | `.devices[]`, `.apps[]`, and `.app`, `.output`, `.omitted`, `.crash` |
 | `shell(command, grep=, head=, settle=, secret=)` | `.exit`, `.stdout`, `.stderr`, `.timed_out`, `.ms`; a nonzero exit is not an error. The two streams are tidied, see below |
-| `batch(steps, autonomous=, expect=, timeout_ms=)` | steps such as `{"tool": "tap", "target": "Save"}`; a `{"tool": "check", "target": "Total", "as": "before"}` before a change and a `{"tool": "check_same", "target": "Total", "from": "before"}` after it hold the value to that reading in the one call, and an older daemon says so before anything is sent; the step that fails raises its own error with `data["step"]` |
+| `batch(steps, expect=, timeout_ms=)` | steps such as `{"tool": "tap", "target": "Save"}`; a `{"tool": "check", "target": "Total", "as": "before"}` before a change and a `{"tool": "check_same", "target": "Total", "from": "before"}` after it hold the value to that reading in the one call, and an older daemon says so before anything is sent; the step that fails raises its own error with `data["step"]` |
 | `record(action, path=, fps=, ripples=)` | `"start"` or `"stop"`; a `Recording` with `.path` and, once stopped, `.ms`, `.bytes`, `.frames`, `.width`, `.height`, `.steps`, `.steps_path` |
 | `fork(n=, stop=)`, `fork_list()`, `fork_rm(...)` | copies of an emulator or Simulator: `.of`, `.forks` |
 | `clear`, `checkpoint`, `rewind`, `release` | a field emptied, saved app states, the device let go |
 | `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | the device's own controls, with the options of the command of the same name (`network`, `location` and `camera` are `sensor network`, `sensor location` and `sensor camera`) |
-| `where`, `perf`, `storage`, `drain`, `routes`, `expect`, `resume` | what the daemon measured or holds; `reply.data` is its object |
+| `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
+| `layout(flat=, full=, no_idle=, pretty=)` | the layout tree as JSON text in the Android CLI shape |
+| `screen(command=, annotate=, output=, edge_thresh_weak=, edge_thresh_strong=, min_area=, min_rect=, min_round=, min_nested_area=, distance=, features=, threshold=, debug=, screenshot=, string=)` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
 | `assert_text(text, timeout_ms=)`, `assert_no_text(text)`, `assert_value(target, expected, timeout_ms=)`, `assert_screen(landmark, timeout_ms=)` | hold the screen to a condition; one that does not hold raises `AssertFailed` |
 | `assert_pixels(baseline, region=, tolerance=, update=)` | the screen against a baseline `.png` in the `cwd` of `connect`; `update=True` keeps one |
@@ -88,7 +90,7 @@ Calls that act also take `timeout_ms` and `no_settle`. Every result has `.text`,
 
 ## Refusals are typed
 
-A call that phonedriver refuses raises `PhonedriverError` (or the subclass for its kind: `NotFound`, `Ambiguous`, `StaleRef`, `OffScreen`, `Timeout`, `NotAsExpected`, `NeedsApproval`, `SecretField`, and the rest of the table in [docs/protocol.md](../../docs/protocol.md)). It carries `.code`, `.kind`, `.reason`, `.hint`, `.screen` and `.data`; `str(error)` is the reason, the `hint:` line and the screen. `AssertFailed` is also an `AssertionError`, so pytest prints it as a failed assert.
+A call that phonedriver refuses raises `PhonedriverError` (or the subclass for its kind: `NotFound`, `Ambiguous`, `StaleRef`, `OffScreen`, `Timeout`, `NotAsExpected`, and the rest of the table in [docs/protocol.md](../../docs/protocol.md)). It carries `.code`, `.kind`, `.reason`, `.hint`, `.screen` and `.data`; `str(error)` is the reason, the `hint:` line and the screen. `AssertFailed` is also an `AssertionError`, so pytest prints it as a failed assert.
 
 ```python
 try:
@@ -96,8 +98,6 @@ try:
 except NotFound as e:
     print(e.hint, e.screen)
 ```
-
-An action that spends money, deletes or sends raises `NeedsApproval` unless the call passes `autonomous=True`.
 
 ## Secrets
 

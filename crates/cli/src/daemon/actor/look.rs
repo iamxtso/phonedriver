@@ -9,6 +9,8 @@ use phonedriver_core::refs::RefTable;
 
 use super::content::Scrolled;
 use super::*;
+
+const TOUCH_SLOP: f32 = 8.0;
 use crate::daemon::session::{Way, looks};
 
 /// How many drags a `tap` makes in all, looking for text that is not on screen. Six show as much of a list as the
@@ -255,14 +257,13 @@ impl Actor {
     pub(super) async fn clear_of_the_bar(
         &mut self,
         s: &mut Session,
-        consent: &Consent,
         cfg: Config,
         target: &Target,
         covered: &Element,
     ) -> Result<Option<Resolved>, Error> {
         let mut covered = covered.clone();
         for _ in 0..2 {
-            let now = self.screen_for_guard(s).await?;
+            let now = self.screen_now(s).await?;
             let Some((i, (_, bar, Direction::Down))) = now
                 .index_of(covered.r#ref)
                 .and_then(|i| Some((i, now.covered_by(i)?)))
@@ -291,8 +292,6 @@ impl Actor {
             }
             let x = beside_pickers(list, Direction::Down, std::iter::once(&now));
             let drag = across(gesture::pull(list, Direction::Up, finger), x);
-            self.guard_touch(s, consent, &drag, false, Some(&now), None)
-                .await?;
             let moved = self.scrolled(s, cfg, drag).await?;
             let Ok(found) = s.resolve(target, &moved.now) else {
                 return Ok(None);
@@ -321,7 +320,6 @@ impl Actor {
     pub(super) async fn look_for(
         &mut self,
         s: &mut Session,
-        consent: &Consent,
         cfg: Config,
         target: &Target,
     ) -> Result<(Resolved, String), Error> {
@@ -339,7 +337,7 @@ impl Actor {
             }
             if let Some(same) = legs.iter().position(|leg| leg.way.holder == way.holder) {
                 let other_way = legs.remove(same);
-                stayed |= !self.back(s, consent, cfg, &other_way).await?;
+                stayed |= !self.back(s, cfg, &other_way).await?;
                 now = self.fresh(s).await?;
             }
             let mut leg = Leg {
@@ -391,8 +389,6 @@ impl Actor {
                 };
                 let x = beside_pickers(area, way.direction, leg.screens.iter().chain([&now]));
                 let drag = across(gesture::pull(area, way.direction.opposite(), finger), x);
-                self.guard_touch(s, consent, &drag, false, Some(&now), None)
-                    .await?;
                 let Scrolled {
                     now: next,
                     at_the_end,
@@ -430,7 +426,6 @@ impl Actor {
                     .unwrap_or(&leg.screens[leg.screens.len() - 1]);
                 let (back, bridged) = match Box::pin(self.over_a_skip(
                     s,
-                    consent,
                     cfg,
                     before,
                     &now,
@@ -494,7 +489,7 @@ impl Actor {
             }
         }
         for leg in legs.iter().rev() {
-            stayed |= !self.back(s, consent, cfg, leg).await?;
+            stayed |= !self.back(s, cfg, leg).await?;
         }
         self.passed = legs.into_iter().flat_map(|leg| leg.screens).collect();
         let now = self.reread(s, held).await?;
@@ -536,7 +531,6 @@ impl Actor {
     pub(super) async fn over_a_skip(
         &mut self,
         s: &mut Session,
-        consent: &Consent,
         cfg: Config,
         before: &Rendered,
         after: &Rendered,
@@ -561,8 +555,6 @@ impl Actor {
             gesture::pull(area, direction, extent(area, direction) / 2.0),
             x,
         );
-        self.guard_touch(s, consent, &pull, false, Some(after), None)
-            .await?;
         let back = self.scrolled(s, cfg, pull).await?.now;
         let again = unique_rows(&back, holder).is_some_and(|rows| {
             rows.len() == was.len() && rows.iter().all(|row| was.contains(row))
@@ -590,13 +582,7 @@ impl Actor {
     /// the testbed's row of tabs moved 20 to 68 points less than its length while the row gave back the stretch of
     /// the drag that had reached its end, and a pull the app is late for loses a step (API 37 emulator). A pull
     /// shorter than twice the touch slop is not made, since a touch that hardly moves is a tap.
-    async fn back(
-        &mut self,
-        s: &mut Session,
-        consent: &Consent,
-        cfg: Config,
-        leg: &Leg,
-    ) -> Result<bool, Error> {
+    async fn back(&mut self, s: &mut Session, cfg: Config, leg: &Leg) -> Result<bool, Error> {
         let Some(mut off) = leg.gone() else {
             return Ok(false);
         };
@@ -617,7 +603,7 @@ impl Actor {
             let reach = LOOK_DISTANCE * extent(area, direction) - lost;
             let pulls = (off.abs() / reach - 0.01).ceil().max(1.0);
             let each = off.abs() / pulls;
-            if off.abs() < 1.0 || each + lost < 2.0 * guard::TOUCH_SLOP {
+            if off.abs() < 1.0 || each + lost < 2.0 * TOUCH_SLOP {
                 return Ok(true);
             }
             let toward = match off > 0.0 {
@@ -627,16 +613,8 @@ impl Actor {
             let x = beside_pickers(area, direction, leg.screens.iter());
             let before = self.before_the_input(s, true).await;
             let mut started = self.begin_action();
-            for n in 0..pulls as usize {
-                let from = off - off.signum() * each * n as f32;
-                let nearest = leg
-                    .offsets()
-                    .enumerate()
-                    .min_by(|a, b| (a.1 - from).abs().total_cmp(&(b.1 - from).abs()))
-                    .map_or(0, |(i, _)| i);
+            for _ in 0..pulls as usize {
                 let pull = across(gesture::pull(area, toward, each + lost), x);
-                self.guard_touch(s, consent, &pull, false, Some(&leg.screens[nearest]), None)
-                    .await?;
                 started = self.begin_action();
                 self.watching(device.scroll(pull)).await?;
             }

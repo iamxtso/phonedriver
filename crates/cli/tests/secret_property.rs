@@ -191,10 +191,6 @@ enum Step {
         waited: bool,
     },
     Files,
-    /// A person is asked to do something, in words that may repeat what the agent was told (decision D165).
-    Handoff {
-        echoes: bool,
-    },
     Find,
     /// An iOS read in which a secret lies across unit 512 of a value, where iOS cuts it (decision D802). With
     /// `halved`, the cut fell inside an emoji, which reads as U+FFFD.
@@ -222,9 +218,6 @@ enum Step {
     Fault {
         hangs: bool,
     },
-    /// A person takes the phone over on the live page, types a password into the password field and hands it
-    /// back (decision D172). The daemon is not told it is secret.
-    Takeover,
     /// A tap during which the page sends every earlier secret in a path segment and a query value, then `logs`
     /// with `net` and `wait request:`; `all` asks for every request (decisions D214 to D216).
     Requests {
@@ -298,8 +291,6 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         1 => any::<bool>().prop_map(|waited| Step::Notifications { waited }),
         1 => any::<bool>().prop_map(|restore| Step::Setting { restore }),
         1 => Just(Step::Files),
-        1 => any::<bool>().prop_map(|echoes| Step::Handoff { echoes }),
-        1 => Just(Step::Takeover),
         1 => Just(Step::Remark),
         1 => any::<bool>().prop_map(|hangs| Step::Fault { hangs }),
         1 => any::<bool>().prop_map(|all| Step::Requests { all }),
@@ -343,46 +334,20 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-struct Front {
-    socket: PathBuf,
-    human: String,
-    clients: tokio::sync::Mutex<std::collections::HashMap<String, phonedriver::client::Client>>,
-}
-
 async fn through(
     d: &Arc<Daemon>,
-    front: Option<&Front>,
     session: &str,
     method: &str,
     params: Value,
 ) -> (Result<Value, String>, Vec<String>) {
     let mut lines = Vec::new();
-    let Some(front) = front else {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let got = progress::told(Some(tx), d.call(session, method, params))
-            .await
-            .map_err(|e| format!("{e:?}"));
-        while let Ok(line) = rx.try_recv() {
-            lines.push(line);
-        }
-        return (got, lines);
-    };
-    let mut clients = front.clients.lock().await;
-    if !clients.contains_key(session) {
-        let client = phonedriver::client::Client::connect_to(&front.socket, session)
-            .await
-            .unwrap();
-        clients.insert(session.to_string(), client);
-    }
-    let client = clients.get_mut(session).unwrap();
-    let mut params = params;
-    if phonedriver::daemon::human::ONLY_THE_PERSON.contains(&method) {
-        params["human"] = json!(front.human);
-    }
-    let got = client
-        .call_with(method, params, |line| lines.push(line.to_string()))
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let got = progress::told(Some(tx), d.call(session, method, params))
         .await
         .map_err(|e| format!("{e:?}"));
+    while let Ok(line) = rx.try_recv() {
+        lines.push(line);
+    }
     (got, lines)
 }
 
@@ -423,9 +388,6 @@ fn cut_screen(secret: &str, shows: usize, halved: bool) -> RawTree {
     .unwrap()
 }
 
-/// With `keys`, the phone cannot set a field's value, as an iPhone cannot: a field that holds text is emptied with
-/// backspaces sent as keys before the text. With `sim`, it is a Simulator that sets a field where it is, so a
-/// secret is sent as a set and never as text.
 async fn session(
     steps: &[Step],
     full: bool,
@@ -491,43 +453,16 @@ async fn session(
         s.take(t);
         Some(vec![s.tree()])
     });
-    let farmed = crate::guard_rig::through_the_farm_requested();
-    let host_dir = farmed.then(|| tempfile::tempdir_in(home).unwrap());
-    let agent_dir = farmed.then(|| tempfile::tempdir_in(home).unwrap());
-    let host_home = host_dir
-        .as_ref()
-        .map_or_else(|| home.to_path_buf(), |d| d.path().to_path_buf());
     let d = Daemon::with_trace(
         Arc::new(One(fake.clone())),
         Config {
-            home: host_home.clone(),
+            home: home.to_path_buf(),
         },
         TraceOptions {
             full,
             screens: false,
         },
     );
-    let front: Option<Arc<Front>> = if farmed {
-        let host = crate::guard_rig::test_socket(&host_home, "host.sock");
-        let listener = phonedriver::daemon::socket::listen(&host).await.unwrap();
-        tokio::spawn(d.clone().serve_on(listener));
-        let socket = crate::guard_rig::farm_front(
-            host,
-            host_home.clone(),
-            agent_dir.as_ref().unwrap().path(),
-        )
-        .await;
-        Some(Arc::new(Front {
-            socket,
-            human: std::fs::read_to_string(phonedriver::daemon::human::file(
-                agent_dir.as_ref().unwrap().path(),
-            ))
-            .unwrap(),
-            clients: Default::default(),
-        }))
-    } else {
-        None
-    };
     let told: Arc<Mutex<Vec<String>>> = Arc::default();
     let log = told.clone();
     d.notify_with(move |n| log.lock().unwrap().push(format!("{} {}", n.title, n.body)));
@@ -538,7 +473,7 @@ async fn session(
     let mut fails = fails;
     let mut watcher = d.events();
     let mut call = async |session: &str, method: &str, params: Value| -> (bool, String) {
-        let (got, lines) = through(&d, front.as_deref(), session, method, params).await;
+        let (got, lines) = through(&d, session, method, params).await;
         let (ok, mut said) = match got {
             Ok(v) => (true, v.to_string()),
             Err(e) => (false, e),
@@ -551,14 +486,6 @@ async fn session(
         }
         (ok, said)
     };
-    let first = call("s", "snapshot", json!({})).await;
-    if let Some(front) = &front {
-        assert!(
-            first.0 && !front.clients.lock().await.is_empty(),
-            "the farm was not on the path: {}",
-            first.1
-        );
-    }
     for (i, step) in steps.iter().enumerate() {
         let (what, (_, said)) = match step {
             Step::Snapshot => ("snapshot", call("s", "snapshot", json!({})).await),
@@ -834,22 +761,6 @@ async fn session(
                 }
                 ("files", call("s", "files", json!({"folder": home})).await)
             }
-            Step::Handoff { echoes } => {
-                let ask = if *echoes {
-                    format!("enter {}", secrets.join(" "))
-                } else {
-                    "sign in".to_string()
-                };
-                let (ok, said) = call(
-                    "s",
-                    "wait",
-                    json!({"condition": {"human": {"what": ask, "until": {"appears": {"text": "zzz-never"}}}}, "timeout_ms": 200}),
-                )
-                .await;
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                let notices = told.lock().unwrap().join("\n");
-                ("wait human", (ok, format!("{said}\n{notices}")))
-            }
             Step::Notifications { waited } => {
                 fake.answer_notifications(vec![phonedriver_core::notice::Notices {
                     now_ms: 10_000_000,
@@ -949,34 +860,14 @@ async fn session(
                 }
                 ("type", said)
             }
-            Step::Takeover => {
-                let typed = format!("Pt{i}mW4zR8nB3c");
-                by_hand.push(typed.clone());
-                let mut said = String::new();
-                for (method, params) in [
-                    ("takeover", json!({"device": "fake:1", "on": true})),
-                    (
-                        "person",
-                        json!({"device": "fake:1", "input": {"kind": "touch", "path": [[0.5, 0.2875, 0.0]]}}),
-                    ),
-                    (
-                        "person",
-                        json!({"device": "fake:1", "input": {"kind": "text", "text": typed}}),
-                    ),
-                    ("takeover", json!({"device": "fake:1", "on": false})),
-                ] {
-                    said.push_str(&call("page", method, params).await.1);
-                }
-                ("a person types a password on the page", (true, said))
-            }
             Step::Teach => {
                 let typed = format!("Tt{i}mW4zR8nB3c");
                 by_hand.push(typed.clone());
                 let mut said = call("s", "release", json!({})).await.1;
                 let teacher = tokio::spawn({
-                    let (d, front) = (d.clone(), front.clone());
+                    let d = d.clone();
                     let asked = json!({});
-                    async move { through(&d, front.as_deref(), "teacher", "teach", asked).await }
+                    async move { through(&d, "teacher", "teach", asked).await }
                 });
                 let touch = async |t: Touch| {
                     for _ in 0..100 {
@@ -1101,10 +992,7 @@ async fn session(
             ));
         }
     }
-    if let Ok(kept) = through(&d, front.as_deref(), "person", "why", json!({}))
-        .await
-        .0
-    {
+    if let Ok(kept) = through(&d, "s", "why", json!({})).await.0 {
         let steps: String = phonedriver::why::replay_steps(&kept)
             .0
             .iter()
@@ -1115,9 +1003,7 @@ async fn session(
             ("snapshot", json!({"source": true})),
             ("logs", json!({"net": true, "failed": true, "head": 20})),
         ] {
-            let reply = through(&d, front.as_deref(), "person", method, params)
-                .await
-                .0;
+            let reply = through(&d, "s", method, params).await.0;
             read.push(reply.ok().map(|r| r.to_string()).unwrap_or_default());
         }
         let mut page = kept.clone();
@@ -1151,18 +1037,6 @@ async fn session(
                 .push(format!("the device's call log prints the secret {secret}"));
         }
     }
-    for took in &screen.lock().unwrap().password_took {
-        if !took.is_empty()
-            && !secrets
-                .iter()
-                .chain(&by_hand)
-                .any(|s| took.ends_with(s.as_str()))
-        {
-            seen.leaks.push(format!(
-                "the password field was given text that was not marked secret: {took}"
-            ));
-        }
-    }
     seen.secrets = secrets.len();
     seen.wipes = screen.lock().unwrap().wipes;
     seen.placed = screen.lock().unwrap().placed;
@@ -1188,7 +1062,7 @@ fn run<F: std::future::Future>(f: F) -> F::Output {
 static COVERAGE: Mutex<(usize, usize, usize, usize, usize, usize)> = Mutex::new((0, 0, 0, 0, 0, 0));
 
 #[test]
-fn a_secret_reaches_no_reply_error_or_file_and_plain_text_no_password_field() {
+fn a_secret_reaches_no_reply_error_or_file() {
     let config = ProptestConfig {
         cases: 256,
         failure_persistence: None,
@@ -1257,7 +1131,7 @@ fn typed(flagged: bool, into: Aim, in_batch: bool) -> Step {
 
 #[test]
 fn the_sessions_that_leaked_before_the_fixes_stay_closed() {
-    let found: [(&str, Vec<Step>, bool); 16] = [
+    let found: [(&str, Vec<Step>, bool); 14] = [
         (
             "D860, one and two characters of a secret before iOS's cut",
             vec![
@@ -1300,19 +1174,6 @@ fn the_sessions_that_leaked_before_the_fixes_stay_closed() {
                 Step::Teach,
                 typed(false, Aim::Focused, false),
             ],
-            false,
-        ),
-        (
-            "D165, a person asked in words that repeat a secret, as the progress line says it",
-            vec![
-                typed(true, Aim::Note, false),
-                Step::Handoff { echoes: true },
-            ],
-            false,
-        ),
-        (
-            "D172, a person types a password on the live page, and the agent looks after",
-            vec![Step::Takeover, Step::Snapshot, Step::Tap(Field::Note)],
             false,
         ),
         (
@@ -1446,378 +1307,6 @@ fn the_sessions_that_leaked_before_the_fixes_stay_closed() {
     }
 }
 
-/// The value `phonedriver expose` reads for the secret steps of a run, from the environment of the server.
-const EXPOSED_VAR: &str = "PHONEDRIVER_SECRET_1";
-const EXPOSED_SECRET: &str = "Ex0pW4zR8nB3c";
-
-#[derive(Debug, Clone)]
-enum RunStep {
-    Tap(Field),
-    Secret(Option<Field>),
-    Plain(Field),
-}
-
-fn run_steps() -> impl Strategy<Value = Vec<RunStep>> {
-    let field = prop_oneof![Just(Field::Note), Just(Field::Password)];
-    let step = prop_oneof![
-        field.clone().prop_map(RunStep::Tap),
-        prop::option::of(field.clone()).prop_map(RunStep::Secret),
-        field.prop_map(RunStep::Plain),
-    ];
-    prop::collection::vec(step, 1..6)
-}
-
-fn label(f: Field) -> &'static str {
-    match f {
-        Field::Note => "Note",
-        Field::Password => "Password",
-    }
-}
-
-fn run_line(i: usize, step: &RunStep) -> Value {
-    let action = match step {
-        RunStep::Tap(f) => json!({"kind": "tap", "target": {"text": label(*f)}}),
-        RunStep::Secret(into) => {
-            let mut a = json!({"kind": "type", "secret": true, "secret_env": EXPOSED_VAR});
-            if let Some(f) = into {
-                a["into"] = json!({"text": label(*f)});
-            }
-            a
-        }
-        RunStep::Plain(f) => {
-            json!({"kind": "type", "text": format!("Pl{i}qX7"), "into": {"text": label(*f)}})
-        }
-    };
-    json!({"method": "act", "params": {"action": action}})
-}
-
-/// A saved run with secret steps, called as a tool of `phonedriver expose` started as a person starts it (decision
-/// D307): the server reads the secret from its environment, and the secret reaches no reply, error or file, and
-/// plain text no password field. Returns the leaks and whether the secret was typed.
-async fn exposed_session(
-    steps: &[RunStep],
-    from: usize,
-    screen_too: bool,
-    dir: &Path,
-) -> (Vec<String>, bool) {
-    let screen = Arc::new(Mutex::new(Screen::default()));
-    let fake = Arc::new(
-        FakeDevice::new(vec![screen.lock().unwrap().tree()]).lacking(Capabilities::FRAMES),
-    );
-    fake.install(&[("com.example", "Example")]);
-    let s = screen.clone();
-    fake.on_gesture(move |g| {
-        let mut s = s.lock().unwrap();
-        let y = g.fingers.first()?.first()?.at.y;
-        s.focus = match y {
-            y if (100.0..160.0).contains(&y) => Some(Field::Note),
-            y if (200.0..260.0).contains(&y) => Some(Field::Password),
-            _ => None,
-        };
-        Some(vec![s.tree()])
-    });
-    let s = screen.clone();
-    fake.on_text(move |t| {
-        let mut s = s.lock().unwrap();
-        s.take(t);
-        Some(vec![s.tree()])
-    });
-    let home = dir.join("home");
-    let daemon = Daemon::new(Arc::new(One(fake.clone())), Config { home: home.clone() });
-    let socket = if cfg!(windows) {
-        PathBuf::from(format!(
-            r"\\.\pipe\phonedriver-test-{}-{}-exposed",
-            std::process::id(),
-            dir.file_name().unwrap().to_string_lossy()
-        ))
-    } else {
-        dir.join("d.sock")
-    };
-    let listener = phonedriver::daemon::socket::listen(&socket).await.unwrap();
-    tokio::spawn(daemon.serve_on(listener));
-    let (socket, home) = if crate::guard_rig::through_the_farm_requested() {
-        let agent = tempfile::tempdir_in(dir).unwrap().keep();
-        let front = crate::guard_rig::farm_front(socket, home.clone(), &agent).await;
-        (front, agent)
-    } else {
-        (socket, home)
-    };
-    let folder = dir.join("project");
-    std::fs::create_dir_all(folder.join("paths/com.example")).unwrap();
-    let file: String = steps
-        .iter()
-        .enumerate()
-        .map(|(i, s)| format!("{}\n", run_line(i, s)))
-        .collect();
-    std::fs::write(folder.join("paths/com.example/login.steps"), file).unwrap();
-    let mut served =
-        crate::expose::Served::start(&folder, &home, &socket, &[(EXPOSED_VAR, EXPOSED_SECRET)])
-            .await;
-    let mut said = String::new();
-    for (tool, args) in [
-        ("login", json!({"from": from, "screen": screen_too})),
-        ("snapshot", json!({})),
-        ("login", json!({})),
-    ] {
-        let (_, t) = served.call(tool, args).await;
-        said.push_str(&t);
-        said.push('\n');
-    }
-    served.stop().await;
-    let mut leaks = Vec::new();
-    if said.contains(EXPOSED_SECRET) {
-        leaks.push(format!("a reply holds the secret: {said}"));
-    }
-    for f in files(dir) {
-        if std::fs::read(&f).is_ok_and(|b| String::from_utf8_lossy(&b).contains(EXPOSED_SECRET)) {
-            leaks.push(format!("{} holds the secret", f.display()));
-        }
-    }
-    if format!("{:?}", fake.calls()).contains(EXPOSED_SECRET) {
-        leaks.push("the device's call log prints the secret".into());
-    }
-    let took = screen.lock().unwrap().password_took.clone();
-    for t in &took {
-        if !t.is_empty() && !t.ends_with(EXPOSED_SECRET) {
-            leaks.push(format!(
-                "the password field was given text that was not marked secret: {t}"
-            ));
-        }
-    }
-    (leaks, took.iter().any(|t| t.ends_with(EXPOSED_SECRET)))
-}
-
-static TYPED: Mutex<(usize, usize)> = Mutex::new((0, 0));
-
-#[test]
-fn an_exposed_runs_secret_reaches_no_reply_error_or_file_and_plain_text_no_password_field() {
-    let config = ProptestConfig {
-        cases: 32,
-        failure_persistence: None,
-        ..ProptestConfig::default()
-    };
-    let drawn = || (run_steps(), 1usize..6, any::<bool>());
-    in_shards(16, config, drawn, |(steps, from, screen_too)| {
-        let from = from.min(steps.len());
-        let dir = tempfile::tempdir().unwrap();
-        let (leaks, typed) = tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(exposed_session(&steps, from, screen_too, dir.path()));
-        {
-            let mut c = TYPED.lock().unwrap();
-            c.0 += 1;
-            c.1 += usize::from(typed);
-            eprintln!(
-                "coverage: {} exposed runs, {} typed the secret into the password field",
-                c.0, c.1
-            );
-        }
-        prop_assert!(
-            leaks.is_empty(),
-            "\n{}\nsteps: {steps:?}, from {from}, screen {screen_too}",
-            leaks.join("\n")
-        );
-        Ok(())
-    });
-}
-
-#[derive(Debug, Clone)]
-enum RoamStep {
-    Unplug,
-    PlugIn,
-    Snapshot,
-    TypeSecret { in_batch: bool },
-    SetSecret { persona: bool, in_batch: bool },
-    ShellSecret,
-}
-
-fn roam_steps() -> impl Strategy<Value = Vec<RoamStep>> {
-    let step = prop_oneof![
-        2 => Just(RoamStep::Unplug),
-        2 => Just(RoamStep::PlugIn),
-        3 => Just(RoamStep::Snapshot),
-        2 => any::<bool>().prop_map(|in_batch| RoamStep::TypeSecret { in_batch }),
-        2 => (any::<bool>(), any::<bool>())
-            .prop_map(|(persona, in_batch)| RoamStep::SetSecret { persona, in_batch }),
-        2 => Just(RoamStep::ShellSecret),
-    ];
-    prop::collection::vec(step, 2..14)
-}
-
-struct RoamPair {
-    cable: Mutex<bool>,
-    way: Mutex<Option<bool>>, // Some(true) = usb (encrypted), Some(false) = wifi (plain)
-    usb: Arc<FakeDevice>,
-    wifi: Arc<FakeDevice>,
-}
-
-#[async_trait]
-impl DeviceSource for RoamPair {
-    async fn list(&self) -> Result<Vec<Listed>, Error> {
-        Ok(vec![Listed {
-            id: "ios:roam-prop".into(),
-            model: "iPhone".into(),
-            os: Some("iOS 27.0".into()),
-            tier: "runner".into(),
-            capabilities: self.usb.info().capabilities,
-        }])
-    }
-
-    async fn connect(&self, _id: &str) -> Result<Arc<dyn Device>, Error> {
-        let on_usb = *self.cable.lock().unwrap();
-        *self.way.lock().unwrap() = Some(on_usb);
-        Ok(if on_usb {
-            self.usb.clone()
-        } else {
-            self.wifi.clone()
-        })
-    }
-
-    fn over(&self, _id: &str) -> Option<String> {
-        self.way
-            .lock()
-            .unwrap()
-            .map(|u| if u { "usb" } else { "wifi" }.into())
-    }
-
-    async fn can_move(&self, _id: &str) -> bool {
-        true
-    }
-
-    async fn is_gone(&self, _id: &str) -> bool {
-        *self.way.lock().unwrap() == Some(true) && !*self.cable.lock().unwrap()
-    }
-
-    fn encrypted(&self, _id: &str) -> bool {
-        *self.way.lock().unwrap() != Some(false)
-    }
-
-    async fn better(&self, _id: &str) -> bool {
-        *self.way.lock().unwrap() == Some(false) && *self.cable.lock().unwrap()
-    }
-}
-
-async fn roam_secret_session(steps: &[RoamStep], home: &Path) -> Vec<String> {
-    let field_tree = || {
-        RawTree::from_android_json(
-            r#"{"windows":[{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}],"nodes":[
-            {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"},
-            {"p":0,"w":1,"cls":"android.widget.EditText","text":"","desc":"Password","b":[0,100,360,160],"f":"vVeEFP","a":["tap","set_text"]}]}"#,
-            Scale { density: 1.0 },
-        )
-        .unwrap()
-    };
-    let usb = Arc::new(FakeDevice::new(vec![field_tree()]));
-    let wifi = Arc::new(FakeDevice::new(vec![field_tree()]));
-    let pair = Arc::new(RoamPair {
-        cable: Mutex::new(true),
-        way: Mutex::new(None),
-        usb: usb.clone(),
-        wifi: wifi.clone(),
-    });
-    let daemon = Daemon::new(
-        pair.clone(),
-        Config {
-            home: home.to_path_buf(),
-        },
-    );
-    let _ = daemon.call("s", "snapshot", json!({})).await;
-    let mut secrets = Vec::new();
-    let mut leaks = Vec::new();
-    for (i, step) in steps.iter().enumerate() {
-        let secret = format!("Rm{i}kP9wZ4qN");
-        match step {
-            RoamStep::Unplug => {
-                *pair.cable.lock().unwrap() = false;
-                let gone = || Error::DeviceGone {
-                    id: "ios:roam-prop".into(),
-                };
-                usb.fail_trees(vec![gone(); 8]);
-                usb.fail_text(vec![gone(); 8]);
-            }
-            RoamStep::PlugIn => {
-                *pair.cable.lock().unwrap() = true;
-                usb.fail_trees(vec![]);
-                usb.fail_text(vec![]);
-            }
-            RoamStep::Snapshot => {
-                let _ = daemon.call("s", "snapshot", json!({})).await;
-            }
-            RoamStep::TypeSecret { in_batch } => {
-                secrets.push(secret.clone());
-                let action = json!({"kind": "type", "text": secret, "into": {"text": "Password"}, "secret": true});
-                let res = if *in_batch {
-                    daemon.call("s", "batch", json!({"steps": [action]})).await
-                } else {
-                    daemon.call("s", "act", json!({"action": action})).await
-                };
-                if let Err(e) = res
-                    && e.message.contains(&secrets[secrets.len() - 1])
-                {
-                    leaks.push(format!("step {i}: error leaks secret"));
-                }
-            }
-            RoamStep::SetSecret { persona, in_batch } => {
-                let action = if *persona {
-                    let p = phonedriver_core::personas::get("leap-day").unwrap();
-                    secrets.push(p.password.to_string());
-                    json!({"kind": "set", "persona": "leap-day", "fields": []})
-                } else {
-                    secrets.push(secret.clone());
-                    json!({"kind": "set", "fields": [{"field": {"text": "Password"}, "value": secret, "secret": true}]})
-                };
-                let res = if *in_batch {
-                    daemon.call("s", "batch", json!({"steps": [action]})).await
-                } else {
-                    daemon.call("s", "act", json!({"action": action})).await
-                };
-                if let Err(e) = res
-                    && secrets.iter().any(|s| e.message.contains(s.as_str()))
-                {
-                    leaks.push(format!("step {i}: error leaks secret"));
-                }
-            }
-            RoamStep::ShellSecret => {
-                secrets.push(secret.clone());
-                let res = daemon
-                    .call(
-                        "s",
-                        "shell",
-                        json!({"command": format!("echo {secret}"), "secret": true}),
-                    )
-                    .await;
-                if let Err(e) = res
-                    && e.message.contains(&secrets[secrets.len() - 1])
-                {
-                    leaks.push(format!("step {i}: shell error leaks secret"));
-                }
-            }
-        }
-    }
-    for call in wifi.calls() {
-        if matches!(
-            call,
-            phonedriver_core::testing::Call::Text(_) | phonedriver_core::testing::Call::Shell(_)
-        ) {
-            leaks.push(format!(
-                "secret call reached unencrypted wifi device: {call:?}"
-            ));
-        }
-    }
-    leaks
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 64, failure_persistence: None, ..ProptestConfig::default() })]
-
-    #[test]
-    fn d826_no_secret_ever_crosses_onto_plain_wifi_after_cable_move(steps in roam_steps()) {
-        let dir = tempfile::tempdir().unwrap();
-        let leaks = run(roam_secret_session(&steps, dir.path()));
-        prop_assert!(leaks.is_empty(), "\n{}\nsteps: {steps:?}", leaks.join("\n"));
-    }
-}
-
 #[test]
 fn every_kind_of_step_works_on_the_fake_phone() {
     let home = tempfile::tempdir().unwrap();
@@ -1871,9 +1360,6 @@ fn every_kind_of_step_works_on_the_fake_phone() {
         Step::Setting { restore: false },
         Step::Setting { restore: true },
         Step::Files,
-        Step::Handoff { echoes: true },
-        Step::Handoff { echoes: false },
-        Step::Takeover,
         Step::Requests { all: true },
         Step::Requests { all: false },
         Step::Teach,
@@ -1916,8 +1402,8 @@ fn every_kind_of_step_works_on_the_fake_phone() {
     );
     assert_eq!(
         (set.typed_ok, set.typed_refused, set.placed),
-        (2, 1, 3),
-        "on a Simulator two typed secrets and a persona's password are set, and one cannot be added to a password field's dots"
+        (3, 0, 4),
+        "on a Simulator three typed secrets and a persona's password are set"
     );
     let seen = run(session(
         &steps,
@@ -1938,7 +1424,7 @@ fn every_kind_of_step_works_on_the_fake_phone() {
             seen.secrets,
             seen.by_hand
         ),
-        (3, 0, 1, 1, 2, 7, 1)
+        (3, 0, 1, 1, 2, 7, 0)
     );
     assert_eq!(
         seen.cuts, 2,

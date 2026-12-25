@@ -1,6 +1,6 @@
 use phonedriver_core::device::Device;
 use phonedriver_core::env::{self, EnvStep, Pin, Values};
-use phonedriver_core::error::{Error, Op};
+use phonedriver_core::error::Error;
 use serde_json::{Value, json};
 
 use super::Actor;
@@ -203,17 +203,6 @@ impl Actor {
     ) -> Result<Value, Error> {
         let stored = |detail| Error::Transport { detail };
         let refused = |detail: String| Error::Refused { detail };
-        if self.physical() {
-            return Err(Error::Unsupported {
-                op: Op::Env,
-                reason: "env pins an emulator or a Simulator only: a phone's language, clock and theme are its owner's",
-            });
-        }
-        if self.scope.is_some() {
-            return Err(refused(
-                "env is refused under an app scope: it changes what every app shows".into(),
-            ));
-        }
         if p.values.is_empty() {
             return Err(refused(format!(
                 "env set needs values, such as {}",

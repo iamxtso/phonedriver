@@ -84,7 +84,7 @@ pub fn reply(id: &Value, result: Result<Value, RpcError>) -> String {
 }
 
 /// Keys every device method takes beside its own: `wire::Common`'s, and the `session` the client adds to each call.
-const COMMON: [&str; 4] = ["device", "share", "display", "session"];
+const COMMON: [&str; 3] = ["device", "display", "session"];
 
 /// A method's params. A key the method does not read is refused by name: an option that does nothing would
 /// otherwise answer `ok`.

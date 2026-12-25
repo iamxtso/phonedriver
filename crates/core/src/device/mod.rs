@@ -166,11 +166,6 @@ pub enum DeviceEvent {
     DensityChanged,
     Locked(bool),
     Gone,
-    /// The person pressed Volume Down twice within 400 ms on the device (decision D238). The device takes no more
-    /// input until `resume`; `at` is the device's own clock, `HH:MM:SS`.
-    Stopped {
-        at: String,
-    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -388,10 +383,6 @@ pub struct Recorded {
 /// an iOS Simulator run programs and name the Mac's files, on an Android emulator send any console command (decision
 /// D108).
 pub const HOST_SHELL: &str = "PHONEDRIVER_HOST_SHELL";
-
-/// What a device refuses with when it was told which windows a touch was aimed at (`Device::aim`) and a window outside
-/// them has appeared since: nothing was sent (decision D517).
-pub const AIM_CHANGED: &str = "a window appeared over the touch";
 
 /// How a device's refusal begins when the app a send was meant for (`Device::keys_for`) is not the one that would get
 /// the keys; the other app's id follows, and nothing was sent (decision D924).

@@ -8,7 +8,6 @@ use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
 use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
-use phonedriver_core::scope::AppScope;
 use phonedriver_core::sight::{Made, Sight};
 use phonedriver_core::testing::{Call, FakeDevice, FakeSight};
 use serde_json::{Value, json};
@@ -92,14 +91,11 @@ fn sight() -> Sight {
     }
 }
 
-fn setup(package: &str, scope: Option<&str>) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
-    setup_on(screen(package), scope)
+fn setup(package: &str) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
+    setup_on(screen(package))
 }
 
-fn setup_on(
-    tree: RawTree,
-    scope: Option<&str>,
-) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
+fn setup_on(tree: RawTree) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
     let fake = Arc::new(FakeDevice::new(vec![tree]).lacking(Capabilities::FRAMES));
     let home = tempfile::tempdir().unwrap();
     let d = Daemon::start(
@@ -111,9 +107,6 @@ fn setup_on(
             full: true,
             screens: false,
         },
-        Vec::new(),
-        phonedriver::daemon::policy::Policy::default(),
-        scope.map(|s| AppScope::parse(s).unwrap().unwrap()),
     );
     (d, fake, home)
 }
@@ -146,7 +139,7 @@ fn everything_under(dir: &Path) -> String {
 
 #[tokio::test(start_paused = true)]
 async fn a_snapshot_with_sources_puts_each_placed_line_beside_its_element_and_counts_them() {
-    let (d, fake, home) = setup("com.example.shop", None);
+    let (d, fake, home) = setup("com.example.shop");
     fake.show_sight(FakeSight::Answer(sight()));
     let r = ok(&d, "snapshot", json!({"source": true})).await;
     let text = r["text"].as_str().unwrap();

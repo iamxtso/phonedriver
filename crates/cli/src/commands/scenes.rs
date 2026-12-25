@@ -8,8 +8,7 @@ pub(super) async fn scenes_verb(
     g: &Globals,
 ) -> Result<String, Failure> {
     let with = |params: Value| on_device(g, params);
-    let approval = guard_override(&verb, g.approval, guard_env().as_deref());
-    let act = |action: Value| act_params(g, approval, action);
+    let act = |action: Value| act_params(g, action);
     match verb {
         Verb::Save(SaveVerb { file, .. }) if blank_name(&file) => Err(Failure::Local(
             "save needs a file name and this one is blank; nothing was saved".into(),
@@ -294,7 +293,7 @@ pub(super) async fn scenes_verb(
             let mut d = client.call("why", with(json!({}))).await?;
             if d["calls"].as_array().is_none_or(Vec::is_empty) {
                 return Err(Failure::Local(format!(
-                    "{} has no recorded activity yet: `bug` reports the calls the daemon kept since it took the device up, and a restarted daemon starts with none. Make a call on the device, such as `phonedriver snapshot`, or name another with `--device`",
+                    "{} has no recorded activity yet: `bug` reports the calls the daemon kept since it took the device up, and a restarted daemon starts with none. Make a call on the device, such as `phonedriver layout`, or name another with `--device`",
                     d["device"].as_str().unwrap_or("the device")
                 )));
             }

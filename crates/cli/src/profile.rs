@@ -15,9 +15,6 @@ pub enum ProfileCommand {
         /// A package installed on the device to install into the profile too; repeat it for more.
         #[arg(long = "app", value_name = "PACKAGE", required = true)]
         apps: Vec<String>,
-        /// Make it on a physical phone, which adds an Android user to someone's phone. Not proven on one.
-        #[arg(long)]
-        on_phone: bool,
     },
     /// Remove the lane's profile and everything in it.
     Rm,
@@ -30,8 +27,8 @@ pub(crate) async fn verb(
     as_json: bool,
 ) -> Result<String, Failure> {
     let params = match &command {
-        ProfileCommand::New { apps, on_phone } => {
-            json!({"action": "new", "apps": apps, "on_phone": on_phone})
+        ProfileCommand::New { apps } => {
+            json!({"action": "new", "apps": apps})
         }
         ProfileCommand::Rm => json!({"action": "rm"}),
     };
@@ -147,8 +144,7 @@ pub(crate) async fn for_a_run(
 ) -> Result<ForARun, Failure> {
     let mut run = ForARun::default();
     for (name, apps) in wanted {
-        let mut params =
-            with(json!({"action": "new", "apps": apps, "on_phone": false, "scoped": true}));
+        let mut params = with(json!({"action": "new", "apps": apps, "scoped": true}));
         params["device"] = cast.of(name);
         match client.call("profile", params).await {
             Ok(r) => {

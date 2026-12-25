@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from ._errors import PhonedriverError, ServerError
 from ._generated import ERROR_CLASSES
 
-_KIND_BY_EXIT = {3: "needs_user", 4: "device_gone", 5: "needs_approval", 6: "assert_failed"}
+_KIND_BY_EXIT = {3: "needs_user", 4: "device_gone", 6: "assert_failed"}
 _GRACE = 1.0
 _GONE = 5.0
 

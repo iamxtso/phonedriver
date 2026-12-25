@@ -1154,7 +1154,7 @@ fn below_the_fold(now: &Rendered, e: &Element) -> Option<Ref> {
 
 impl Actor {
     /// The tap that opens the picker, then the picker. `sub` makes the parameters of each tap and text this sends,
-    /// with the caller's approval and time limit, so every one of them is guarded and settled as its own action is.
+    /// with the caller's time limit, so every one of them is settled as its own action is.
     /// A target that is the button confirming a picker already open is not tapped first: agents sent
     /// `{"target": "OK", "select": "07:30"}` to the Clock app's open picker in 5 of 10 calls (2026-11-26), and the
     /// tap confirmed the time the picker happened to show.

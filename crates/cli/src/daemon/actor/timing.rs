@@ -2,7 +2,7 @@ use super::*;
 
 pub const LEASE_TTL: Duration = Duration::from_secs(600);
 /// A session of command lines gives the device to another session once it has been idle this long. A person tries
-/// `phonedriver snapshot` in a terminal and then starts an agent: with the 10 minute lease the agent was refused
+/// `phonedriver layout` in a terminal and then starts an agent: with the 10 minute lease the agent was refused
 /// ("leased by session default") until the person ran `phonedriver release` (seen in an agent run, 2026-11-12).
 /// The device stays connected, so the terminal's next command is not a cold start.
 pub const TERMINAL_HOLD: Duration = Duration::from_secs(30);

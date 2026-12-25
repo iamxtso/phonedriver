@@ -4,7 +4,6 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use phonedriver_core::scope::AppScope;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf, split};
 use tokio::time::timeout;
@@ -35,27 +34,14 @@ pub fn doing(what: String) {
     let _ = DOING.try_with(|d| d.send_replace(what));
 }
 
-/// The line the daemon says when it hands the phone to a person. The command line counts the time itself, in a line
-/// it rewrites, so it does not print this one.
-pub const HANDOFF_LINE: &str = "waiting for a person: ";
-
 /// A progress line from the daemon goes to whoever set `DOING`, and to stderr when no one did.
 fn said(message: &str) {
-    if message.starts_with(HANDOFF_LINE) && DOING.try_with(|_| ()).is_err() {
-        return;
-    }
     if DOING
         .try_with(|d| d.send_replace(message.to_string()))
         .is_err()
     {
         eprintln!("{message}")
     }
-}
-
-/// Whether someone can be asked to do a step by hand: a terminal is in front of them, or an MCP server's client has
-/// them in its chat. A run in CI has neither.
-pub fn can_ask_a_person() -> bool {
-    DOING.try_with(|_| ()).is_ok() || std::io::stderr().is_terminal()
 }
 
 /// The `hello` params. The CLI asks for progress lines only when its stderr is a terminal: an agent that reads the
@@ -66,24 +52,8 @@ pub fn can_ask_a_person() -> bool {
 fn hello(kind: &str, session: &str) -> Value {
     let progress =
         kind == "mcp" || kind == "teach" || kind == "cli" && std::io::stderr().is_terminal();
-    json!({"version": VERSION, "client": kind, "progress": progress, "session": session, "app_scope": app_scope(),
+    json!({"version": VERSION, "client": kind, "progress": progress, "session": session,
            "pid": std::process::id()})
-}
-
-/// The app scope this client's environment sets, normalized, so the daemon can refuse to serve a client that asked
-/// for a scope it was not started with (decision D102). Text that names no app is sent as it is.
-fn app_scope() -> String {
-    let set = std::env::var("PHONEDRIVER_APP_SCOPE").unwrap_or_default();
-    match AppScope::parse(&set) {
-        Ok(Some(scope)) => scope.list(),
-        Ok(None) => String::new(),
-        Err(_) => set,
-    }
-}
-
-/// Whether this client's environment sets an app scope.
-pub(crate) fn app_scope_is_set() -> bool {
-    !app_scope().is_empty()
 }
 
 /// Why a command failed: the daemon said so, or the CLI could not reach it.
@@ -167,13 +137,12 @@ impl Failure {
         Some(serde_json::json!({"ok": false, "assertions": list}))
     }
 
-    /// `needs_user` and `user_stopped` are 3, `device_gone`, `interrupted` and `no_device` are 4, `needs_approval` is 5, a failed
-    /// `assert` is 6 (a test that failed, not a run that could not run), everything else is 1.
+    /// `needs_user` is 3, `device_gone`, `interrupted` and `no_device` are 4, a failed `assert` is 6 (a test
+    /// that failed, not a run that could not run), everything else is 1.
     pub fn exit_code(&self) -> u8 {
         match self {
             Failure::Rpc(e) => match e.code {
-                -32005 | -32031 => 3,
-                -32019 => 5,
+                -32005 => 3,
                 -32032 => 6,
                 -32003 | -32001 | -32033 | -32040 => 4,
                 _ => 1,
@@ -530,7 +499,7 @@ fn lost_in(method: &str, mut e: RpcError) -> RpcError {
     if went && !ONLY_READS.contains(&method) {
         let hint = e.data["hint"].as_str().unwrap_or_default().to_string();
         e.data["hint"] = json!(format!(
-            "{hint}. The call may have acted before it stopped: run `phonedriver snapshot` before you repeat it"
+            "{hint}. The call may have acted before it stopped: run `phonedriver layout` before you repeat it"
         ));
     }
     e

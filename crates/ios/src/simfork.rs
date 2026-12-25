@@ -250,7 +250,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_copy_is_handed_back_only_when_its_device_file_is_written() {
+    async fn a_copy_is_only_removed_after_its_device_file_is_written() {
         let set = tempfile::tempdir().unwrap();
         let file = set.path().join(NEW).join("device.plist");
         std::fs::create_dir(set.path().join(NEW)).unwrap();

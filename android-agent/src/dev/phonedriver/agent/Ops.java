@@ -17,7 +17,6 @@ final class Ops {
         if (!ACTS.contains(op)) {
             return answer(op, q);
         }
-        Stop.refuseIfStopped();
         Lane.here().stir();
         try {
             return answer(op, q);
@@ -29,11 +28,14 @@ final class Ops {
     private static JSONObject answer(String op, JSONObject q) throws Exception {
         JSONObject r = new JSONObject();
         switch (op) {
-            case "resume":
-                Stop.resume();
-                return r;
             case "tree": {
-                JSONObject tree = Lane.here().tree.read(Lane.here(), q);
+                long idleMs = q.optLong("idle_ms", 0);
+                if (idleMs > 0) {
+                    Accessibility.waitForIdle(idleMs);
+                }
+                JSONObject tree = q.optBoolean("bars")
+                        ? Accessibility.layoutTree()
+                        : Lane.here().tree.read(Lane.here(), q);
                 if (Lane.here().hidden == null && !tree.optBoolean("same")) {
                     tree.put("nav", DeviceState.navigation());
                 }
@@ -43,20 +45,11 @@ final class Ops {
                 return tree;
             }
             case "gesture":
-                if (q.has("aim") && Accessibility.windowOutside(q.getJSONArray("aim"))) {
-                    return r.put("aim_changed", true);
-                }
                 Input.gesture(q.getJSONArray("pointers"), q.optBoolean("rested"));
                 return r;
             case "long_click":
-                if (q.has("aim") && Accessibility.windowOutside(q.getJSONArray("aim"))) {
-                    return r.put("aim_changed", true);
-                }
                 return Accessibility.longClick(q);
             case "fill":
-                if (q.has("aim") && Accessibility.windowOutside(q.getJSONArray("aim"))) {
-                    return r.put("aim_changed", true);
-                }
                 return Accessibility.fill(q);
             case "key": {
                 try {

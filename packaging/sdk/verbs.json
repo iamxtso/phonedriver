@@ -3,7 +3,6 @@
  "verbs": [
   {
    "name": "launch",
-   "tool": "launch",
    "doc": "Open an app by name or id and return its first screen.",
    "positional": [
     {
@@ -62,11 +61,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "open",
-   "tool": "launch",
    "doc": "Open a link or deep link, in `app` when given.",
    "positional": [
     {
@@ -94,11 +93,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "snapshot",
-   "tool": "snapshot",
    "doc": "Read the screen as text: one line per element, each with a @ref to act on.",
    "positional": [],
    "options": [
@@ -148,11 +147,11 @@
      "doc": "Add the source line of each element (debug builds)."
     }
    ],
-   "reply": "snapshot"
+   "reply": "snapshot",
+   "method": "snapshot"
   },
   {
    "name": "find",
-   "tool": "snapshot",
    "doc": "The elements whose label or hint contains `text`, in any case.",
    "positional": [
     {
@@ -163,11 +162,11 @@
     }
    ],
    "options": [],
-   "reply": "elements"
+   "reply": "elements",
+   "method": "snapshot"
   },
   {
    "name": "tap",
-   "tool": "tap",
    "doc": "Tap an element by @ref, #id, text or x,y.",
    "positional": [
     {
@@ -203,11 +202,6 @@
      "doc": "Texts to tap next, in order."
     },
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -230,11 +224,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "type",
-   "tool": "type",
    "doc": "Type text into a field (the focused one unless `into`). With `secret` the text is masked in every reply.",
    "positional": [
     {
@@ -275,11 +269,6 @@
      "doc": "Texts to tap next."
     },
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -302,11 +291,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "set",
-   "tool": "set",
    "doc": "Put form fields in the state their values name, in order, each read back.",
    "positional": [
     {
@@ -327,22 +316,17 @@
      "doc": "Per-field wait in milliseconds."
     },
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "no_settle",
      "type": "bool",
      "doc": "Reply at once, without waiting for the screen to settle.",
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "scroll",
-   "tool": "scroll",
    "doc": "Scroll a list, or until `until` shows.",
    "positional": [
     {
@@ -373,11 +357,6 @@
      "doc": "List every row passed, up to this many."
     },
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -400,11 +379,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "swipe",
-   "tool": "swipe",
    "doc": "A finger gesture: flip pages, dismiss, drag from one target to another, pinch.",
    "positional": [
     {
@@ -441,11 +420,6 @@
      "doc": "A quick flick."
     },
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -468,11 +442,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "press",
-   "tool": "press",
    "doc": "Press a key: home, back, recents, enter, hide-keyboard, lock, volume-up, and so on.",
    "positional": [
     {
@@ -483,11 +457,6 @@
    ],
    "options": [
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -510,11 +479,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "back",
-   "tool": "press",
    "fixed": {
     "key": "back"
    },
@@ -522,11 +491,6 @@
    "positional": [],
    "options": [
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -549,11 +513,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "clear",
-   "tool": "type",
    "fixed": {
     "text": ""
    },
@@ -568,11 +532,6 @@
    ],
    "options": [
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -595,11 +554,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "act"
   },
   {
    "name": "batch",
-   "tool": "batch",
    "doc": "Run steps in one call; stops at the first failure. A step is `{tool, ...that tool's arguments}`.",
    "positional": [
     {
@@ -615,11 +574,6 @@
      "doc": "Per-step wait in milliseconds."
     },
     {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
-    },
-    {
      "name": "expect",
      "type": "string[]",
      "doc": "Interruptions to handle for this call: `dismiss:\"No thanks\"`, `alerts:allow`, `alerts:deny`."
@@ -630,11 +584,11 @@
      "doc": "Keep `expect` orders for the rest of the session."
     }
    ],
-   "reply": "batch"
+   "reply": "batch",
+   "method": "batch"
   },
   {
    "name": "wait",
-   "tool": "wait",
    "doc": "Wait until a condition holds: a text shows, `gone:<text>`, or `settled`; or a `log` line, a `notification`, a `vpn` state.",
    "positional": [
     {
@@ -661,11 +615,6 @@
      "doc": "A notification posted since your last action."
     },
     {
-     "name": "human",
-     "type": "string",
-     "doc": "What a person must do; waits until `condition`."
-    },
-    {
      "name": "app",
      "type": "string",
      "doc": "The app a `log` or `notification` belongs to."
@@ -676,11 +625,11 @@
      "doc": "How long to wait, in milliseconds (default 5000)."
     }
    ],
-   "reply": "screen"
+   "reply": "screen",
+   "method": "wait"
   },
   {
    "name": "check",
-   "tool": "batch",
    "step": "check",
    "doc": "Read an element and, with `equals`, require its value. Touches nothing.",
    "positional": [
@@ -702,11 +651,11 @@
      "doc": "A name for the reading."
     }
    ],
-   "reply": "reading"
+   "reply": "reading",
+   "method": "check"
   },
   {
    "name": "assert_text",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "text"
@@ -726,11 +675,11 @@
      "doc": "How long to wait for it to hold, in milliseconds (default 5000; 0 reads once)."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_no_text",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "no-text"
@@ -744,11 +693,11 @@
     }
    ],
    "options": [],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_value",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "value"
@@ -774,11 +723,11 @@
      "doc": "How long to wait for it to hold, in milliseconds (default 5000; 0 reads once)."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_screen",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "screen"
@@ -799,11 +748,11 @@
      "doc": "How long to wait for it to hold, in milliseconds (default 5000; 0 reads once)."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_pixels",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "pixels"
@@ -839,11 +788,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "cli": true
   },
   {
    "name": "assert_audit",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "audit"
@@ -851,11 +800,11 @@
    "doc": "Fail with AssertFailed when the screen has a control `snapshot` audit finds fault with.",
    "positional": [],
    "options": [],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_net_clean",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "net-clean"
@@ -863,11 +812,11 @@
    "doc": "Fail with AssertFailed when a request failed since the last action.",
    "positional": [],
    "options": [],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_net_seen",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "net-seen"
@@ -888,11 +837,11 @@
      "doc": "How long to wait for it to hold, in milliseconds (default 5000; 0 reads once)."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_perf",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "perf"
@@ -931,11 +880,11 @@
      "doc": "iOS: the most threads."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "assert_storage",
-   "tool": "batch",
    "step": "assert",
    "fixed": {
     "that": "storage"
@@ -959,11 +908,11 @@
      "doc": "Nothing that looks like a secret may have been written."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "assert"
   },
   {
    "name": "screenshot",
-   "tool": "screenshot",
    "doc": "A picture of the screen.",
    "positional": [],
    "options": [
@@ -999,11 +948,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "screenshot"
+   "reply": "screenshot",
+   "method": "screenshot"
   },
   {
    "name": "replay",
-   "tool": "replay",
    "doc": "Run a saved steps file in one call; stops at the first failure.",
    "positional": [
     {
@@ -1060,7 +1009,8 @@
      "sdk_only": true
     }
    ],
-   "reply": "replay"
+   "reply": "replay",
+   "cli": true
   },
   {
    "name": "matrix",
@@ -1367,7 +1317,6 @@
   },
   {
    "name": "logs",
-   "tool": "logs",
    "doc": "The app's log lines of the last seconds, oldest first.",
    "positional": [],
    "options": [
@@ -1402,11 +1351,11 @@
      "doc": "Only failed requests."
     }
    ],
-   "reply": "logs"
+   "reply": "logs",
+   "method": "logs"
   },
   {
    "name": "shell",
-   "tool": "shell",
    "doc": "Run a shell command on the device.",
    "positional": [
     {
@@ -1443,11 +1392,11 @@
      "sdk_only": true
     }
    ],
-   "reply": "shell"
+   "reply": "shell",
+   "method": "shell"
   },
   {
    "name": "apps",
-   "tool": "apps",
    "doc": "List the launchable apps, or install, stop, clear, uninstall, grant, revoke an app, or send it a notification.",
    "positional": [],
    "options": [
@@ -1472,11 +1421,11 @@
      "doc": "For notify: the push as JSON text."
     }
    ],
-   "reply": "apps"
+   "reply": "apps",
+   "method": "apps"
   },
   {
    "name": "devices",
-   "tool": "devices",
    "doc": "List the connected devices.",
    "positional": [],
    "options": [
@@ -1486,22 +1435,22 @@
      "doc": "Start an emulator or simulator."
     }
    ],
-   "reply": "devices"
+   "reply": "devices",
+   "method": "devices"
   },
   {
    "name": "release",
-   "tool": "devices",
    "fixed": {
     "release": true
    },
    "doc": "End this session's hold on its devices. `close()` does it too.",
    "positional": [],
    "options": [],
-   "reply": "text"
+   "reply": "text",
+   "method": "release"
   },
   {
    "name": "checkpoint",
-   "tool": "checkpoint",
    "doc": "Save, list or remove checkpoints: a whole emulator, else an app's data.",
    "positional": [
     {
@@ -1523,11 +1472,11 @@
      "doc": "The app whose data to keep; default the one in front."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "checkpoint"
   },
   {
    "name": "rewind",
-   "tool": "checkpoint",
    "doc": "Put the device back to a checkpoint.",
    "positional": [
     {
@@ -1540,7 +1489,8 @@
    "reply": "screen",
    "fixed": {
     "action": "rewind"
-   }
+   },
+   "method": "checkpoint"
   },
   {
    "name": "fork",
@@ -1592,7 +1542,6 @@
   },
   {
    "name": "clipboard",
-   "tool": "clipboard",
    "doc": "Read the clipboard, or write `set`.",
    "positional": [],
    "options": [
@@ -1602,11 +1551,11 @@
      "doc": "The text to put there."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "clipboard"
   },
   {
    "name": "files",
-   "tool": "files",
    "doc": "List the device's files, push one from PHONEDRIVER_FILES or pull one into it.",
    "positional": [],
    "options": [
@@ -1629,19 +1578,13 @@
      "name": "to",
      "type": "string",
      "doc": "For a push: `photos` or `downloads`."
-    },
-    {
-     "name": "autonomous",
-     "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it.",
-     "sdk_only": true
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "files"
   },
   {
    "name": "setting",
-   "tool": "setting",
    "doc": "Find, read, write, open or restore system settings by key.",
    "positional": [],
    "options": [
@@ -1674,18 +1617,13 @@
      "name": "restore",
      "type": "bool",
      "doc": "Put back what you wrote."
-    },
-    {
-     "name": "force",
-     "type": "bool",
-     "doc": "Write a setting the user must confirm on a physical device; only when asked."
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "setting"
   },
   {
    "name": "network",
-   "tool": "network",
    "doc": "The device's networks; with `profile`, shape its traffic.",
    "positional": [],
    "options": [
@@ -1702,7 +1640,8 @@
      "sdk_only": true
     }
    ],
-   "reply": "text"
+   "reply": "text",
+   "method": "network"
   },
   {
    "name": "location",
@@ -1802,7 +1741,6 @@
   },
   {
    "name": "record",
-   "tool": "screenshot",
    "doc": "Start or stop a video of the screen.",
    "positional": [
     {
@@ -1832,7 +1770,8 @@
      "sdk_only": true
     }
    ],
-   "reply": "record"
+   "reply": "record",
+   "method": "record"
   },
   {
    "name": "where",
@@ -1938,33 +1877,119 @@
    "reply": "text"
   },
   {
-   "name": "resume",
-   "tool": "devices",
-   "doc": "Let the agent go on after a person stopped it.",
+   "name": "layout",
+   "tool": "layout",
+   "doc": "Return the layout tree of the screen as JSON text in the Android CLI shape.",
    "positional": [],
    "options": [
     {
-     "name": "autonomous",
+     "name": "flat",
      "type": "bool",
-     "doc": "Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it."
+     "doc": "Return a flat list of elements instead of a tree."
+    },
+    {
+     "name": "full",
+     "type": "bool",
+     "doc": "Include non-interactive and hidden elements."
+    },
+    {
+     "name": "no_idle",
+     "type": "bool",
+     "doc": "Do not wait for Android's UI to be idle before reading."
+    },
+    {
+     "name": "pretty",
+     "type": "bool",
+     "doc": "Pretty-print the returned JSON."
     }
    ],
-   "reply": "text",
-   "fixed": {
-    "resume": true
-   }
+   "reply": "text"
+  },
+  {
+   "name": "screen",
+   "tool": "screen",
+   "doc": "Capture the screen, or resolve #N labels in an annotated screenshot.",
+   "positional": [],
+   "options": [
+    {
+     "name": "command",
+     "type": "enum:capture|resolve",
+     "doc": "capture (default) or resolve."
+    },
+    {
+     "name": "annotate",
+     "type": "bool",
+     "doc": "With capture: label UI elements with numbered bounding boxes."
+    },
+    {
+     "name": "output",
+     "type": "string",
+     "doc": "With capture: file or directory to write the PNG to (default screenshot.png)."
+    },
+    {
+     "name": "edge_thresh_weak",
+     "type": "number",
+     "doc": "With annotate: weak edge threshold 0..1 (default 0.05)."
+    },
+    {
+     "name": "edge_thresh_strong",
+     "type": "number",
+     "doc": "With annotate: strong edge threshold 0..1 (default 0.1)."
+    },
+    {
+     "name": "min_area",
+     "type": "number",
+     "doc": "With annotate: minimum shape area in dp2 (default 10.0)."
+    },
+    {
+     "name": "min_rect",
+     "type": "number",
+     "doc": "With annotate: minimum rectangularity (default 0.2)."
+    },
+    {
+     "name": "min_round",
+     "type": "number",
+     "doc": "With annotate: minimum roundness (default 0.2)."
+    },
+    {
+     "name": "min_nested_area",
+     "type": "number",
+     "doc": "With annotate: minimum parent feature area in dp2 (default 1000.0)."
+    },
+    {
+     "name": "distance",
+     "type": "enum:MIN_EUCLIDEAN|MIN_ANISOTROPIC",
+     "doc": "With annotate: distance metric (default MIN_EUCLIDEAN)."
+    },
+    {
+     "name": "features",
+     "type": "enum:GREEDY|FH",
+     "doc": "With annotate: grouping algorithm (default FH)."
+    },
+    {
+     "name": "threshold",
+     "type": "number",
+     "doc": "With annotate: grouping threshold (default 15)."
+    },
+    {
+     "name": "debug",
+     "type": "bool",
+     "doc": "With capture and annotate: write intermediate detection images under debug/."
+    },
+    {
+     "name": "screenshot",
+     "type": "string",
+     "doc": "With resolve: a screenshot captured with annotate."
+    },
+    {
+     "name": "string",
+     "type": "string",
+     "doc": "With resolve: the string to substitute coordinates into."
+    }
+   ],
+   "reply": "screenshot"
   }
  ],
- "unwrapped_tools": [
-  "do",
-  "more"
- ],
- "not_in_sdk": {
-  "devices": [
-   "use"
-  ],
-  "tap": [
-   "until"
-  ]
- }
+ "unwrapped_tools": [],
+ "not_in_sdk": {}
 }

@@ -120,7 +120,7 @@ where
                 let Some(channel) = channels.get(&ch) else {
                     continue;
                 };
-                match channel.to_daemon.try_send(as_human(line, &home).await) {
+                match channel.to_daemon.try_send(line) {
                     Ok(()) => {}
                     Err(mpsc::error::TrySendError::Closed(_)) => {
                         channels.remove(&ch);
@@ -263,32 +263,6 @@ async fn open(daemon: &Path, ch: u32, out: mpsc::Sender<Frame>) -> Result<Channe
         to_daemon,
         _tasks: [sending, receiving],
     })
-}
-
-/// A request the agent machine's daemon marked as the live page's (`"human": true`) carries this host's own token
-/// instead, read from the file its daemon keeps it in (decision D1160). A mark that cannot be honoured is dropped.
-async fn as_human(line: String, home: &Path) -> String {
-    if !line.contains("\"human\"") {
-        return line;
-    }
-    let Ok(mut req) = serde_json::from_str::<serde_json::Value>(&line) else {
-        return line;
-    };
-    let Some(params) = req.get_mut("params").and_then(|p| p.as_object_mut()) else {
-        return line;
-    };
-    match params.remove("human") {
-        Some(serde_json::Value::Bool(true)) => {
-            if let Ok(token) = tokio::fs::read_to_string(crate::daemon::human::file(home)).await {
-                params.insert("human".into(), token.trim().into());
-            }
-        }
-        Some(other) => {
-            params.insert("human".into(), other);
-        }
-        None => return line,
-    }
-    req.to_string()
 }
 
 const STAGE: &str = "farm-";

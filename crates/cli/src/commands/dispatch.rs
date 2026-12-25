@@ -7,8 +7,7 @@ pub(super) async fn execute_verb(
     g: &Globals,
 ) -> Result<String, Failure> {
     let with = |params: Value| on_device(g, params);
-    let approval = guard_override(&verb, g.approval, guard_env().as_deref());
-    let act = |action: Value| act_params(g, approval, action);
+    let act = |action: Value| act_params(g, action);
     let verb = match verb {
         Verb::Launch(LaunchVerb {
             app,
@@ -53,8 +52,8 @@ pub(super) async fn execute_verb(
         other => other,
     };
     match verb {
-        Verb::Snapshot(..)
-        | Verb::Screenshot(..)
+        Verb::Layout(..)
+        | Verb::Screen(..)
         | Verb::Logs(..)
         | Verb::Notifications(..)
         | Verb::Page(..)
@@ -96,8 +95,7 @@ pub(super) async fn execute_verb(
         | Verb::Sensor(..)
         | Verb::Setting(..)
         | Verb::Release
-        | Verb::Profile(..)
-        | Verb::Resume => Box::pin(device_verb(client, verb, g)).await,
+        | Verb::Profile(..) => Box::pin(device_verb(client, verb, g)).await,
         Verb::Save(..)
         | Verb::Teach(..)
         | Verb::Replay(..)
@@ -115,7 +113,6 @@ pub(super) async fn execute_verb(
         | Verb::Ios(..)
         | Verb::Live(..)
         | Verb::Mcp
-        | Verb::Expose(..)
         | Verb::Skill
         | Verb::Version => Ok(String::new()),
     }

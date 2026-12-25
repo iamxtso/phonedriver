@@ -2,7 +2,7 @@ phonedriver
 =========
 
 The on-device agent in android-agent/ contains source files copied from scrcpy
-(https://github.com/Genymobile/scrcpy, commit a60891a), which is licensed under the
+(https://github.com/Genymobile/scrcpy, commit ac19d5f), which is licensed under the
 Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0), whose
 text is at the end of this file.
 Copyright (C) 2018 Genymobile. Copyright (C) 2018-2026 Romain Vimont.
@@ -338,3 +338,9 @@ Apache License, Version 2.0, the license of the scrcpy files above
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+phonedriver-vision (crates/vision)
+--------------------------------------
+`crates/vision` is the Apache-2.0 Rust port from the `ascreen` / `ascreen-rust` project of the visual
+element detection pipeline of Google's Android CLI `android screen capture --annotate`. It reimplements behavior
+observed in BoofCV 1.6.0 and GeoRegression 0.30.2 (both Apache-2.0); no source files from those projects are
+redistributed here. Keep `crates/vision/NOTICE` with it.

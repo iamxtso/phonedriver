@@ -158,7 +158,6 @@ class Connection {
 
 export interface SessionOptions {
   binary: Binary;
-  appScope: string;
   callTimeoutMs: number;
 }
 
@@ -247,7 +246,7 @@ async function greet(options: SessionOptions): Promise<Link> {
   const timeout = Math.max(options.callTimeoutMs, START_TIMEOUT_MS);
   let connection = await join(path, options, id);
   const hello = async (version: string) => {
-    const greeted: any = await connection.request("hello", { version, client: "sdk", progress: false, session: id, app_scope: options.appScope }, timeout);
+    const greeted: any = await connection.request("hello", { version, client: "sdk", progress: false, session: id }, timeout);
     // Only a `true` says the daemon keeps a `check_same` step: this connection's own greeting, not a remembered one.
     connection.checkSame = greeted?.check_same === true;
   };

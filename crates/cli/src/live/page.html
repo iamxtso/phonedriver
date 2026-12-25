@@ -379,13 +379,6 @@ body[data-view="none"] #wall { display: none; }
 .tool:active { transform: scale(0.97); }
 .tool[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .tool[aria-pressed="true"] kbd { color: inherit; border-color: color-mix(in srgb, var(--paper) 45%, transparent); }
-.tool.take[aria-pressed="true"] { background: var(--took); border-color: var(--took); color: #fff; }
-.tool.take[aria-pressed="true"] kbd { border-color: rgba(255, 255, 255, 0.5); }
-.tool[hidden] { display: none; }
-.tool.stop { color: var(--negative); }
-.tool.stop[aria-pressed="true"] { background: var(--negative); border-color: var(--negative); color: var(--paper); }
-.how { flex-basis: 100%; text-align: center; color: var(--ink-2); font-size: var(--t-small); margin: 2px 0 0; }
-.how:empty { display: none; }
 
 /* the run */
 .runbox { display: flex; flex-direction: column; min-height: 0; position: relative; background: var(--panel); border-left: 1px solid var(--line); }
@@ -430,10 +423,6 @@ body[data-view="none"] #wall { display: none; }
 .run > li[data-state="failed"] { border-left-color: var(--negative); }
 .run > li[data-state="failed"] .line .err { color: var(--negative); font-weight: 650; }
 .run > li[data-state="failed"] .line { color: var(--ink); }
-.run > li[data-state="asked"] { border-left-color: var(--ask); }
-.run > li[data-state="asked"] .line, .run > li[data-state="you"] .line { font-family: var(--font); font-size: var(--t-body); }
-.run > li[data-state="you"] { border-left-color: var(--took); }
-.run > li[data-state="you"] .line { color: var(--took); }
 .run > li.gap { display: flex; align-items: center; gap: var(--s3); padding: 2px var(--s5) 2px calc(var(--s5) + 66px + var(--s3)); color: var(--ink-3); font-size: var(--t-small); border: 0; }
 .run > li.gap::before, .run > li.gap::after { content: ""; height: 1px; background: var(--line-2); }
 .run > li.gap::before { width: 14px; flex: none; }
@@ -516,108 +505,14 @@ body[data-view="wall"] .device { --bezel-w: 6px; --corner: 18px; }
 body[data-view="wall"] .phone[data-activity="idle"] canvas { filter: saturate(0.55) brightness(0.92); }
 body[data-view="wall"] .phone[data-activity="idle"] .say { color: var(--ink-2); }
 body[data-view="wall"] .phone[data-activity="working"] .device { box-shadow: inset 0 0 0 1px var(--bezel-hi), 0 0 0 2px color-mix(in srgb, var(--live) 70%, transparent), 0 30px 70px -30px var(--cast); }
-body[data-view="wall"] .phone[data-activity="needs"] .device, body[data-view="wall"] .phone[data-activity="asks"] .device {
+body[data-view="wall"] .phone[data-activity="needs"] .device {
   box-shadow: inset 0 0 0 1px var(--bezel-hi), 0 0 0 4px var(--ask), 0 0 60px 8px color-mix(in srgb, var(--ask) 50%, transparent);
 }
-body[data-view="wall"] .phone[data-activity="needs"] .say, body[data-view="wall"] .phone[data-activity="asks"] .say { color: var(--ask); }
-body[data-view="wall"] .phone[data-activity="needs"] .say::before, body[data-view="wall"] .phone[data-activity="asks"] .say::before { background: var(--ask); }
+body[data-view="wall"] .phone[data-activity="needs"] .say { color: var(--ask); }
+body[data-view="wall"] .phone[data-activity="needs"] .say::before { background: var(--ask); }
 body[data-view="wall"] .notice { top: var(--s3); font-size: var(--t-small); padding: var(--s3); }
 body[data-view="wall"] .notice strong { font-size: var(--t-body); }
 .lastline { display: none; }
-
-/* modes: the page shows who has the phone */
-body[data-mode="yours"] #veil { background: radial-gradient(120% 90% at 38% 45%, color-mix(in srgb, var(--took) 16%, var(--veil)) 0%, var(--veil-edge) 100%); }
-body[data-mode="yours"] header.bar { border-bottom-color: var(--took); }
-
-/* the question: the one moment of colour */
-body[data-asking="true"] { background: var(--ask-ground); }
-body[data-asking="true"] #room { display: none; }
-body[data-asking="true"] #veil { background: var(--ask-ground); }
-body[data-asking="true"] header.bar { border-bottom-color: transparent; color: var(--ask-ink); }
-body[data-asking="true"] .mark .wm { color: var(--ask-ink); }
-body[data-asking="true"] .wm-t { fill: #0b0b0c; }
-body[data-asking="true"] .wm-cap .wm-k { fill: #f3f2ed; }
-body[data-asking="true"] .wm-cap .wm-b { fill: #ff5b14; }
-body[data-asking="true"] header.bar .live-word { border-left-color: color-mix(in srgb, var(--ask-ink) 38%, transparent); }
-body[data-asking="true"] header.bar .live-word, body[data-asking="true"] #status, body[data-asking="true"] #back { color: color-mix(in srgb, var(--ask-ink) 82%, transparent); }
-body[data-asking="true"] .phone .top, body[data-asking="true"] .phone .say, body[data-asking="true"] .on, body[data-asking="true"] .ident, body[data-asking="true"] .ident .name, body[data-asking="true"] .detail { color: var(--ask-ink); }
-body[data-asking="true"] .phone .say::before { background: var(--ask-ink); }
-body[data-asking="true"] .dock { visibility: hidden; }
-body[data-asking="true"] .runbox { display: none; }
-body[data-asking="true"][data-view="wall"] #wall { opacity: 0.4; }
-#ask {
-  position: absolute;
-  z-index: 5;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--run-w);
-  display: none;
-  padding: var(--s5);
-  overflow-y: auto;
-}
-body[data-asking="true"] #ask { display: flex; flex-direction: column; justify-content: center; }
-body[data-asking="true"][data-view="wall"] #ask { left: 0; width: auto; align-items: center; }
-.card {
-  width: 100%;
-  max-width: 520px;
-  background: var(--ask-surface);
-  border-radius: 18px;
-  padding: var(--s6);
-  box-shadow: 0 24px 60px rgba(60, 20, 0, 0.28);
-  animation: lift var(--mid) var(--ease);
-}
-@keyframes lift { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
-.card:focus { outline: none; }
-.card .kicker { margin: 0 0 var(--s3); font-size: var(--t-small); font-weight: 600; color: var(--ask); display: flex; justify-content: space-between; gap: var(--s3); }
-.card .kicker span:last-child { color: var(--ink-3); font-weight: 400; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card h2 { margin: 0; font: 650 var(--t-ask)/1.2 var(--display); letter-spacing: -0.015em; overflow-wrap: anywhere; }
-.card .app { margin: var(--s2) 0 0; color: var(--ink-2); font-size: var(--t-lead); }
-.card .why { margin: var(--s5) 0 0; font-size: var(--t-lead); }
-.card ul { margin: var(--s4) 0 0; padding: var(--s3) var(--s4); list-style: none; background: var(--well); border-radius: 8px; font: var(--t-run)/1.6 var(--mono); color: var(--ink-2); }
-.card ul:empty { display: none; }
-.answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin-top: var(--s6); }
-.answers button {
-  height: 56px;
-  border-radius: 12px;
-  font-size: var(--t-lead);
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s3);
-  transition: transform var(--fast) var(--ease), background-color var(--fast) ease;
-}
-.answers button:active { transform: scale(0.97); }
-.answers .no { background: var(--ask-surface); border: 1px solid var(--line-2); color: var(--ink); }
-.answers .no:hover { border-color: var(--ink-3); }
-.answers .yes { background: var(--ask); border: 1px solid var(--ask); color: #fff; }
-.answers .yes:hover { background: color-mix(in srgb, var(--ask) 88%, #000); }
-.answers .yes kbd { color: #fff; border-color: rgba(255, 255, 255, 0.55); }
-.answers button:disabled { cursor: default; opacity: 0.5; }
-.card .after { margin: var(--s4) 0 0; color: var(--ink-3); font-size: var(--t-small); text-align: center; }
-.card[data-answer] h2 { font-size: 22px; }
-.card .done { display: none; margin: var(--s5) 0 0; padding: var(--s4); border-radius: 12px; font-size: var(--t-lead); font-weight: 600; text-align: center; }
-.card[data-answer] .done { display: block; animation: lift var(--fast) var(--ease); }
-.card[data-answer] .answers, .card[data-answer] .after { display: none; }
-.card[data-answer="allow"] .done { background: color-mix(in srgb, var(--live) 14%, var(--ask-surface)); color: var(--live); }
-.card[data-answer="decline"] .done { background: var(--well); color: var(--ink); }
-.card[data-answer="closed"] .done { background: var(--well); color: var(--ink-2); font-weight: 400; }
-
-/* naming a flow */
-#namer { width: min(420px, calc(100vw - 2 * var(--s4))); max-width: none; padding: var(--s5); border: 1px solid var(--line-2); border-radius: 18px; background: var(--panel-solid); color: var(--ink); box-shadow: 0 24px 60px var(--cast); }
-#namer[open] { animation: lift var(--mid) var(--ease); }
-#namer::backdrop { background: var(--veil-edge); }
-#namer h2 { margin: 0 0 var(--s4); font: 650 var(--t-title)/1.2 var(--display); letter-spacing: -0.015em; }
-#namer input { width: 100%; height: 44px; padding: 0 var(--s3); border: 1px solid var(--line-2); border-radius: 10px; background: var(--well); color: var(--ink); font: var(--t-lead) var(--mono); }
-#namer input[aria-invalid="true"] { border-color: var(--negative); }
-#namer input[aria-invalid="true"] + p { color: var(--negative); }
-#namer p { margin: var(--s2) 0 0; color: var(--ink-3); font-size: var(--t-small); }
-#namer .answers { gap: var(--s3); margin-top: var(--s5); }
-#namer .answers button { height: 44px; font-size: var(--t-body); }
-#namer .answers .no { background: transparent; }
-#namer .answers .yes { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 
 /* empty and keyless */
 .empty { height: 100%; display: grid; place-items: center; padding: var(--s6); }
@@ -681,10 +576,6 @@ body[data-asking="true"][data-view="wall"] #ask { left: 0; width: auto; align-it
   .run > li.gap { padding-left: calc(var(--s4) + 58px + var(--s2)); }
   .runhead { padding: var(--s4) var(--s4) var(--s3); }
   body[data-view="wall"] #wall { padding: var(--s4); gap: var(--s5) var(--s4); align-content: start; }
-  body[data-asking="true"] #ask { position: fixed; top: var(--bar); left: 0; width: auto; padding: var(--s4); justify-content: flex-start; }
-  body[data-asking="true"] #wall { visibility: hidden; }
-  .card { padding: var(--s5); }
-  .answers { gap: var(--s4); }
   .empty { place-items: start; padding: var(--s5) var(--s4); }
   .empty .frame { width: 100%; grid-template-columns: minmax(0, 1fr); gap: var(--s5); justify-items: start; }
   .ghost { height: 220px; padding: 6px; border-radius: 22px; }
@@ -718,7 +609,7 @@ body[data-asking="true"][data-view="wall"] #ask { left: 0; width: auto; align-it
 }
 </style>
 </head>
-<body data-view="none" data-many="false" data-asking="false" data-mode="watch">
+<body data-view="none" data-many="false" data-mode="watch">
 <canvas id="room" width="96" height="60" aria-hidden="true"></canvas>
 <div id="veil" aria-hidden="true"></div>
 <header class="bar">
@@ -732,7 +623,6 @@ body[data-asking="true"][data-view="wall"] #ask { left: 0; width: auto; align-it
 </header>
 <main>
   <ul id="wall" aria-label="Phones"></ul>
-  <section id="ask" aria-label="Question for you"></section>
   <section id="looking" class="empty" aria-labelledby="looking-h">
     <div class="frame">
       <div class="ghost" aria-hidden="true"></div>
@@ -767,22 +657,10 @@ live at 127.0.0.1:<span>port</span>/#k=<span>key</span></pre>
   </section>
 </main>
 <div id="say" class="sr" aria-live="polite"></div>
-<dialog id="namer" aria-labelledby="namer-h">
-  <form id="namer-form" novalidate>
-    <h2 id="namer-h">Save the flow as</h2>
-    <input id="namer-name" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="namer-h" aria-describedby="namer-note">
-    <p id="namer-note">Letters, digits, <code>-</code> <code>_</code> and <code>.</code>, not starting with a dot.</p>
-    <div class="answers">
-      <button type="button" class="no" id="namer-cancel">Cancel</button>
-      <button type="submit" class="yes">Start teaching</button>
-    </div>
-  </form>
-</dialog>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const wall = $("wall");
-const askBox = $("ask");
 const phones = new Map();
 const calls = new Map();
 const screens = new Map();
@@ -792,7 +670,6 @@ const GAP_MS = 4000;
 let socket = null;
 let opened = false;
 let focused = null;
-let question = null;
 let shownCount = 0;
 
 function el(tag, cls, text) {
@@ -865,27 +742,11 @@ function phone(id) {
   tip.setAttribute("role", "status");
   stage.append(device, notice, tip);
   const dock = el("div", "dock");
-  const take = el("button", "tool take");
-  take.type = "button";
-  take.setAttribute("aria-pressed", "false");
-  const stop = el("button", "tool stop");
-  stop.type = "button";
-  stop.setAttribute("aria-pressed", "false");
   const inspect = el("button", "tool");
   inspect.type = "button";
   inspect.setAttribute("aria-pressed", "false");
   inspect.innerHTML = "Inspect <kbd>I</kbd>";
-  const backKey = el("button", "tool", "Back");
-  backKey.type = "button";
-  backKey.hidden = true;
-  const homeKey = el("button", "tool", "Home");
-  homeKey.type = "button";
-  homeKey.hidden = true;
-  const teachKey = el("button", "tool take");
-  teachKey.type = "button";
-  teachKey.hidden = true;
-  const how = el("p", "how");
-  dock.append(take, stop, inspect, backKey, homeKey, teachKey, how);
+  dock.append(inspect);
   const runbox = el("section", "runbox");
   const runHead = el("header", "runhead");
   const runTitle = el("h2", "", "The run");
@@ -902,21 +763,12 @@ function phone(id) {
   runbox.append(runHead, run, jump);
   li.append(top, stage, dock, runbox);
   wall.append(li);
-  p = { id, li, name, meta, key, word, on, tick, detail, lastline, stage, device, screen, canvas, badge, wait, waitText, show, boxes, target, svg, notice, tip, take, stop, inspect, backKey, homeKey, teachKey, how, run, none, jump, who, tally,
-    viewing: false, connected: false, size: null, elements: [], inspecting: false, yours: false, pending: [], keptDivider: null, info: null,
+  p = { id, li, name, meta, key, word, on, tick, detail, lastline, stage, device, screen, canvas, badge, wait, waitText, show, boxes, target, svg, notice, tip, inspect, run, none, jump, who, tally,
+    viewing: false, connected: false, size: null, elements: [], inspecting: false, pending: [], keptDivider: null, info: null,
     running: 0, count: 0, failed: 0, lastT: 0, lastSaid: "", lastFailed: null, startedAt: 0, doing: "", progress: "", held: null, boxFor: null };
   phones.set(id, p);
   show.onclick = (e) => { e.stopPropagation(); view(id, true); };
-  take.onclick = (e) => { e.stopPropagation(); takeOver(p, !p.yours); };
-  stop.onclick = (e) => {
-    e.stopPropagation();
-    if (p.stopped) send({ op: "resume", device: id });
-    else send({ op: "stop", device: id, at: new Date().toTimeString().slice(0, 8) });
-  };
   inspect.onclick = (e) => { e.stopPropagation(); setInspect(p, !p.inspecting); };
-  backKey.onclick = () => send({ op: "input", device: id, input: { kind: "button", button: "back" } });
-  homeKey.onclick = () => send({ op: "input", device: id, input: { kind: "button", button: "home" } });
-  teachKey.onclick = (e) => { e.stopPropagation(); teach(p); };
   li.addEventListener("click", () => { if (document.body.dataset.view === "wall") focus(id); });
   li.addEventListener("keydown", (e) => { if (document.body.dataset.view === "wall" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); focus(id); } });
   run.addEventListener("scroll", () => { if (atBottom(run)) jump.hidden = true; });
@@ -947,19 +799,8 @@ function fitDevice(p) {
 function atBottom(run) { return run.scrollHeight - run.scrollTop - run.clientHeight < 24; }
 
 function paintTools(p) {
-  p.take.innerHTML = p.yours ? "Hand back <kbd>Esc</kbd>" : "Take over <kbd>T</kbd>";
-  p.take.setAttribute("aria-pressed", String(p.yours));
-  p.stop.textContent = p.stopped ? "Resume the agent" : "Stop the agent";
-  p.stop.setAttribute("aria-pressed", String(!!p.stopped));
-  p.backKey.hidden = p.homeKey.hidden = !p.yours;
-  p.teachKey.hidden = !p.yours && !p.teaching;
-  p.teachKey.textContent = p.teaching ? "Save " + p.teaching + ".steps" : "Teach";
-  p.teachKey.setAttribute("aria-pressed", String(!!p.teaching));
   p.inspect.setAttribute("aria-pressed", String(p.inspecting));
-  p.li.dataset.yours = String(p.yours);
   p.li.dataset.inspect = String(p.inspecting);
-  p.li.dataset.elsewhere = String(!!p.takenElsewhere && !p.yours);
-  p.how.textContent = p.yours ? "Click to tap, hold to press, drag to swipe, type to type." : "";
   if (p.inspecting) drawBoxes(p);
   else hideTip(p);
   activity(p);
@@ -968,10 +809,9 @@ function paintTools(p) {
 
 function mode() {
   const p = focused && document.body.dataset.view === "focus" ? phones.get(focused) : null;
-  document.body.dataset.mode = p && p.yours ? "yours" : p && p.inspecting ? "inspect" : "watch";
+  document.body.dataset.mode = p && p.inspecting ? "inspect" : "watch";
 }
 
-const PERSON = "waiting for a person: ";
 function activity(p) {
   let a = "idle", word = "Idle", on = "", detail = "", tick = "", dim = false;
   const since = p.lastT ? Date.now() - p.lastT : 0;
@@ -990,11 +830,6 @@ function activity(p) {
   if (p.inspecting && !p.running) { word = "Inspecting"; on = ""; tick = ""; detail = p.elements.length ? "Each box is an element as the agent last read it. Click one to copy its command." : "The agent has read no screen since this page opened."; }
   if (p.gone) { a = "idle"; word = "Disconnected"; on = ""; tick = ""; detail = "phonedriver lost this phone. It shows here again when it comes back."; }
   if (p.needs) { a = "needs"; word = "The phone needs you"; on = ""; tick = ""; detail = p.needs; }
-  else if (p.running && p.progress.startsWith(PERSON)) { a = "needs"; word = "The phone needs you"; on = ""; tick = ""; detail = p.progress.slice(PERSON.length); }
-  if (question && question.device === p.id) { a = "asks"; word = "Your agent is asking you"; on = ""; tick = ""; detail = asked(question).title; }
-  if (p.stopped) { a = "needs"; word = "The agent is stopped"; on = ""; tick = ""; detail = stoppedWhere(p.stopped) + ". Nothing reaches the phone until you resume."; }
-  if (p.yours) { a = "yours"; word = "You have the phone"; on = ""; tick = ""; detail = "The agent's calls wait until you hand it back."; }
-  else if (p.takenElsewhere) { a = "yours"; word = "A person has the phone"; on = ""; tick = ""; detail = "Taken over on another page. The agent's calls wait."; }
   p.li.dataset.activity = a;
   p.word.textContent = word;
   p.on.textContent = on;
@@ -1016,7 +851,7 @@ setInterval(() => {
 function layout() {
   const ids = [...phones.keys()].filter((id) => !phones.get(id).gone || phones.get(id).run.children.length > 1);
   const many = ids.length > 1;
-  if (many && ids.length > shownCount && !question) focused = null;
+  if (many && ids.length > shownCount) focused = null;
   shownCount = ids.length;
   document.body.dataset.many = String(many);
   if (!ids.length) document.body.dataset.view = "none";
@@ -1037,7 +872,7 @@ function layout() {
 }
 
 function ordered() {
-  const rank = (p) => ({ asks: 0, needs: 1, yours: 2, working: 3, idle: 4 })[p.li.dataset.activity] ?? 5;
+  const rank = (p) => ({ needs: 0, working: 1, idle: 2 })[p.li.dataset.activity] ?? 3;
   return [...phones.keys()].filter((id) => !phones.get(id).gone).sort((a, b) => rank(phones.get(a)) - rank(phones.get(b)));
 }
 
@@ -1064,7 +899,7 @@ function focus(id) {
   focused = id;
   layout();
   const p = phones.get(id);
-  if (p) { p.run.scrollTop = p.run.scrollHeight; p.take.focus({ preventScroll: true }); }
+  if (p) { p.run.scrollTop = p.run.scrollHeight; p.inspect.focus({ preventScroll: true }); }
 }
 
 function devices(list) {
@@ -1079,10 +914,7 @@ function devices(list) {
     p.name.textContent = d.model || d.id;
     p.meta.textContent = [d.id.replace(/^android:|^ios:/, ""), d.os].filter(Boolean).join(" · ");
     p.who.replaceChildren();
-    if (d.leased_by) {
-      if (d.leased_by.startsWith("live-")) p.who.textContent = "Held by a person on this page";
-      else p.who.append("Agent session ", el("code", "", d.leased_by));
-    }
+    if (d.leased_by) p.who.append("Agent session ", el("code", "", d.leased_by));
     p.leased = !!d.leased_by;
     p.connected = !!d.connected;
     if (d.connected && !p.viewing) view(d.id, false);
@@ -1224,18 +1056,13 @@ function action(e) {
   const hint = lines.filter((l) => l.startsWith("hint: ")).map((l) => l.slice(6)).join("\n");
   const body = lines.filter((l) => !l.startsWith("hint: "));
   let state = e.ok ? "done" : "failed", said = body[0] || "";
-  if (e.code === "needs_approval") { state = "asked"; said = "held for your answer: " + (e.what || said); }
-  else if (e.code === "handed_back") { state = "you"; said = "handed back: the call did nothing and got the screen you left"; }
   r.li.dataset.state = state;
-  if (state === "asked" || state === "you") r.line.textContent = said;
-  else {
-    const parts = split(said, [" · ", "; "]);
-    r.line.append(voice(parts[0] || "", state === "failed"));
-    if (parts.length > 1) { const tags = el("span", "tags"); for (const t of parts.slice(1)) tags.append(tagOf(t)); r.line.append(tags); }
-    const extra = body.slice(1);
-    if (extra.length) r.line.append(el("span", "more", extra.slice(0, 8).join("\n") + (extra.length > 8 ? "\n+" + (extra.length - 8) + " more lines" : "")));
-    if (hint) r.line.append(el("span", "hint", hint));
-  }
+  const parts = split(said, [" · ", "; "]);
+  r.line.append(voice(parts[0] || "", state === "failed"));
+  if (parts.length > 1) { const tags = el("span", "tags"); for (const t of parts.slice(1)) tags.append(tagOf(t)); r.line.append(tags); }
+  const extra = body.slice(1);
+  if (extra.length) r.line.append(el("span", "more", extra.slice(0, 8).join("\n") + (extra.length > 8 ? "\n+" + (extra.length - 8) + " more lines" : "")));
+  if (hint) r.line.append(el("span", "hint", hint));
   r.took.textContent = dur(e.ms || 0);
   if (e.ms >= 1500) { r.li.dataset.slow = e.ms >= 4000 ? "2" : "1"; r.li.style.setProperty("--slow", Math.min(64, Math.round(Math.log2(e.ms / 750) * 16)) + "px"); }
   if (e.at || (e.path && e.path.length)) { r.li.dataset.at = ""; r.touch = { at: e.at, path: e.path, lines: e.lines }; }
@@ -1391,7 +1218,6 @@ function lensAt(p, e, copied) {
 function hideTip(p) { p.tip.style.display = "none"; for (const i of p.boxes.children) i.classList.remove("at"); }
 function setInspect(p, on) {
   p.inspecting = on;
-  if (on && p.yours) takeOver(p, false);
   paintTools(p);
 }
 async function copy(text) {
@@ -1401,233 +1227,21 @@ async function copy(text) {
   }
 }
 
-/* teach: what the person does from here is saved as a flow that replays with no model (D231) */
-const namer = $("namer");
-const namerName = $("namer-name");
-const FLOW_NAME = /^(?!\.)[\p{L}\p{N}._-]+$/u;
-let naming = null;
-function teach(p) {
-  if (p.teaching) { send({ op: "teach", device: p.id, on: false }); return; }
-  naming = p;
-  namerName.value = "flow";
-  namerName.removeAttribute("aria-invalid");
-  namer.showModal();
-  namerName.select();
-}
-$("namer-cancel").onclick = () => namer.close();
-$("namer-form").onsubmit = (ev) => {
-  ev.preventDefault();
-  const name = namerName.value.trim();
-  if (!FLOW_NAME.test(name)) { namerName.setAttribute("aria-invalid", "true"); namerName.focus(); return; }
-  namer.close();
-  naming.teaching = name;
-  send({ op: "teach", device: naming.id, on: true, name });
-  paintTools(naming);
-  say("Teaching: each tap you make is saved as a step");
-};
-function taught(e) {
-  const p = phone(e.device || "");
-  const r = row(p, Date.now());
-  r.line.append(e.saved || e.line.trim());
-  append(p, r.li, true);
-  if (e.saved) { p.teaching = null; paintTools(p); say(e.saved); }
-}
-
-/* take over */
-function takeOver(p, on) {
-  if (on && p.inspecting) p.inspecting = false;
-  p.asked = on;
-  send({ op: "take", device: p.id, on });
-  if (!on) { p.yours = false; paintTools(p); say("You handed the phone back"); }
-}
-let typed = "", typedFor = null, typeTimer = 0;
-function flushTyped() {
-  clearTimeout(typeTimer);
-  if (typed && typedFor) send({ op: "input", device: typedFor.id, input: { kind: "text", text: typed } });
-  typed = "";
-}
-const KEYS = { Enter: "enter", Backspace: "backspace", Tab: "tab", ArrowUp: "arrow_up", ArrowDown: "arrow_down", ArrowLeft: "arrow_left", ArrowRight: "arrow_right" };
-
 function wireScreen(p) {
-  let down = null;
-  p.screen.addEventListener("pointerdown", (ev) => {
-    if (!p.yours || ev.button !== 0) return;
-    ev.preventDefault();
-    p.screen.setPointerCapture(ev.pointerId);
-    const { fx, fy } = pointIn(p, ev);
-    down = { t0: performance.now(), path: [[fx, fy, 0]], last: 0 };
-  });
   p.screen.addEventListener("pointermove", (ev) => {
-    if (p.yours && down) {
-      const t = performance.now() - down.t0;
-      if (t - down.last >= 16) { const { fx, fy } = pointIn(p, ev); down.path.push([fx, fy, Math.round(t)]); down.last = t; }
-      return;
-    }
     if (!p.inspecting || !p.size) return;
     const { fx, fy } = pointIn(p, ev);
     const e = elementAt(p, fx, fy);
     if (e !== p.lensFor) { p.lensFor = e; lensAt(p, e, false); }
   });
   p.screen.addEventListener("pointerleave", () => { if (p.inspecting) { p.lensFor = null; lensAt(p, null); } });
-  p.screen.addEventListener("pointerup", (ev) => {
-    if (!p.yours || !down) return;
-    const t = Math.round(performance.now() - down.t0);
-    const { fx, fy } = pointIn(p, ev);
-    const [x0, y0] = down.path[0];
-    let path = down.path.concat([[fx, fy, t]]);
-    const moved = Math.hypot(fx - x0, (fy - y0) * 2) > 0.015;
-    if (!moved) path = [[x0, y0, 0], [x0, y0, Math.max(t, 40)]];
-    flushTyped();
-    send({ op: "input", device: p.id, input: { kind: "touch", path } });
-    if (p.size) {
-      const pt = (q) => ({ x: q[0] * p.size.w, y: q[1] * p.size.h });
-      touch(p, moved ? { path: [pt(path[0]), pt(path[path.length - 1])] } : { at: pt(path[0]), lines: t > 450 ? ["long-pressed"] : [] }, true);
-    }
-    down = null;
-  });
   p.screen.addEventListener("click", async (ev) => {
-    if (!p.inspecting || p.yours) return;
+    if (!p.inspecting) return;
     ev.stopPropagation();
     const { fx, fy } = pointIn(p, ev);
     const e = elementAt(p, fx, fy);
     if (e && (await copy(e.tap))) { lensAt(p, e, true); say("Copied " + e.tap); }
   });
-}
-
-/* the question */
-function asked(q) {
-  if (q.category !== "files" && q.category !== "resume") {
-    return { title: 'Tap "' + q.label + '"?', said: "tap " + q.label, after: "Allow taps it once. Decline taps nothing, and the agent is told so.",
-      allowed: "Allowed. The agent taps it now.", declined: "Declined. Nothing was tapped.", log: 'tap "' + q.label + '"' };
-  }
-  const what = q.label.charAt(0).toUpperCase() + q.label.slice(1);
-  return { title: what + "?", said: q.label, after: "Allow lets it happen once. Decline stops it, and the agent is told so.",
-    allowed: "Allowed. The agent goes on now.", declined: "Declined. Nothing was done.", log: q.label };
-}
-function ask(e) {
-  if (question && question.id === e.id) return;
-  question = { id: e.id, device: e.device, label: e.label, category: e.category };
-  const words = asked(question);
-  const p = phone(e.device || "");
-  if (phones.size > 1) focus(p.id);
-  const card = el("div", "card");
-  card.setAttribute("role", "alertdialog");
-  card.setAttribute("aria-modal", "false");
-  card.setAttribute("aria-labelledby", "ask-h");
-  card.setAttribute("aria-describedby", "ask-why");
-  card.tabIndex = -1;
-  const kicker = el("p", "kicker");
-  kicker.append(el("span", "", "Your agent is asking you"), el("span", "", p.info ? p.info.model : e.device));
-  const h = el("h2", "", words.title);
-  h.id = "ask-h";
-  const app = el("p", "app", e.app ? "in " + e.app : "");
-  const why = el("p", "why", "This " + (e.why || "needs your word") + ". Nothing happens until you answer.");
-  why.id = "ask-why";
-  const list = el("ul");
-  for (const d of e.details || []) list.append(el("li", "", d));
-  const answers = el("div", "answers");
-  const no = el("button", "no");
-  no.type = "button";
-  no.innerHTML = "Decline <kbd>D</kbd>";
-  const yes = el("button", "yes");
-  yes.type = "button";
-  yes.innerHTML = "Allow <kbd>A</kbd>";
-  answers.append(no, yes);
-  const after = el("p", "after", words.after);
-  const done = el("p", "done");
-  done.setAttribute("role", "status");
-  card.append(kicker, h, app, why, list, answers, after, done);
-  const answer = (allow) => {
-    if (card.dataset.answer) return;
-    send({ op: "answer", id: e.id, allow });
-    card.dataset.answer = allow ? "allow" : "decline";
-    done.textContent = allow ? words.allowed : words.declined;
-    question.answered = allow ? "allow" : "decline";
-    setTimeout(() => settle(e.id), 1600);
-  };
-  no.onclick = () => answer(false);
-  yes.onclick = () => answer(true);
-  question.answer = answer;
-  question.card = card;
-  askBox.replaceChildren(card);
-  document.body.dataset.asking = "true";
-  showTarget(p, e.label);
-  activity(p);
-  if (namer.open) namer.close();
-  card.focus({ preventScroll: true });
-  say("Your agent is asking you: " + words.said + (e.app ? " in " + e.app : "") + "? Press A to allow or D to decline.");
-}
-function showTarget(p, label) {
-  const hit = label && p.elements.find((x) => x.line.includes('"' + label + '"'));
-  if (hit && p.size) place(p.target, p, hit.b); else p.target.style.display = "none";
-}
-function closed(e) {
-  if (!question || question.id !== e.id) return;
-  if (!question.answered) {
-    question.card.dataset.answer = "closed";
-    question.card.querySelector(".done").textContent = "The question closed without an answer from this page.";
-    setTimeout(() => settle(e.id), 1600);
-  }
-}
-function settle(id) {
-  if (!question || question.id !== id) return;
-  const p = phones.get(question.device);
-  if (p) {
-    p.target.style.display = "none";
-    const r = row(p, Date.now());
-    r.li.dataset.state = "asked";
-    const verb = { allow: "You allowed", decline: "You declined", undefined: "Nobody answered here" }[question.answered];
-    r.line.textContent = verb + ": " + asked(question).log;
-    append(p, r.li, true);
-  }
-  question = null;
-  document.body.dataset.asking = "false";
-  askBox.replaceChildren();
-  if (p) { activity(p); p.take.focus({ preventScroll: true }); }
-  roomDirty = 8;
-}
-
-function stoppedWhere(e) {
-  return (e.on === "page" ? "Stopped on this page at " : "Stopped on the phone (Volume Down twice) at ") + e.at;
-}
-
-function stopped(e) {
-  const p = phone(e.device);
-  const was = !!p.stopped;
-  p.stopped = e.stopped ? e : null;
-  if (p.stopped) {
-    p.notice.replaceChildren(el("strong", "", "The agent is stopped"), el("span", "", stoppedWhere(e)), el("span", "fix", "Nothing reaches the phone until you resume."));
-    p.notice.hidden = false;
-  } else if (!p.needs) {
-    p.notice.hidden = true;
-  }
-  if (was !== !!p.stopped) {
-    const r = row(p, e.t || Date.now());
-    r.li.dataset.state = "you";
-    r.line.textContent = p.stopped ? stoppedWhere(e) + ". The agent's calls are refused." : "The agent may go on.";
-    append(p, r.li, true);
-    say(p.stopped ? "The agent is stopped" : "The agent may go on");
-  }
-  paintTools(p);
-  layout();
-}
-
-function takeover(e) {
-  const p = phone(e.device);
-  if (e.on) {
-    p.yours = !!p.asked;
-    p.takenElsewhere = !p.asked;
-    if (p.yours) { p.inspecting = false; say("You have the phone. The agent waits. Press Escape to hand it back."); }
-  } else {
-    p.yours = false;
-    p.takenElsewhere = false;
-    p.asked = false;
-  }
-  const r = row(p, e.t || Date.now());
-  r.li.dataset.state = "you";
-  r.line.textContent = e.on ? (p.yours ? "You took the phone over. The agent's calls wait." : "A person took the phone over on another page.") : "The phone was handed back to the agent.";
-  append(p, r.li, true);
-  paintTools(p);
 }
 
 function onEvent(e) {
@@ -1637,15 +1251,8 @@ function onEvent(e) {
     case "progress": progressed(e); break;
     case "inspect": inspected(e); break;
     case "needs_user": needs(e); break;
-    case "approval": ask(e); break;
-    case "approval_closed": closed(e); break;
-    case "takeover": takeover(e); break;
-    case "taught": taught(e); break;
-    case "stopped": stopped(e); break;
     case "refused": {
       const p = phone(e.device || "");
-      if (e.op === "take") { p.asked = false; p.yours = false; paintTools(p); }
-      if (e.op === "teach") { p.teaching = null; paintTools(p); }
       const r = row(p, Date.now()); r.li.dataset.state = "failed"; r.line.append(el("span", "err", "not done "), e.message); append(p, r.li, true);
       break;
     }
@@ -1833,27 +1440,13 @@ function onBinary(buffer) {
 
 /* keys */
 document.addEventListener("keydown", (ev) => {
-  if (namer.open) return;
   const p = focused && document.body.dataset.view === "focus" ? phones.get(focused) : null;
-  if (question && !question.answered) {
-    if (ev.key === "a" || ev.key === "A") { ev.preventDefault(); question.answer(true); }
-    else if (ev.key === "d" || ev.key === "D") { ev.preventDefault(); question.answer(false); }
-    return;
-  }
-  if (p && p.yours) {
-    if (ev.key === "Escape") { ev.preventDefault(); flushTyped(); takeOver(p, false); return; }
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (KEYS[ev.key]) { ev.preventDefault(); flushTyped(); send({ op: "input", device: p.id, input: { kind: "key", key: KEYS[ev.key] } }); return; }
-    if (ev.key.length === 1) { ev.preventDefault(); typed += ev.key; typedFor = p; clearTimeout(typeTimer); typeTimer = setTimeout(flushTyped, 120); }
-    return;
-  }
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest("input, textarea")) return;
   if (ev.key === "Escape") {
     if (p && p.inspecting) setInspect(p, false);
     else if (document.body.dataset.many === "true" && document.body.dataset.view === "focus") { const was = focused; focused = null; layout(); const t = phones.get(was); if (t) t.li.focus(); }
     return;
   }
-  if (p && (ev.key === "t" || ev.key === "T")) { ev.preventDefault(); takeOver(p, true); return; }
   if (p && (ev.key === "i" || ev.key === "I")) { ev.preventDefault(); setInspect(p, !p.inspecting); return; }
   if (/^[1-9]$/.test(ev.key)) {
     const ids = ordered();

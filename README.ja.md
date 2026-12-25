@@ -85,7 +85,7 @@ Android エミュレーターを起動するか、USB デバッグを有効に�
 画面はそれぞれ、番号付きの短いリストとして届きます。これは Android エミュレーター上の Settings アプリです。
 
 ```console
-$ phonedriver snapshot
+$ phonedriver layout
 app com.android.settings (Settings)
 @e1 button "Search Settings"
 @e2 group scrollable↓
@@ -114,18 +114,6 @@ ok tapped @e24 "Dark theme"
 </p>
 
 2026 年 12 月 5 日に、Android 17 エミュレーター上で phonedriver 0.2.0 を使い、50 回の実行の中央値を `adb shell uiautomator dump`、`screencap`、`input` と比較して測定しました。差は、phonedriver がスマートフォン上で起動する小さなヘルパープロセスから生まれます。ヘルパーはアクセシビリティ接続を開いたままにします。adb は毎回、新しいプロセスを起動して XML を書き出します。HONOR X8（Android 13）では、画面の読み取りが 78.5 ms 対 2,507 ms、スクリーンショットが 16 ms 対 1,006 ms でした。[方法と生データ。](docs/bench/speed.md)
-
-## 支払う前に確認する
-
-ラベルが Pay、Buy now、Buy with GPay、Place order、Start subscription、Transfer、Delete account のいずれかのボタンをタップしようとすると、phonedriver はそのタップを保留し、Claude Code 自身のプロンプトであなたに確認します。モデルにはこの質問は見えず、答えることもできません。このようなプロンプトを表示できないクライアントでは、タップは待機し、モデルがチャットであなたに確認する必要があります。
-
-<p align="center"><img alt="phonedriver が dominos.co.uk の Buy with GPay をタップしてよいか確認した後の Claude Code。人間が拒否し、Claude は注文されておらず、課金もされていないと報告しています。" src=".github/assets/demo-poster.png" width="100%"></p>
-
-Allow、Allow for this session、Decline から選びます。確認なしでエージェントを実行したい場合は、その旨をエージェントへの指示に書くと、エージェントは `autonomous: true` を渡します。`PHONEDRIVER_GUARD=off` でこのチェックを無効にすることもできます。
-
-このチェックは、英語、スペイン語、ポルトガル語、フランス語、ドイツ語、イタリア語、オランダ語、日本語、中国語（簡体字）、韓国語、ヒンディー語のボタンラベルを読み取ります。アイコンだけの支払いボタンや、それ以外の言語のラベルのボタンは検出できません。デフォルトでは、支払いとアカウントの削除について確認します。さらに多くの操作で確認したい場合は、`PHONEDRIVER_ASK` に `send`（Send、Reply、Post、Share）、`delete`（Delete、Remove、Clear all）、`install`（Install、Uninstall）のいずれかを設定します。例: `PHONEDRIVER_ASK=send,delete`。プロンプトには、どの種類のタップかが表示されます。
-
-モデルは、パスワード欄やワンタイムコード欄にプレーンテキストを入力できません。`secret` を使うよう伝えるエラーが返ります。`secret` を使うと、テキストはログやトレースに残りません。iOS シミュレーターの Web ページのパスワード欄は、デーモンを `PHONEDRIVER_SIM_SECRET_KEYS=1` で実行した場合にのみ secret を受け付け、その場合はキー入力になります。
 
 ## 対応デバイス
 
@@ -185,7 +173,7 @@ phonedriver はテレメトリーを送信しません。GitHub からの最初�
 
 **iPhone でも動きますか?** はい。Xcode を入れた Mac から、シミュレーターでも、iPhone や iPad でも動きます。`phonedriver ios setup` が Apple developer team でランナーに署名し、`phonedriver wifi on` でケーブルを抜けます。
 
-**エージェントはこれで買い物ができますか?** あなたの返答なしにはできません。ただし、自律的に実行するよう指示した場合は除きます。[支払う前に確認する](#支払う前に確認する) をご覧ください。
+**エージェントはこれで買い物ができますか?** はい。phonedriver には承認ゲートがなく、アプリの UI が許す操作はエージェントが実行できます。重要な場合はエミュレーターまたは予備の端末で実行してください。
 
 **仕事で使えますか?** はい。AGPL-3.0 なので、自由に使えます。変更して、ネットワークサービスとして他の人に提供する場合は、変更を公開する必要があります。
 

@@ -11,9 +11,9 @@ use phonedriver_core::device::{AppId, ClockSample, LogRequest, VideoUnit};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, watch};
 
+use super::Daemon;
 use super::actor::{CRASH_MARGIN, Held};
 use super::rpc::RpcError;
-use super::{Daemon, DeviceSource};
 
 /// How far back the ring's video, frame measurements and the screens calls left reach. Video reaches further, to the
 /// keyframe the oldest kept picture decodes from.

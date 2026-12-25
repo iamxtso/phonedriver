@@ -42,28 +42,8 @@ struct State {
     host: String,
     origin: String,
     socket: PathBuf,
-    /// The daemon's human token (decision D1160), as last read from `human_file`.
-    human: Mutex<String>,
-    /// Where the daemon keeps it: read again for each page, so a daemon that restarted is answered with its new token.
-    human_file: Option<PathBuf>,
     /// The one used last is at the back.
     tokens: Mutex<VecDeque<String>>,
-    /// Where a flow taught on the page is saved: the folder `live` was started in.
-    folder: PathBuf,
-}
-
-impl State {
-    /// The daemon's human token for a page that just connected: `human_file` read again, or the last token read
-    /// when it cannot be.
-    fn human(&self) -> String {
-        let mut kept = self.human.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(file) = &self.human_file
-            && let Ok(token) = std::fs::read_to_string(file)
-        {
-            *kept = token.trim().to_string();
-        }
-        kept.clone()
-    }
 }
 
 pub fn random_hex() -> String {
@@ -90,14 +70,6 @@ pub fn run(port: u16, notify_link: bool) -> ExitCode {
             eprintln!("error: {}", e.message());
             return ExitCode::from(1);
         }
-        let token = crate::daemon::human::file(&crate::daemon::socket::home());
-        let human = match std::fs::read_to_string(&token) {
-            Ok(t) => t.trim().to_string(),
-            Err(e) => {
-                eprintln!("error: cannot read {}: {e}", token.display());
-                return ExitCode::from(1);
-            }
-        };
         let listener = match TcpListener::bind(("127.0.0.1", port)).await {
             Ok(l) => l,
             Err(e) => {
@@ -126,21 +98,7 @@ pub fn run(port: u16, notify_link: bool) -> ExitCode {
                 }
             },
         };
-        let folder = match std::env::current_dir() {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("error: {e}");
-                return ExitCode::from(1);
-            }
-        };
-        let served = serve_with(
-            listener,
-            crate::daemon::socket::socket_path(),
-            key,
-            human,
-            Some(token),
-            folder,
-        );
+        let served = serve_with(listener, crate::daemon::socket::socket_path(), key);
         let code = tokio::select! {
             r = served => match r {
                 Err(e) => {
@@ -198,44 +156,18 @@ async fn interrupted() {
 }
 
 /// Serves the page on `listener` (a loopback address) until the listener fails.
-pub async fn serve(
-    listener: TcpListener,
-    socket: PathBuf,
-    key: String,
-    human: String,
-) -> io::Result<()> {
-    serve_in(listener, socket, key, human, std::env::current_dir()?).await
+pub async fn serve(listener: TcpListener, socket: PathBuf, key: String) -> io::Result<()> {
+    serve_with(listener, socket, key).await
 }
 
-/// `serve`, saving the flows taught on the page in `folder`.
-pub async fn serve_in(
-    listener: TcpListener,
-    socket: PathBuf,
-    key: String,
-    human: String,
-    folder: PathBuf,
-) -> io::Result<()> {
-    serve_with(listener, socket, key, human, None, folder).await
-}
-
-async fn serve_with(
-    listener: TcpListener,
-    socket: PathBuf,
-    key: String,
-    human: String,
-    human_file: Option<PathBuf>,
-    folder: PathBuf,
-) -> io::Result<()> {
+async fn serve_with(listener: TcpListener, socket: PathBuf, key: String) -> io::Result<()> {
     let port = listener.local_addr()?.port();
     let state = Arc::new(State {
         key,
         host: format!("127.0.0.1:{port}"),
         origin: format!("http://127.0.0.1:{port}"),
         socket,
-        human: Mutex::new(human),
-        human_file,
         tokens: Mutex::default(),
-        folder,
     });
     loop {
         let (stream, peer) = listener.accept().await?;
@@ -490,16 +422,11 @@ async fn watch(state: &State, stream: TcpStream) {
             return;
         }
     };
-    let Ok(answers) = Client::connect_to_as(&state.socket, &format!("{session}-a"), "live").await
-    else {
-        return;
-    };
-    let human = state.human();
-    let Ok(state_now) = daemon.call("watch", json!({"human": human})).await else {
+    let Ok(state_now) = daemon.call("watch", json!({})).await else {
         return;
     };
     let mut first = vec![json!({"kind": "devices", "devices": state_now["devices"]})];
-    for key in ["recent", "inspect", "approvals", "stopped"] {
+    for key in ["recent", "inspect"] {
         for event in state_now[key].as_array().into_iter().flatten() {
             let mut event = event.clone();
             if key == "recent" {
@@ -562,13 +489,6 @@ async fn watch(state: &State, stream: TcpStream) {
             }
         }
     });
-    let person = person(
-        answers,
-        control.clone(),
-        state.socket.clone(),
-        state.folder.clone(),
-        human,
-    );
     let mut views = Screens::default();
     let show = |views: &mut Screens, device: &str, attach: bool| {
         let no = views.number();
@@ -599,16 +519,7 @@ async fn watch(state: &State, stream: TcpStream) {
                 let Ok(ask) = serde_json::from_str::<Value>(&text) else {
                     continue;
                 };
-                if matches!(
-                    ask["op"].as_str(),
-                    Some("answer" | "take" | "input" | "teach" | "stop" | "resume")
-                ) {
-                    if person.try_send(ask).is_err() {
-                        let _ = control
-                            .send(ws::text(&json!({"kind": "busy"}).to_string()))
-                            .await;
-                    }
-                } else if let Some(device) = ask["device"].as_str() {
+                if let Some(device) = ask["device"].as_str() {
                     match ask["op"].as_str() {
                         Some("view") => show(&mut views, device, ask["attach"] == true),
                         Some("keyframe") => {
@@ -692,189 +603,6 @@ impl Screens {
     }
 }
 
-/// What the person does on the page, in order, on a connection of its own, so a long drag never holds up the screen
-/// or the events: answers to questions, taking a phone over and handing it back, touches, text and keys on it, and
-/// stopping the agent and letting it go on (decisions D170, D172, D240). The connection closes with the page, and the daemon hands back what it had taken.
-fn person(
-    mut daemon: Client,
-    out: tokio::sync::mpsc::Sender<Vec<u8>>,
-    socket: PathBuf,
-    folder: PathBuf,
-    human: String,
-) -> tokio::sync::mpsc::Sender<Value> {
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<Value>(64);
-    let as_person = move |mut p: Value| {
-        p["human"] = json!(human);
-        p
-    };
-    tokio::spawn(async move {
-        let mut taught: HashSet<String> = HashSet::new();
-        while let Some(ask) = rx.recv().await {
-            let device = ask["device"].clone();
-            let done = match ask["op"].as_str() {
-                Some("teach") if ask["on"] == true => {
-                    let session = daemon.session().to_string();
-                    match teach(
-                        &socket,
-                        &session,
-                        &device,
-                        &ask["name"],
-                        &folder,
-                        out.clone(),
-                    ) {
-                        Ok(()) => {
-                            taught.insert(device.as_str().unwrap_or_default().to_string());
-                            Ok(json!({}))
-                        }
-                        Err(e) => Err(e),
-                    }
-                }
-                Some("teach") => {
-                    taught.remove(device.as_str().unwrap_or_default());
-                    daemon
-                        .call("teach", json!({"device": device, "stop": true}))
-                        .await
-                }
-                Some("answer") => {
-                    daemon
-                        .call(
-                            "approval_answer",
-                            as_person(json!({"id": ask["id"], "allow": ask["allow"] == true})),
-                        )
-                        .await
-                }
-                Some("stop") => {
-                    daemon
-                        .call("stop", json!({"device": device, "at": ask["at"]}))
-                        .await
-                }
-                Some("resume") => {
-                    daemon
-                        .call(
-                            "resume",
-                            as_person(json!({"device": device, "how": "page"})),
-                        )
-                        .await
-                }
-                Some("take") => {
-                    daemon
-                        .call(
-                            "takeover",
-                            as_person(json!({"device": device, "on": ask["on"] == true})),
-                        )
-                        .await
-                }
-                _ => {
-                    daemon
-                        .call(
-                            "person",
-                            as_person(json!({"device": device, "input": ask["input"]})),
-                        )
-                        .await
-                }
-            };
-            if let Err(e) = done {
-                let said = json!({"kind": "refused", "device": device, "op": ask["op"], "message": e.message()});
-                if out.send(ws::text(&said.to_string())).await.is_err() {
-                    break;
-                }
-            }
-        }
-        for device in taught {
-            let _ = daemon
-                .call(
-                    "teach",
-                    json!({"device": device, "stop": true, "discard": true}),
-                )
-                .await;
-        }
-    });
-    tx
-}
-
-/// Starts teaching `device` from the page, in the session that holds it taken over (decision D231): each step goes
-/// to the page as it is read, and when the teaching ends the flow is saved as `<name>.steps` in `folder`, as the
-/// command line saves it, and the page is told where.
-fn teach(
-    socket: &std::path::Path,
-    session: &str,
-    device: &Value,
-    name: &Value,
-    folder: &std::path::Path,
-    out: tokio::sync::mpsc::Sender<Vec<u8>>,
-) -> Result<(), crate::client::Failure> {
-    let name = name
-        .as_str()
-        .map(str::trim)
-        .filter(|n| {
-            !n.is_empty()
-                && n.len() <= 64
-                && n.chars()
-                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
-                && !n.starts_with('.')
-        })
-        .ok_or_else(|| {
-            crate::client::Failure::Local(
-                "a flow is saved under a name of letters, digits, `-`, `_` and `.`".into(),
-            )
-        })?;
-    let file = folder.join(format!("{name}.steps"));
-    let (socket, session, device) = (socket.to_path_buf(), session.to_string(), device.clone());
-    tokio::spawn(async move {
-        let tell = |said: Value| {
-            let out = out.clone();
-            async move {
-                let _ = out.send(ws::text(&said.to_string())).await;
-            }
-        };
-        let mut client = match Client::connect_to_as(&socket, &session, "teach").await {
-            Ok(c) => c,
-            Err(e) => {
-                tell(json!({"kind": "refused", "device": device, "op": "teach", "message": e.message()})).await;
-                return;
-            }
-        };
-        let (lines, mut said) = tokio::sync::mpsc::unbounded_channel::<String>();
-        let forward = {
-            let out = out.clone();
-            let device = device.clone();
-            tokio::spawn(async move {
-                while let Some(line) = said.recv().await {
-                    let e = json!({"kind": "taught", "device": device, "line": line});
-                    let _ = out.send(ws::text(&e.to_string())).await;
-                }
-            })
-        };
-        let with = |mut p: Value| {
-            p["device"] = device.clone();
-            p
-        };
-        let r = client
-            .call_with("teach", with(json!({"page": true})), |line| {
-                let _ = lines.send(line.to_string());
-            })
-            .await;
-        drop(lines);
-        let _ = forward.await;
-        let saved = match r {
-            Ok(r) => {
-                let steps = r["steps"].as_array().cloned().unwrap_or_default();
-                crate::commands::save_taught(&mut client, &with, &file, steps, &r, false).await
-            }
-            Err(e) => Err(e),
-        };
-        tell(match saved {
-            Ok(line) => json!({"kind": "taught", "device": device, "saved": line}),
-            Err(e) => {
-                json!({"kind": "refused", "device": device, "op": "teach", "message": e.message()})
-            }
-        })
-        .await;
-    });
-    Ok(())
-}
-
-/// One screen for a page: asks the daemon for it and turns what comes back into frames for the page.
 async fn view(
     socket: PathBuf,
     device: String,

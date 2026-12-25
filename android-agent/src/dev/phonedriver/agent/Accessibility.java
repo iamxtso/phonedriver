@@ -543,7 +543,7 @@ final class Accessibility {
     }
 
     // A window drawn over the node takes the action's effect elsewhere: the shade, a dialog of another app, an overlay,
-    // the keyboard. The system's edge bars are not part of a read and are left out, as they are of `windowOutside`.
+    // the keyboard. The system's edge bars are not part of a read and are left out, as they are of `isEdgeBar`.
     private static boolean covered(List<AccessibilityWindowInfo> windows, int own, Rect b) {
         int layer = 0;
         for (AccessibilityWindowInfo w : windows) {
@@ -583,6 +583,7 @@ final class Accessibility {
         private int[] windowIds = new int[8];
         private int[] counts = new int[8];
         private int windows;
+        private boolean edgeBars;
 
         private void start() {
             unmade.clear();
@@ -658,11 +659,16 @@ final class Accessibility {
     // that. Opening and closing the notification shade is a window change, and it repairs the connection. It is
     // tried once per connection, because a hollow tree is also what a dark screen looks like.
     static Read tree(DisplayInfo di) throws Exception {
+        return tree(di, false);
+    }
+
+    static Read tree(DisplayInfo di, boolean edgeBars) throws Exception {
         clearCache();
         Lane lane = Lane.here();
         lane.screenW = di.getSize().getWidth();
         lane.screenH = di.getSize().getHeight();
         Read read = new Read();
+        read.edgeBars = edgeBars;
         read(lane, read);
         if (dark()) {
             return read;
@@ -684,6 +690,11 @@ final class Accessibility {
         }
         waitedWebViews.addAll(pending);
         return read;
+    }
+
+    static JSONObject layoutTree() throws Exception {
+        DisplayInfo di = ServiceManager.getDisplayManager().getDisplayInfo(Hidden.displayId());
+        return tree(di, true).tree;
     }
 
     // An agent can end between the kick's two calls: a reset of the adb connection ends it, and the shade stayed over
@@ -778,6 +789,19 @@ final class Accessibility {
         return false;
     }
 
+    /**
+     * Waits until the UI has been idle for 500 ms, or fails after {@code timeoutMs} while something keeps producing
+     * layout work. Mirrors the Android CLI's default idle wait for `layout`; `--no-idle` skips this call.
+     */
+    static void waitForIdle(long timeoutMs) throws Exception {
+        try {
+            automation.waitForIdle(IDLE_QUIET_MS, timeoutMs);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new IllegalStateException("Could not obtain idle state: the UI did not settle within " + timeoutMs
+                    + " ms; pass --no-idle to read the layout as it is");
+        }
+    }
+
     static void allowKick() {
         kicked = false;
         afterWake = true;
@@ -806,7 +830,7 @@ final class Accessibility {
             if (covers) {
                 b.offsetTo(0, 0);
             }
-            window(windows, nodes, lane, read, arrived.getWindowId(), "application", null, layer + 1, b, arrived);
+            window(windows, nodes, lane, read, arrived.getWindowId(), "application", null, layer + 1, b, arrived, true, true);
             Json.put(windows.optJSONObject(0), "arriving", true);
         }
         for (AccessibilityWindowInfo w : listed) {
@@ -817,7 +841,9 @@ final class Accessibility {
                     statusBar = b.bottom;
                 }
                 bars.add(w.getId());
-                continue;
+                if (!read.edgeBars) {
+                    continue;
+                }
             }
             if (covers && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
                 continue;
@@ -825,7 +851,8 @@ final class Accessibility {
             AccessibilityNodeInfo root = Build.VERSION.SDK_INT >= 33
                     ? w.getRoot(PREFETCH)
                     : w.getRoot();
-            window(windows, nodes, lane, read, w.getId(), windowType(w.getType()), w.getTitle(), w.getLayer(), b, root);
+            window(windows, nodes, lane, read, w.getId(), windowType(w.getType()), w.getTitle(), w.getLayer(), b, root,
+                    w.isActive(), w.isFocused());
         }
         lane.barWindows = bars;
         JSONObject tree = Json.put(Json.put(new JSONObject(), "windows", windows), "nodes", nodes);
@@ -836,14 +863,21 @@ final class Accessibility {
     }
 
     private static void window(JSONArray windows, JSONArray nodes, Lane lane, Read read, int id, String type,
-            CharSequence title, int layer, Rect bounds, AccessibilityNodeInfo root) {
+            CharSequence title, int layer, Rect bounds, AccessibilityNodeInfo root, boolean active, boolean focused) {
         JSONObject wj = new JSONObject();
         Json.put(wj, "id", id);
         Json.put(wj, "type", type);
         if (root != null && root.getPackageName() != null) {
             Json.put(wj, "package", root.getPackageName().toString());
-        } else if (title != null) {
+        }
+        if (title != null && title.length() > 0) {
             Json.put(wj, "title", title.toString());
+        }
+        if (active) {
+            Json.put(wj, "active", true);
+        }
+        if (focused) {
+            Json.put(wj, "focused", true);
         }
         Json.put(wj, "layer", layer);
         Json.put(wj, "bounds", rect(bounds));
@@ -887,32 +921,6 @@ final class Accessibility {
                 && (b.top == 0 || b.bottom == Lane.here().screenH);
     }
 
-    /**
-     * True when a window the daemon did not check a touch against has appeared since (decision D517): any window
-     * outside `approved` (window ids) except the keyboard, the accessibility service's overlays and an edge bar. Reads
-     * only the window list, which is in this process, so it costs no round trip.
-     */
-    static boolean windowOutside(JSONArray approved) {
-        java.util.Set<Integer> ok = new java.util.HashSet<>();
-        for (int i = 0; i < approved.length(); i++) {
-            ok.add(approved.optInt(i));
-        }
-        for (AccessibilityWindowInfo w : displayWindows()) {
-            int type = w.getType();
-            if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
-                    || type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
-                    || ok.contains(w.getId())) {
-                continue;
-            }
-            Rect b = new Rect();
-            w.getBoundsInScreen(b);
-            if (!edgeBarShape(w, b)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static boolean isEdgeBar(AccessibilityWindowInfo w, Rect b) {
         if (!edgeBarShape(w, b)) {
             return false;
@@ -940,6 +948,7 @@ final class Accessibility {
     }
 
     // Decision D1205: the same limit as `raw::MAX_NODES` on the host. A tree past it is cut and says so.
+    private static final long IDLE_QUIET_MS = 500;
     private static final int MAX_NODES = 10000;
     private static boolean tooLarge;
 
@@ -1106,6 +1115,9 @@ final class Accessibility {
         if (n.isChecked()) f.append('C');
         if (n.isEnabled()) f.append('e');
         if (n.isEditable()) f.append('E');
+        if (n.isClickable()) f.append('k');
+        if (n.isLongClickable()) f.append('l');
+        if (n.isFocusable()) f.append('f');
         if (n.isFocused()) f.append('F');
         if (n.isSelected()) f.append('s');
         if (n.isPassword()) f.append('P');

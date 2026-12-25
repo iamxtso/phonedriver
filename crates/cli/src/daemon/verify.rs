@@ -205,7 +205,7 @@ impl Verify {
             return Some(Unverified {
                 shows: "no text field is on screen".into(),
                 hint:
-                    "the screen moved away from the field; `phonedriver snapshot` shows what is there"
+                    "the screen moved away from the field; `phonedriver layout` shows what is there"
                         .into(),
                 wrong: false,
             });
@@ -223,7 +223,7 @@ impl Verify {
             let ok = matches!(&self.expect, Expect::Exactly(t) if t.is_empty());
             return (!ok).then(|| Unverified {
                 shows: format!("{name} shows no text"),
-                hint: "the text may not have landed (type again, or `--mode keys`), or the field does not expose its text; `phonedriver screenshot` shows what it displays".into(),
+                hint: "the text may not have landed (type again, or `--mode keys`), or the field does not expose its text; `phonedriver screen capture` shows what it displays".into(),
                 wrong: false,
             });
         };
@@ -290,7 +290,7 @@ impl Verify {
         } else if !typed.is_empty() && is_subsequence(value, &want) {
             "the field dropped some characters: it accepts only some kinds (digits, for one)".into()
         } else if typed.is_empty() {
-            "the field would not clear; `phonedriver snapshot` shows what it holds".into()
+            "the field would not clear; `phonedriver layout` shows what it holds".into()
         } else {
             "the field holds other text than typed: it may reformat what it receives or have taken input from elsewhere".into()
         };

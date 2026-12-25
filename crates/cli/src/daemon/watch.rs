@@ -6,36 +6,27 @@
 //! anyone was watching.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::broadcast;
 
 use super::rpc::RpcError;
 
 const EVENTS: usize = 256;
 /// How many ended calls of each device a page opened later is shown (decision D174).
 pub const KEPT: usize = 30;
-/// How long a question on the page stays open before it counts as unanswered.
-const ASK_LIMIT: Duration = Duration::from_secs(10 * 60);
-const GONE_CHECK: Duration = Duration::from_millis(500);
 pub const DEVICE_POLL: Duration = Duration::from_millis(500);
 
 pub struct Watchers {
     events: broadcast::Sender<Arc<Value>>,
     actions: AtomicU64,
-    asked: Mutex<HashMap<String, Asked>>,
     /// Which published screen each device's watchers were last sent for the inspector.
     inspected: Mutex<HashMap<String, std::sync::Weak<phonedriver_core::render::Rendered>>>,
     /// The last `KEPT` ended calls of each device, as a watcher was or would have been told them.
     kept: Mutex<HashMap<String, std::collections::VecDeque<Value>>>,
-}
-
-struct Asked {
-    event: Value,
-    answer: oneshot::Sender<bool>,
 }
 
 impl Default for Watchers {
@@ -43,20 +34,10 @@ impl Default for Watchers {
         Watchers {
             events: broadcast::channel(EVENTS).0,
             actions: AtomicU64::new(0),
-            asked: Mutex::default(),
             inspected: Mutex::default(),
             kept: Mutex::default(),
         }
     }
-}
-
-/// What came of a question put to the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answer {
-    Allow,
-    Decline,
-    /// No page was open, every page closed, or nobody answered in ten minutes.
-    Nobody,
 }
 
 impl Watchers {
@@ -112,83 +93,6 @@ impl Watchers {
 
     pub fn next_action(&self) -> u64 {
         self.actions.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    /// The questions waiting for an answer, for a watcher that just arrived.
-    pub fn open(&self) -> Vec<Value> {
-        self.asked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .map(|a| a.event.clone())
-            .collect()
-    }
-
-    /// Shows `question` on every page and waits for a person's answer (decision D170). Its id is random and goes only
-    /// to watchers: nothing but a page that was told it can answer it. It ends when it is answered, when `pages`
-    /// (the open connections that may answer) falls to none, after ten minutes, or when the call that asked is dropped.
-    /// A watcher that is not a page keeps nothing open.
-    pub async fn ask(&self, device: &str, mut question: Value, pages: &AtomicUsize) -> Answer {
-        let gone = || !self.watching() || pages.load(Ordering::SeqCst) == 0;
-        if gone() {
-            return Answer::Nobody;
-        }
-        let id = crate::live::random_hex();
-        question["kind"] = json!("approval");
-        question["id"] = json!(id);
-        question["device"] = json!(device);
-        let (tx, mut rx) = oneshot::channel();
-        self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(
-            id.clone(),
-            Asked {
-                event: question.clone(),
-                answer: tx,
-            },
-        );
-        let open = Open {
-            watchers: self,
-            id: &id,
-        };
-        self.tell(question);
-        let limit = tokio::time::sleep(ASK_LIMIT);
-        tokio::pin!(limit);
-        let answer = loop {
-            tokio::select! {
-                got = &mut rx => break got.map_or(Answer::Nobody, |allow| if allow { Answer::Allow } else { Answer::Decline }),
-                () = &mut limit => break Answer::Nobody,
-                () = tokio::time::sleep(GONE_CHECK) => if gone() { break Answer::Nobody },
-            }
-        };
-        drop(open);
-        answer
-    }
-
-    /// A person's answer from a page. False when no such question is open.
-    pub fn answer(&self, id: &str, allow: bool) -> bool {
-        let asked = self
-            .asked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        asked.is_some_and(|a| a.answer.send(allow).is_ok())
-    }
-}
-
-/// A question on the page, taken down when its call ends however it ends.
-struct Open<'a> {
-    watchers: &'a Watchers,
-    id: &'a str,
-}
-
-impl Drop for Open<'_> {
-    fn drop(&mut self) {
-        self.watchers
-            .asked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(self.id);
-        self.watchers
-            .tell(json!({"kind": "approval_closed", "id": self.id}));
     }
 }
 
@@ -259,7 +163,6 @@ pub fn on_a_device(method: &str) -> bool {
             | "files"
             | "camera"
             | "location"
-            | "resume"
     )
 }
 

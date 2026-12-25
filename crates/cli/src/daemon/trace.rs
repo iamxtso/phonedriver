@@ -333,17 +333,6 @@ pub(super) fn sanitize(method: &str, params: &Value, full: bool) -> Value {
                 p["set"] = length("text_len", &s);
             }
         }
-        "approval_ask" => {
-            p = json!({"category": p["category"]});
-        }
-        "person" => {
-            if let Some(t) = p["input"].get("text").cloned() {
-                p["input"]["text"] = length("text_len", &t);
-            }
-        }
-        "approval_answer" => {
-            p = json!({"allow": p["allow"]});
-        }
         "mask" => {
             if let Some(s) = p.get("text").cloned() {
                 p["text"] = length("text_len", &s);
@@ -364,9 +353,6 @@ const KEPT_AS_SENT: &[&str] = &[
     "video",
     "why",
     "watch",
-    "stop",
-    "resume",
-    "takeover",
     "shutdown",
     "devices",
     "farm_up",
@@ -383,6 +369,8 @@ const KEPT_AS_SENT: &[&str] = &[
     "release",
     "snapshot",
     "screenshot",
+    "layout",
+    "screen",
     "heal",
     "apps",
     "app",

@@ -4,8 +4,6 @@ use super::*;
 use crate::daemon::checkpoints::{self, Meta};
 use crate::wire::CheckpointParams;
 
-const WHOLE_PHONE: &str = "a phone's whole state cannot be saved, only an Android emulator's";
-
 impl Actor {
     pub(super) async fn checkpoint(
         &mut self,
@@ -38,22 +36,9 @@ impl Actor {
         }
     }
 
-    /// An app whose data is read or replaced: on a phone only one phonedriver installed.
-    async fn app_for_data(&mut self, query: &str, what: &str) -> Result<App, Error> {
+    async fn app_for_data(&mut self, query: &str) -> Result<App, Error> {
         let device = self.device()?;
-        let app = self.app_named(&*device, query).await?;
-        if self.physical() && !self.installed_by_us(&*device, &app.id).await? {
-            return Err(Error::Refused {
-                detail: format!(
-                    concat!(
-                        "{}: phonedriver did not install this app on this physical device, or it was installed again since, so it will not save or replace its data",
-                        own_app_hint!()
-                    ),
-                    what
-                ),
-            });
-        }
-        Ok(app)
+        self.app_named(&*device, query).await
     }
 
     async fn save_app_data(
@@ -63,7 +48,6 @@ impl Actor {
         asked: Option<String>,
     ) -> Result<Value, Error> {
         let device = self.device()?;
-        let phone = asked.is_none() && self.physical();
         let query = match asked {
             Some(app) => app,
             None => device
@@ -71,31 +55,10 @@ impl Actor {
                 .await?
                 .map(|front| front.0)
                 .ok_or_else(|| Error::Refused {
-                    detail: if phone {
-                        format!("{WHOLE_PHONE}; name with `app` the app whose data to save, one phonedriver installed")
-                    } else {
-                        "no app is in front to save; name one with `app`".into()
-                    },
+                    detail: "no app is in front to save; name one with `app`".into(),
                 })?,
         };
-        let app = match self.app_for_data(&query, "checkpoint").await {
-            Err(Error::Refused { .. } | Error::NoApp { .. }) if phone => {
-                let shown = self
-                    .app_named(&*device, &query)
-                    .await
-                    .map_or_else(|_| query.clone(), |app| app.name);
-                return Err(Error::Refused {
-                    detail: format!(
-                        concat!(
-                            "{}, and phonedriver did not install the app in front, {}; name with `app` an app it installed",
-                            own_app_hint!()
-                        ),
-                        WHOLE_PHONE, shown
-                    ),
-                });
-            }
-            found => found?,
-        };
+        let app = self.app_for_data(&query).await?;
         let began = Instant::now();
         let _ = device.app_op(AppOp::Stop, &app.id).await;
         let staged = checkpoints::staging(&self.home, &self.id, name);
@@ -172,7 +135,7 @@ impl Actor {
         let id = meta.app.clone().ok_or_else(|| Error::Refused {
             detail: format!("the checkpoint \"{name}\" holds no app's data"),
         })?;
-        let app = self.app_for_data(&id, "rewind").await?;
+        let app = self.app_for_data(&id).await?;
         let device = self.device()?;
         let began = Instant::now();
         let _ = device.app_op(AppOp::Stop, &app.id).await;
@@ -253,14 +216,6 @@ impl Actor {
         name: &str,
         meta: Meta,
     ) -> Result<Value, Error> {
-        if self.physical() {
-            return Err(Error::Refused {
-                detail: format!(
-                    "{} is a phone: only an emulator can put its whole state back, and a phone is the person's",
-                    self.id
-                ),
-            });
-        }
         let display = self.live.as_ref().map(|l| l.display).unwrap_or_default();
         let began = Instant::now();
         self.device()?

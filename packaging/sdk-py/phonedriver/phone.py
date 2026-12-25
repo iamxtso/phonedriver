@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -61,11 +62,6 @@ def _call_timeout(verb: str, given: Optional[float] = None) -> float:
     return _LONG_TIMEOUT if verb in _LONG else _CALL_TIMEOUT
 
 
-def _app_scope(listed: str) -> str:
-    apps = sorted({a.strip() for a in listed.split(",") if a.strip()})
-    return ",".join(apps) if apps or not listed.strip() else listed
-
-
 class Phone(Verbs):
     """A device, driven by one session of the phonedriver daemon. Its lease ends when `close()` runs or the process dies.
 
@@ -93,7 +89,7 @@ class Phone(Verbs):
         self.device = device or merged.get("PHONEDRIVER_DEVICE") or None
         self._last_shot: Optional[Tuple[Optional[str], bytes]] = None
         self._call_timeout = call_timeout
-        self._daemon = Session(self._binary, _app_scope(merged.get("PHONEDRIVER_APP_SCOPE", "")), _call_timeout("", call_timeout))
+        self._daemon = Session(self._binary, _call_timeout("", call_timeout))
 
     @classmethod
     def connect(cls, device: Optional[str] = None, **options: Any) -> "Phone":
@@ -111,7 +107,7 @@ class Phone(Verbs):
         """A verb by its name with the options as the server's tools name them, or any method of the daemon."""
         args = dict(args or {})
         spec = SPECS.get(name)
-        if spec and spec["tool"] == name:
+        if spec:
             unknown = next((k for k in args if k != "device" and k not in spec["takes"]), None)
             if unknown is not None:
                 raise refuse(f"`{name}` takes no `{unknown}`")
@@ -147,11 +143,41 @@ class Phone(Verbs):
             return self._along_path(args, timeout)
         if verb == "screenshot" and args.get("compare"):
             return self._compared(args, timeout)
+        if verb == "screen" and (
+            args.get("command") == "resolve"
+            or (args.get("command") is None and (args.get("screenshot") is not None or args.get("string") is not None))
+        ):
+            command: Command = (
+                [
+                    "screen",
+                    "resolve",
+                    "--screenshot",
+                    str(args.get("screenshot") or ""),
+                    "--string",
+                    str(args.get("string") or ""),
+                ],
+                [],
+            )
+            ran = self._command(command, args, timeout)
+            if ran.returncode != 0:
+                raise failure(ran)
+            text = ran.stdout.rstrip()
+            return Reply(text, {"text": text})
         method = ""
         data: Any = None
         for method, params in plan(verb, args, Context(self._binary.env, self._binary.cwd, self.device)):
             data = self._send(method, params, timeout)
         kind = SPECS[verb]["reply"]
+        if verb == "layout":
+            raw = data.get("json", "") if isinstance(data, dict) else ""
+            if args.get("pretty"):
+                try:
+                    raw = json.dumps(json.loads(raw), indent=2, ensure_ascii=False)
+                except ValueError:
+                    pass
+            return Reply(str(raw), data)
+        if verb == "screen":
+            return self._screen(args, data)
         if kind == "snapshot":
             return snapshot_of(data) if method == "snapshot" else snapshot_of(data, text_of(method, data))
         if kind == "elements":
@@ -181,6 +207,26 @@ class Phone(Verbs):
         if kind == "record":
             return Recording(text_of(method, data), data)
         return Reply(text_of(method, data), data)
+
+    def _screen(self, a: Dict[str, Any], data: Dict[str, Any]) -> Screenshot:
+        png = base64.b64decode(data.get("png") or "")
+        output = a.get("output")
+        wanted = output if isinstance(output, str) and os.path.isabs(output) else os.path.join(self._binary.cwd, str(output or "screenshot.png"))
+        path = os.path.join(wanted, "screenshot.png") if os.path.isdir(wanted) else wanted
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(png)
+        texts: List[str] = [str(w) for w in data.get("warnings") or []]
+        for file in data.get("debug") or []:
+            debug_path = os.path.join(os.path.dirname(path), "debug", str(file.get("name") or ""))
+            os.makedirs(os.path.dirname(debug_path), exist_ok=True)
+            with open(debug_path, "wb") as f:
+                f.write(base64.b64decode(file.get("png") or ""))
+            texts.append(f"{file.get('description') or ''} written to {debug_path}")
+        texts.append(f"Screenshot written to {path}")
+        return Screenshot("\n".join(texts), data, png, int(data.get("width") or 0), int(data.get("height") or 0))
 
     def _send(self, method: str, params: Dict[str, Any], timeout: Optional[float] = None) -> Any:
         data = self._daemon.request(method, params, timeout)

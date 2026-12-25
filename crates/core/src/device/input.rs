@@ -38,18 +38,14 @@ pub trait DeviceInput: DeviceCore {
     async fn gesture(&self, g: Gesture) -> Result<()>;
     /// Performs the platform's own long click on `target`, a node of `app`'s screen that a caller resolved from a read
     /// it holds (decision D1328). No touch is sent and nothing falls back to one: a device that cannot ask its platform
-    /// for a node refuses with `Unsupported` rather than tapping where the node is. The caller keeps the guards above
-    /// this — the approval guard, the aim, the settle whose diff reads the effect — and the device answers once.
+    /// for a node refuses with `Unsupported` rather than tapping where the node is. The caller resolves the node from
+    /// a read and settles the effect; the device answers once.
     async fn long_click(&self, _app: &AppId, _target: &RawNode) -> Result<()> {
         Err(Error::Unsupported {
             op: Op::Gesture,
             reason: "this device cannot perform the platform's own long click on a node",
         })
     }
-    /// Tells the device which windows, by id, the next touch was checked against. A device that can list its own
-    /// windows just before it touches sends nothing and refuses with `AIM_CHANGED` when a window outside them (not the
-    /// keyboard, a bar or an overlay of the accessibility service) has appeared since. `None` forgets it.
-    fn aim(&self, _windows: Option<Vec<i32>>) {}
     /// Names the app the next `text` or Enter key is meant for, and the window of the field when it is aimed at one.
     /// A device that can ask which app and window would get the keys right before it sends them sends nothing, and
     /// refuses with `KEYS_ELSEWHERE` for another app and with `KEYS_IN_WINDOW` for a window that was beside the
@@ -113,7 +109,7 @@ pub trait DeviceInput: DeviceCore {
     async fn touches(&self) -> Result<mpsc::UnboundedReceiver<(tokio::time::Instant, Touch)>> {
         Err(Error::Unsupported {
             op: Op::Teach,
-            reason: "this device's own touches cannot be read; on Android they can, and on any device the live page's takeover can teach",
+            reason: "this device's own touches cannot be read; on Android they can",
         })
     }
     /// Goes back. Returns how, when the platform has more than one way (`nav-button`, `edge-swipe`).

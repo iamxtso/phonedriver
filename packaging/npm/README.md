@@ -2,16 +2,15 @@
 
 # phonedriver
 
-**phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones.** It shows a screen as numbered text, every tap, type or swipe returns only the lines that changed, and it asks you before it taps Pay.
+**phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones.** It shows the screen layout as JSON and annotated screenshots, and drives Android and iOS devices directly.
 
 - **2.7x fewer tokens than mobile-mcp** on nine real phone jobs, with 26 of 27 runs passed.
 - **204x faster than adb** at reading a screen (8.3 ms against 2,047.4 ms).
-- **Asks before it pays.** A tap on Pay, Buy now or Place order is held until you approve it.
 - **No telemetry.** No app to install on an Android phone.
 
 [Website](https://phonedriver.dev) · [Docs](https://phonedriver.dev/docs/) · [Benchmarks](https://phonedriver.dev/benchmarks/) · [GitHub](https://github.com/hridaya423/phonedriver)
 
-<p align="center"><img alt="Claude Code drives an Android phone through phonedriver on the real dominos.co.uk website, fills the basket and the checkout, and taps Buy with GPay. phonedriver holds the tap and asks the human." src="https://raw.githubusercontent.com/hridaya423/phonedriver/main/.github/assets/demo.gif" width="100%"></p>
+<p align="center"><img alt="Claude Code drives an Android phone through phonedriver on the real dominos.co.uk website, fills the basket and the checkout, and taps Buy with GPay. phonedriver drives the phone through the checkout." src="https://raw.githubusercontent.com/hridaya423/phonedriver/main/.github/assets/demo.gif" width="100%"></p>
 
 ## Install
 
@@ -41,24 +40,20 @@ Now give your agent a job that only a phone can do:
 
 ## What the model sees
 
-A screen arrives as a short numbered list, not a screenshot and not XML:
+The layout arrives as JSON, and annotated captures number the boxes seen on screen:
 
 ```console
-$ npx -y phonedriver snapshot
-app com.android.settings (Settings)
-@e1 button "Search Settings"
-@e2 group scrollable↓
-  @e3 button "Google" "Services & preferences"
-  @e4 button "Network & internet" "Mobile, Wi‑Fi, hotspot"
-  @e10 button "Display & touch" "Dark theme, font size, touch"
+$ npx -y phonedriver layout
+[{"window-title":"Settings","package":"com.android.settings","type":"APPLICATION","active":true,...}]
+$ npx -y phonedriver screen capture --annotate
+Screenshot written to screenshot.png
 ```
 
-The model taps by number. phonedriver waits until the screen stops changing and replies with only what changed:
+The model taps by text, id or point; phonedriver waits until the screen stops changing and replies with only what changed:
 
 ```console
-$ npx -y phonedriver tap @e24
-ok tapped @e24 "Dark theme"
-~ @e24 switch "Dark theme" off → on
+$ npx -y phonedriver tap "Dark theme"
+ok tapped "Dark theme"
 ```
 
 ## Benchmarks
@@ -99,11 +94,11 @@ Clients: Claude Code, Codex, Cursor, VS Code and any MCP client that starts a st
 
 ## Tools
 
-Twenty MCP tools by default, each also a CLI command: `devices`, `apps`, `snapshot`, `screenshot`, `tap`, `type`, `swipe`, `scroll`, `press`, `launch`, `wait`, `batch`, `set`, `checkpoint`, `clipboard`, `shell`, `setting`, `network` (`sensor network` on the command line), `logs`, `replay`. A 21st, `files`, is listed when `PHONEDRIVER_FILES` is set.
+The MCP server exposes two tools: `layout` for the screen tree as JSON in the Android CLI shape, and `screen` for screen capture, annotation and `#N` label resolution. The phonedriver CLI also has the full set of device commands (`devices`, `apps`, `tap`, `type`, `swipe`, `scroll`, `press`, `launch`, `wait`, `batch`, `set`, `checkpoint`, `clipboard`, `shell`, `setting`, `network`, `logs`, `files`, `replay`, and more).
 
 ## Safety
 
-- A tap on a button such as Pay, Buy now, Place order, Transfer or Delete account is held until the human approves it, through the MCP client or with CLI exit code 5. [How the approval guard works and its limits](https://phonedriver.dev/docs/approval-guard/).
+- Actions requested by the agent run directly on the device.
 - Text for a password or a one-time code goes through `type` with `secret` and never reaches logs, traces or replies.
 - phonedriver sends no telemetry. A test runs the CLI, the daemon and the MCP server in a sandbox that kills the process on any connection that is not local.
 

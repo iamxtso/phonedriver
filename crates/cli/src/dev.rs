@@ -1618,9 +1618,6 @@ struct Loop<'a> {
 impl Loop<'_> {
     fn with(&self, mut params: Value) -> Value {
         params["device"] = self.device.clone();
-        if self.g.share {
-            params["share"] = json!(true);
-        }
         put_display(&mut params, self.g.display);
         params
     }
@@ -1786,17 +1783,11 @@ impl Loop<'_> {
         let (g, device) = (self.g, self.device);
         let with = |mut params: Value| {
             params["device"] = device.clone();
-            if g.share {
-                params["share"] = json!(true);
-            }
             put_display(&mut params, g.display);
             params
         };
         let act = |action: Value| {
             let mut p = json!({"action": action, "settle": !g.no_settle});
-            if !g.ask.is_empty() {
-                p["ask"] = json!(g.ask);
-            }
             if let Some(t) = g.timeout {
                 p["timeout_ms"] = json!(t);
             }
@@ -1839,8 +1830,7 @@ impl Loop<'_> {
     /// for that diff (it answers with the whole screen) is told element by element.
     async fn changes(&mut self) -> Result<(bool, Vec<String>), Failure> {
         let first = std::mem::take(&mut self.first);
-        let mut asked = self.with(json!({"diff": !first, "elements": true}));
-        asked["share"] = json!(true);
+        let asked = self.with(json!({"diff": !first, "elements": true}));
         let r = self.look.call("snapshot", asked).await?;
         let now: Seen = serde_json::from_value::<Vec<Element>>(r["elements"].clone())
             .unwrap_or_default()

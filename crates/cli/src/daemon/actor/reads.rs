@@ -1,24 +1,5 @@
 use super::*;
 
-/// The calls that do something to the device, which after a hand-back must not run against a screen that is gone.
-pub(super) fn acts(call: &Call) -> bool {
-    matches!(
-        call,
-        Call::Act(_)
-            | Call::Batch(_)
-            | Call::App(_)
-            | Call::Profile(_)
-            | Call::Clipboard(_)
-            | Call::Shell(_)
-            | Call::Setting(_)
-            | Call::Page(_)
-            | Call::Files(_)
-            | Call::Checkpoint(_)
-            | Call::Camera(_)
-            | Call::Location(_)
-    )
-}
-
 /// A reply that only takes lines away is a window caught while it opens: the old screen is gone and the new one is
 /// not in the tree yet. Unless what is left moved: a list drawn whole loses rows at one edge when it scrolls and gains
 /// none at the other (Settings, iOS 26.5, decision D1369).

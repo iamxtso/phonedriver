@@ -76,6 +76,9 @@ const CAPABILITIES: Capabilities = Capabilities::TREE
     .union(Capabilities::SHELL)
     .union(Capabilities::POWER_EVENTS);
 
+/// How long what `keys_for` named holds: older belongs to a call that sent nothing.
+const INPUT_LIFE: std::time::Duration = std::time::Duration::from_secs(3);
+
 pub struct AndroidDevice {
     adb: Adb,
     serial: String,
@@ -101,7 +104,6 @@ pub struct AndroidDevice {
     hidden_bar: std::sync::Mutex<Option<f32>>,
     late_key: std::sync::atomic::AtomicBool,
     placed: std::sync::atomic::AtomicBool,
-    aim: std::sync::Mutex<Option<(Vec<i32>, std::time::Instant)>>,
     keys_for: std::sync::Mutex<Option<KeysFor>>,
     lane: Option<String>,
     profile: std::sync::Mutex<Option<Profile>>,
@@ -116,9 +118,6 @@ impl Drop for AndroidDevice {
         }
     }
 }
-
-/// How long what a touch was aimed at holds: an aim older than this belongs to a call that sent nothing.
-const AIM_LIFE: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// What `keys_for` named for the next send, and when.
 type KeysFor = (String, Option<FieldWindow>, std::time::Instant);
@@ -306,11 +305,6 @@ fn covered(tree: &RawTree, id: i32, bounds: Rect) -> bool {
 /// What the agent answered to `ACTION_LONG_CLICK`: the one dispatch, or why nothing was. Nothing here asks again and
 /// nothing falls back to a touch, whether or not the platform was reached (decision D1328).
 fn long_click_reply(app: &AppId, target: &RawNode, reply: &Value) -> Result<()> {
-    if reply["aim_changed"].as_bool() == Some(true) {
-        return Err(Error::Refused {
-            detail: phonedriver_core::device::AIM_CHANGED.into(),
-        });
-    }
     let refused = |why: Refusal| {
         Err(Error::Refused {
             detail: why.say(app, target),
@@ -491,7 +485,6 @@ impl AndroidDevice {
             hidden_bar: Default::default(),
             late_key: std::sync::atomic::AtomicBool::new(false),
             placed: std::sync::atomic::AtomicBool::new(false),
-            aim: std::sync::Mutex::new(None),
             keys_for: std::sync::Mutex::new(None),
             events,
             log,
@@ -697,27 +690,12 @@ impl AndroidDevice {
         if rested {
             request["rested"] = true.into();
         }
-        let aimed = self
-            .aim
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-            .filter(|(_, at)| at.elapsed() < AIM_LIFE);
-        if let Some((windows, _)) = aimed {
-            request["aim"] = windows.into();
-        }
-        let reply = self
-            .timed(
-                Op::Gesture,
-                request,
-                std::time::Duration::from_millis(length.into()),
-            )
-            .await?;
-        if reply["aim_changed"].as_bool() == Some(true) {
-            return Err(Error::Refused {
-                detail: phonedriver_core::device::AIM_CHANGED.into(),
-            });
-        }
+        self.timed(
+            Op::Gesture,
+            request,
+            std::time::Duration::from_millis(length.into()),
+        )
+        .await?;
         Ok(())
     }
 
@@ -808,7 +786,7 @@ impl AndroidDevice {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()
-            .filter(|(_, _, at)| at.elapsed() < AIM_LIFE);
+            .filter(|(_, _, at)| at.elapsed() < INPUT_LIFE);
         if let Some((app, window, _)) = &meant {
             request["app"] = app.as_str().into();
             if let Some(w) = window {
@@ -1001,9 +979,25 @@ impl DeviceCore for AndroidDevice {
         self.simple(Op::Button, json!({"op": "wake"})).await?;
         Ok(())
     }
-    async fn resume(&self) -> Result<()> {
-        self.simple(Op::Button, json!({"op": "resume"})).await?;
-        Ok(())
+}
+
+impl AndroidDevice {
+    async fn capture_tree_request(&self, idle_ms: u64, bars: bool) -> Result<Option<String>> {
+        let mut request = json!({"op": "tree"});
+        if idle_ms > 0 {
+            request["idle_ms"] = json!(idle_ms);
+        }
+        if bars {
+            request["bars"] = json!(true);
+        }
+        let mut reply = self.simple(Op::Tree, request).await?;
+        if let Some(map) = reply.as_object_mut() {
+            map.remove("id");
+            map.remove("ok");
+            map.remove("gen");
+            map.insert("density".into(), self.density.into());
+        }
+        Ok(Some(reply.to_string()))
     }
 }
 
@@ -1170,23 +1164,15 @@ impl DeviceScreen for AndroidDevice {
             })
     }
     async fn capture_tree(&self) -> Result<Option<String>> {
-        let mut reply = self.simple(Op::Tree, json!({"op": "tree"})).await?;
-        if let Some(map) = reply.as_object_mut() {
-            map.remove("id");
-            map.remove("ok");
-            map.remove("gen");
-            map.insert("density".into(), self.density.into());
-        }
-        Ok(Some(reply.to_string()))
+        self.capture_tree_request(0, false).await
+    }
+    async fn capture_tree_waited(&self, idle_ms: u64) -> Result<Option<String>> {
+        self.capture_tree_request(idle_ms, true).await
     }
 }
 
 #[async_trait]
 impl DeviceInput for AndroidDevice {
-    fn aim(&self, windows: Option<Vec<i32>>) {
-        *self.aim.lock().unwrap_or_else(|e| e.into_inner()) =
-            windows.map(|w| (w, std::time::Instant::now()));
-    }
     async fn gesture(&self, g: Gesture) -> Result<()> {
         self.play(g, false, false).await
     }
@@ -1196,27 +1182,17 @@ impl DeviceInput for AndroidDevice {
     /// It resolves again on a read taken for this call (`tree` with no `have`, so the agent walks the screen and its
     /// cache answers nothing), refuses with the reason rather than sending anything when the node is gone, ambiguous,
     /// elsewhere, moved, hidden, disabled, covered or without the action, and asks the platform once: nothing is
-    /// retried and nothing falls back to a touch, whether or not the action was dispatched. The caller keeps the guards
-    /// above this — the approval guard, the aim, the settle whose diff reads the effect — and nothing an agent can send
-    /// reaches it: the only step that asks for it is a `long_press_observed` one, which no verb, tool or SDK names.
+    /// retried and nothing falls back to a touch, whether or not the action was dispatched. The caller resolves the
+    /// node from a read and settles the effect; nothing an agent can send reaches it: the only step that asks for it is
+    /// a `long_press_observed` one, which no verb, tool or SDK names.
     async fn long_click(&self, app: &AppId, target: &RawNode) -> Result<()> {
         let fresh = map::raw_tree(
             &self.simple(Op::Tree, json!({"op": "tree"})).await?,
             self.density,
         )?;
-        let mut request =
-            long_click_request(&fresh, app, target).map_err(|why| Error::Refused {
-                detail: why.say(app, target),
-            })?;
-        let aimed = self
-            .aim
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-            .filter(|(_, at)| at.elapsed() < AIM_LIFE);
-        if let Some((windows, _)) = aimed {
-            request["aim"] = windows.into();
-        }
+        let request = long_click_request(&fresh, app, target).map_err(|why| Error::Refused {
+            detail: why.say(app, target),
+        })?;
         let reply = self
             .timed(Op::Gesture, request, std::time::Duration::ZERO)
             .await?;
@@ -1227,16 +1203,7 @@ impl DeviceInput for AndroidDevice {
     /// (decision D1357). A field it refuses ends the run there — nothing is retried and nothing falls back to a tap —
     /// and the caller sets that field and the rest the way it did before.
     async fn fill(&self, app: &AppId, fields: &[FillField]) -> Result<Filled> {
-        let mut request = fill_request(app, fields);
-        let aimed = self
-            .aim
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-            .filter(|(_, at)| at.elapsed() < AIM_LIFE);
-        if let Some((windows, _)) = aimed {
-            request["aim"] = windows.into();
-        }
+        let request = fill_request(app, fields);
         let reply = self
             .timed(Op::Text, request, std::time::Duration::ZERO)
             .await?;
@@ -2836,10 +2803,6 @@ mod tests {
                 "{key}"
             );
         }
-        assert!(matches!(
-            long_click_reply(&testbed(), asked, &json!({"aim_changed": true})),
-            Err(Error::Refused { detail }) if detail == phonedriver_core::device::AIM_CHANGED
-        ));
         assert!(matches!(
             long_click_reply(&testbed(), asked, &json!({"refused": "elsewhere"})),
             Err(Error::Transport { .. })

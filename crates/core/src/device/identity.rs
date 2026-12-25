@@ -70,8 +70,4 @@ pub trait DeviceCore: Send + Sync {
     async fn wake(&self) -> Result<()> {
         Ok(())
     }
-    /// The person allowed input again after a `DeviceEvent::Stopped` (decision D238).
-    async fn resume(&self) -> Result<()> {
-        Ok(())
-    }
 }

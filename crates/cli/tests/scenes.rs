@@ -127,41 +127,6 @@ async fn a_scene_runs_each_step_on_its_persons_phone_in_the_files_order() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_guard_asks_before_a_tap_that_spends_money_on_the_second_phone() {
-    let (alice, bob, log) = chat();
-    let (home, socket) =
-        served_from(Arc::new(Phones(vec![("fake:1", alice), ("fake:2", bob)]))).await;
-    let file = write(
-        home.path(),
-        "buy.steps",
-        &[
-            tap("alice", "Send"),
-            wait("bob", "Place order"),
-            tap("bob", "Place order"),
-        ],
-    );
-    let (ok, shown) = run(
-        &home,
-        &socket,
-        &[
-            "replay",
-            &file,
-            "--as",
-            "alice=fake:1",
-            "--as",
-            "bob=fake:2",
-        ],
-    )
-    .await;
-    assert!(!ok, "{shown}");
-    assert!(
-        shown.contains("step 3 of 3 (bob: tap \"Place order\")"),
-        "{shown}"
-    );
-    assert_eq!(*log.lock().unwrap(), ["alice Send"], "{shown}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn each_person_types_their_own_secret_and_a_missing_one_stops_the_scene_before_it_starts() {
     let (alice, alice_form) = login();
     let (bob, bob_form) = login();

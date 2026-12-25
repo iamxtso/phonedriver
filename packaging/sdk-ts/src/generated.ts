@@ -69,8 +69,6 @@ export interface TapOptions {
   select?: string;
   /** Texts to tap next, in order. */
   then?: string[];
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -94,8 +92,6 @@ export interface TypeOptions {
   secret?: boolean;
   /** Texts to tap next. */
   then?: string[];
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -111,8 +107,6 @@ export interface SetOptions {
   then?: string[];
   /** Per-field wait in milliseconds. */
   timeoutMs?: number;
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Reply at once, without waiting for the screen to settle. */
   noSettle?: boolean;
 }
@@ -126,8 +120,6 @@ export interface ScrollOptions {
   max?: number;
   /** List every row passed, up to this many. */
   collect?: number;
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -149,8 +141,6 @@ export interface SwipeOptions {
   distance?: number;
   /** A quick flick. */
   fast?: boolean;
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -162,8 +152,6 @@ export interface SwipeOptions {
 }
 
 export interface PressOptions {
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -175,8 +163,6 @@ export interface PressOptions {
 }
 
 export interface BackOptions {
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -188,8 +174,6 @@ export interface BackOptions {
 }
 
 export interface ClearOptions {
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -203,8 +187,6 @@ export interface ClearOptions {
 export interface BatchOptions {
   /** Per-step wait in milliseconds. */
   timeoutMs?: number;
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
   /** Interruptions to handle for this call: `dismiss:"No thanks"`, `alerts:allow`, `alerts:deny`. */
   expect?: string[];
   /** Keep `expect` orders for the rest of the session. */
@@ -218,8 +200,6 @@ export interface WaitOptions {
   log?: string;
   /** A notification posted since your last action. */
   notification?: string;
-  /** What a person must do; waits until `condition`. */
-  human?: string;
   /** The app a `log` or `notification` belongs to. */
   app?: string;
   /** How long to wait, in milliseconds (default 5000). */
@@ -494,8 +474,6 @@ export interface FilesOptions {
   list?: string;
   /** For a push: `photos` or `downloads`. */
   to?: string;
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
 }
 
 export interface SettingOptions {
@@ -511,8 +489,6 @@ export interface SettingOptions {
   open?: string;
   /** Put back what you wrote. */
   restore?: boolean;
-  /** Write a setting the user must confirm on a physical device; only when asked. */
-  force?: boolean;
 }
 
 export interface NetworkOptions {
@@ -597,9 +573,48 @@ export interface ExpectOptions {
   clear?: boolean;
 }
 
-export interface ResumeOptions {
-  /** Say yes to an action that needs a person's approval (payment, delete, send); only when your test is meant to do it. */
-  autonomous?: boolean;
+export interface LayoutOptions {
+  /** Return a flat list of elements instead of a tree. */
+  flat?: boolean;
+  /** Include non-interactive and hidden elements. */
+  full?: boolean;
+  /** Do not wait for Android's UI to be idle before reading. */
+  noIdle?: boolean;
+  /** Pretty-print the returned JSON. */
+  pretty?: boolean;
+}
+
+export interface ScreenOptions {
+  /** capture (default) or resolve. */
+  command?: "capture" | "resolve";
+  /** With capture: label UI elements with numbered bounding boxes. */
+  annotate?: boolean;
+  /** With capture: file or directory to write the PNG to (default screenshot.png). */
+  output?: string;
+  /** With annotate: weak edge threshold 0..1 (default 0.05). */
+  edgeThreshWeak?: number;
+  /** With annotate: strong edge threshold 0..1 (default 0.1). */
+  edgeThreshStrong?: number;
+  /** With annotate: minimum shape area in dp2 (default 10.0). */
+  minArea?: number;
+  /** With annotate: minimum rectangularity (default 0.2). */
+  minRect?: number;
+  /** With annotate: minimum roundness (default 0.2). */
+  minRound?: number;
+  /** With annotate: minimum parent feature area in dp2 (default 1000.0). */
+  minNestedArea?: number;
+  /** With annotate: distance metric (default MIN_EUCLIDEAN). */
+  distance?: "MIN_EUCLIDEAN" | "MIN_ANISOTROPIC";
+  /** With annotate: grouping algorithm (default FH). */
+  features?: "GREEDY" | "FH";
+  /** With annotate: grouping threshold (default 15). */
+  threshold?: number;
+  /** With capture and annotate: write intermediate detection images under debug/. */
+  debug?: boolean;
+  /** With resolve: a screenshot captured with annotate. */
+  screenshot?: string;
+  /** With resolve: the string to substitute coordinates into. */
+  string?: string;
 }
 
 export const OPTION_WIRE: Readonly<Record<string, string>> = {
@@ -617,7 +632,14 @@ export const OPTION_WIRE: Readonly<Record<string, string>> = {
   "vmService": "vm_service",
   "metroPort": "metro_port",
   "imageB64": "image_b64",
-  "idleS": "idle_s"
+  "idleS": "idle_s",
+  "noIdle": "no_idle",
+  "edgeThreshWeak": "edge_thresh_weak",
+  "edgeThreshStrong": "edge_thresh_strong",
+  "minArea": "min_area",
+  "minRect": "min_rect",
+  "minRound": "min_round",
+  "minNestedArea": "min_nested_area"
 };
 
 export type ReplyKind = "screen" | "text" | "elements" | "reading" | "screenshot" | "snapshot" | "devices" | "apps" | "logs" | "shell" | "batch" | "replay" | "matrix" | "store_shots" | "diff_builds" | "bug" | "dev" | "record" | "forked" | "forks";
@@ -632,7 +654,7 @@ export interface VerbSpec {
 }
 export const SPECS: Readonly<Record<string, VerbSpec>> = {
   "launch": {
-    "tool": "launch",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -650,7 +672,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "open": {
-    "tool": "launch",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -688,7 +710,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "tap": {
-    "tool": "tap",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -699,7 +721,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "long",
       "select",
       "then",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -707,7 +728,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "type": {
-    "tool": "type",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -719,7 +740,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "append",
       "secret",
       "then",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -727,7 +747,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "set": {
-    "tool": "set",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -735,12 +755,11 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "fields",
       "then",
       "timeout_ms",
-      "autonomous",
       "no_settle"
     ]
   },
   "scroll": {
-    "tool": "scroll",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -750,7 +769,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "until",
       "max",
       "collect",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -758,7 +776,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "swipe": {
-    "tool": "swipe",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
@@ -769,7 +787,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "pinch",
       "distance",
       "fast",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -777,13 +794,12 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "press": {
-    "tool": "press",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
     "takes": [
       "key",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -791,12 +807,11 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "back": {
-    "tool": "press",
+    "tool": "act",
     "reply": "screen",
     "positional": 0,
     "options": true,
     "takes": [
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -804,13 +819,12 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "clear": {
-    "tool": "type",
+    "tool": "act",
     "reply": "screen",
     "positional": 1,
     "options": true,
     "takes": [
       "into",
-      "autonomous",
       "expect",
       "keep",
       "timeout_ms",
@@ -825,7 +839,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     "takes": [
       "steps",
       "timeout_ms",
-      "autonomous",
       "expect",
       "keep"
     ]
@@ -840,13 +853,12 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "vpn",
       "log",
       "notification",
-      "human",
       "app",
       "timeout_ms"
     ]
   },
   "check": {
-    "tool": "batch",
+    "tool": "check",
     "reply": "reading",
     "positional": 1,
     "options": true,
@@ -857,7 +869,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_text": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": true,
@@ -867,7 +879,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_no_text": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": false,
@@ -876,7 +888,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_value": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 2,
     "options": true,
@@ -887,7 +899,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_screen": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": true,
@@ -897,7 +909,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_pixels": {
-    "tool": "batch",
+    "tool": "assert_pixels",
     "reply": "text",
     "positional": 1,
     "options": true,
@@ -910,21 +922,21 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_audit": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": false,
     "takes": []
   },
   "assert_net_clean": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": false,
     "takes": []
   },
   "assert_net_seen": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 1,
     "options": true,
@@ -934,7 +946,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_perf": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": true,
@@ -948,7 +960,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "assert_storage": {
-    "tool": "batch",
+    "tool": "assert",
     "reply": "text",
     "positional": 0,
     "options": true,
@@ -1136,7 +1148,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "release": {
-    "tool": "devices",
+    "tool": "release",
     "reply": "text",
     "positional": 0,
     "options": false,
@@ -1207,8 +1219,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "push",
       "pull",
       "list",
-      "to",
-      "autonomous"
+      "to"
     ]
   },
   "setting": {
@@ -1222,8 +1233,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "value",
       "values",
       "open",
-      "restore",
-      "force"
+      "restore"
     ]
   },
   "network": {
@@ -1281,7 +1291,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     ]
   },
   "record": {
-    "tool": "screenshot",
+    "tool": "record",
     "reply": "record",
     "positional": 1,
     "options": true,
@@ -1349,13 +1359,39 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "clear"
     ]
   },
-  "resume": {
-    "tool": "devices",
+  "layout": {
+    "tool": "layout",
     "reply": "text",
     "positional": 0,
     "options": true,
     "takes": [
-      "autonomous"
+      "flat",
+      "full",
+      "no_idle",
+      "pretty"
+    ]
+  },
+  "screen": {
+    "tool": "screen",
+    "reply": "screenshot",
+    "positional": 0,
+    "options": true,
+    "takes": [
+      "command",
+      "annotate",
+      "output",
+      "edge_thresh_weak",
+      "edge_thresh_strong",
+      "min_area",
+      "min_rect",
+      "min_round",
+      "min_nested_area",
+      "distance",
+      "features",
+      "threshold",
+      "debug",
+      "screenshot",
+      "string"
     ]
   }
 };
@@ -1653,9 +1689,14 @@ export abstract class Verbs {
     return this.run("expect", {  }, options) as Promise<Reply>;
   }
 
-  /** Let the agent go on after a person stopped it. */
-  resume(options: ResumeOptions = {}): Promise<Reply> {
-    return this.run("resume", {  }, options) as Promise<Reply>;
+  /** Return the layout tree of the screen as JSON text in the Android CLI shape. */
+  layout(options: LayoutOptions = {}): Promise<Reply> {
+    return this.run("layout", {  }, options) as Promise<Reply>;
+  }
+
+  /** Capture the screen, or resolve #N labels in an annotated screenshot. */
+  screen(options: ScreenOptions = {}): Promise<Screenshot> {
+    return this.run("screen", {  }, options) as Promise<Screenshot>;
   }
 
 }
@@ -1681,14 +1722,6 @@ export class DeviceGone extends PhonedriverError {
   constructor(init: ErrorInit) {
     super(init);
     this.name = "DeviceGone";
-  }
-}
-
-/** Another session holds the device. */
-export class DeviceBusy extends PhonedriverError {
-  constructor(init: ErrorInit) {
-    super(init);
-    this.name = "DeviceBusy";
   }
 }
 
@@ -1804,22 +1837,6 @@ export class UnknownKey extends PhonedriverError {
   }
 }
 
-/** The action spends money, deletes or sends, and no one approved it. */
-export class NeedsApproval extends PhonedriverError {
-  constructor(init: ErrorInit) {
-    super(init);
-    this.name = "NeedsApproval";
-  }
-}
-
-/** Plain text was typed into a password or code field. */
-export class SecretField extends PhonedriverError {
-  constructor(init: ErrorInit) {
-    super(init);
-    this.name = "SecretField";
-  }
-}
-
 /** Another phonedriver daemon owns the device's agent. */
 export class DeviceDriven extends PhonedriverError {
   constructor(init: ErrorInit) {
@@ -1892,30 +1909,6 @@ export class NotSet extends PhonedriverError {
   }
 }
 
-/** A person took the device over and handed it back. */
-export class HandedBack extends PhonedriverError {
-  constructor(init: ErrorInit) {
-    super(init);
-    this.name = "HandedBack";
-  }
-}
-
-/** The person stopped the agent on this device. */
-export class UserStopped extends PhonedriverError {
-  constructor(init: ErrorInit) {
-    super(init);
-    this.name = "UserStopped";
-  }
-}
-
-/** The daemon was started with another app scope. */
-export class ScopeMismatch extends PhonedriverError {
-  constructor(init: ErrorInit) {
-    super(init);
-    this.name = "ScopeMismatch";
-  }
-}
-
 /** The arguments do not fit the tool. */
 export class InvalidParams extends PhonedriverError {
   constructor(init: ErrorInit) {
@@ -1944,7 +1937,6 @@ export const ERROR_CLASSES: Readonly<Record<string, new (init: ErrorInit) => Pho
   "no_device": NoDevice,
   "ambiguous_device": AmbiguousDevice,
   "device_gone": DeviceGone,
-  "device_busy": DeviceBusy,
   "needs_user": NeedsUser,
   "stale_ref": StaleRef,
   "not_found": NotFound,
@@ -1959,8 +1951,6 @@ export const ERROR_CLASSES: Readonly<Record<string, new (init: ErrorInit) => Pho
   "not_reached": NotReached,
   "no_app": NoApp,
   "unknown_key": UnknownKey,
-  "needs_approval": NeedsApproval,
-  "secret_field": SecretField,
   "device_driven": DeviceDriven,
   "disabled": Disabled,
   "not_focused": NotFocused,
@@ -1970,9 +1960,6 @@ export const ERROR_CLASSES: Readonly<Record<string, new (init: ErrorInit) => Pho
   "not_as_expected": NotAsExpected,
   "not_picked": NotPicked,
   "not_set": NotSet,
-  "handed_back": HandedBack,
-  "user_stopped": UserStopped,
-  "scope_mismatch": ScopeMismatch,
   "invalid_params": InvalidParams,
   "assert_failed": AssertFailed,
   "interrupted": Interrupted,
@@ -1982,7 +1969,6 @@ export const ERROR_CODES: Readonly<Record<number, string>> = {
   "-32001": "no_device",
   "-32002": "ambiguous_device",
   "-32003": "device_gone",
-  "-32004": "device_busy",
   "-32005": "needs_user",
   "-32006": "stale_ref",
   "-32007": "not_found",
@@ -1997,8 +1983,6 @@ export const ERROR_CODES: Readonly<Record<number, string>> = {
   "-32016": "not_reached",
   "-32017": "no_app",
   "-32018": "unknown_key",
-  "-32019": "needs_approval",
-  "-32020": "secret_field",
   "-32021": "device_driven",
   "-32022": "disabled",
   "-32023": "not_focused",
@@ -2008,9 +1992,6 @@ export const ERROR_CODES: Readonly<Record<number, string>> = {
   "-32027": "not_as_expected",
   "-32028": "not_picked",
   "-32029": "not_set",
-  "-32030": "handed_back",
-  "-32031": "user_stopped",
-  "-32039": "scope_mismatch",
   "-32602": "invalid_params",
   "-32032": "assert_failed",
   "-32033": "interrupted"

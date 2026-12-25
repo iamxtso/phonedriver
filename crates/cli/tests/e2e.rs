@@ -12,7 +12,7 @@ use rig::*;
 async fn a_secret_from_stdin_types_by_length_and_leaves_no_trace() {
     let rig = Rig::new().await;
     rig.tab("text").await;
-    let els = elements(&rig);
+    let els = elements(&rig).await;
     let field = find(&els, "secure_field", "password")["ref"]
         .as_str()
         .unwrap()

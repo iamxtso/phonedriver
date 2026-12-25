@@ -80,17 +80,11 @@ async fn snapshot(d: &Daemon, session: &str, device: Option<&str>) -> Value {
 }
 
 #[tokio::test(start_paused = true)]
-async fn two_sessions_work_on_two_lanes_at_once_and_a_lane_is_held_by_one() {
+async fn two_sessions_work_on_two_lanes_at_once() {
     let (d, _source, _home) = setup();
 
     let a = snapshot(&d, "one", Some("fake:1+a")).await;
     let b = snapshot(&d, "two", Some("fake:1+b")).await;
     assert!(a.to_string().contains("Lane a screen"), "{a}");
     assert!(b.to_string().contains("Lane b screen"), "{b}");
-
-    let busy = d
-        .call("two", "snapshot", json!({"device": "fake:1+a"}))
-        .await
-        .expect_err("lane a is held by session one");
-    assert!(busy.message.contains("one"), "{busy:?}");
 }

@@ -135,21 +135,12 @@ pub fn event(v: &Value, density: f32) -> Option<DeviceEvent> {
             rotation: v["rotation"].as_u64()? as u8,
         }),
         "state" => Some(DeviceEvent::Locked(v["locked"].as_bool()?)),
-        "stopped" => Some(DeviceEvent::Stopped {
-            at: v["at"].as_str()?.to_string(),
-        }),
         _ => None,
     }
 }
 
 /// Turns a failed agent reply into the error an agent should see.
 pub fn reply_error(op: Op, error: &str) -> Error {
-    if let Some((_, at)) = error.split_once("the person stopped the agent at ") {
-        return Error::UserStopped {
-            on: phonedriver_core::error::StoppedOn::Phone,
-            at: at.trim().to_string(),
-        };
-    }
     if error.contains("unmappable character") {
         return Error::Unsupported {
             op,
@@ -183,6 +174,11 @@ pub fn reply_error(op: Op, error: &str) -> Error {
                 "{} is too large for Android: one call between its processes carries about 1 MB (TransactionTooLargeException)",
                 op.name()
             ),
+        };
+    }
+    if let Some(at) = error.find("Could not obtain idle state") {
+        return Error::Refused {
+            detail: error[at..].trim().to_string(),
         };
     }
     if error.contains("IllegalArgumentException: no app handles") {

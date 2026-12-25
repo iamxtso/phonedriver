@@ -1,10 +1,6 @@
-//! The stop a person always has in reach (decisions D238 to D240): Volume Down twice on the phone, or Stop on the live
-//! page. From then on nothing phonedriver sends reaches that device, and every call on it fails with `user_stopped`,
-//! until the person lets it go on (decision D255): through the agent's client, by their word to the agent, in a
-//! terminal or on the live page. A stop is kept in the home, so it outlives the daemon and the cable.
+//! Counting input calls and remembering gestures while a recording draws them.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -15,10 +11,9 @@ use phonedriver_core::device::{
     DeviceEnvironment, DeviceEvent, DeviceFiles, DeviceInfo, DeviceInput, DeviceObserve,
     DeviceScreen, FieldWindow, FillField, Filled, FrameRef, Gesture, Image, Installed, Key,
     LogReply, LogRequest, PageSpot, Quality, Recorded, Result, ScreenState, ShellReply,
-    ShellRequest, Shortcut, TextInput, Url, VideoFeed, WebPage, lane_of,
+    ShellRequest, Shortcut, TextInput, Url, VideoFeed, WebPage,
 };
 use phonedriver_core::element::Element;
-use phonedriver_core::error::{Error, StoppedOn};
 use phonedriver_core::files::{Listing, Shelf};
 use phonedriver_core::geometry::{Point, Rect, Size};
 use phonedriver_core::network::{LogWait, LogWaited, NetworkView};
@@ -26,270 +21,24 @@ use phonedriver_core::notice::Notices;
 use phonedriver_core::raw::{RawNode, RawTree};
 use phonedriver_core::render::app_label;
 use phonedriver_core::settings::{SettingOp, SettingReply};
-use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tokio::sync::{broadcast, watch};
-
-use super::notify::Desk;
-use super::watch::Watchers;
-
-const FILE: &str = "stopped.json";
-
-/// What `devices` and `doctor` say once when a phone whose keys can stop the agent is connected.
-pub const ON_THE_PHONE: &str = "Volume Down twice on a phone stops the agent; tell the agent to go on, or run `phonedriver resume`";
-
-/// A physical Android device: its agent reads the volume keys (decision D239). An emulator has no keys in a person's
-/// hand, and an iPhone's keys cannot be read (decision D240).
-pub fn by_hand(id: &str) -> bool {
-    id.strip_prefix("android:")
-        .is_some_and(|serial| !serial.starts_with("emulator-"))
-}
-const NEED: &str = "stopped";
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Stop {
-    pub on: StoppedOn,
-    pub at: String,
-}
-
-impl Stop {
-    pub fn error(&self) -> Error {
-        Error::UserStopped {
-            on: self.on,
-            at: self.at.clone(),
-        }
-    }
-
-    /// How and when, as the person who is asked to let the agent go on reads it.
-    pub fn detail(&self) -> String {
-        match self.on {
-            StoppedOn::Phone => format!("stopped on the phone, Volume Down twice, {}", self.at),
-            StoppedOn::Page => format!("stopped on the live page, {}", self.at),
-        }
-    }
-}
-
-pub struct Stops {
-    path: PathBuf,
-    held: Mutex<HashMap<String, Stop>>,
-    /// A receiver of each connected device's events, read before every check: a stop the device has sent counts
-    /// from the moment it was sent, not from when a task got round to it.
-    heard: Mutex<HashMap<String, Vec<broadcast::Receiver<DeviceEvent>>>>,
-    changed: watch::Sender<u64>,
-    notices: Arc<Desk>,
-    watchers: Arc<Watchers>,
-}
-
-fn device(id: &str) -> &str {
-    lane_of(id).0
-}
-
-impl Stops {
-    pub fn load(home: &Path, notices: Arc<Desk>, watchers: Arc<Watchers>) -> Stops {
-        let path = home.join(FILE);
-        let held = std::fs::read(&path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        Stops {
-            path,
-            held: Mutex::new(held),
-            heard: Mutex::default(),
-            changed: watch::channel(0).0,
-            notices,
-            watchers,
-        }
-    }
-
-    /// Changes each time a device is stopped or resumed.
-    pub fn changes(&self) -> watch::Receiver<u64> {
-        self.changed.subscribe()
-    }
-
-    /// The stop in force on `id`'s device, counting one the device has sent and nobody has read yet.
-    pub fn get(&self, id: &str) -> Option<Stop> {
-        let id = device(id);
-        self.drain(id);
-        self.held
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-    }
-
-    pub fn check(&self, id: &str) -> std::result::Result<(), Error> {
-        match self.get(id) {
-            Some(stop) => Err(stop.error()),
-            None => Ok(()),
-        }
-    }
-
-    /// Every device stopped now, by id.
-    pub fn all(&self) -> HashMap<String, Stop> {
-        let ids: Vec<String> = self
-            .heard
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
-            .collect();
-        for id in ids {
-            self.drain(&id);
-        }
-        self.held.lock().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-
-    /// Stops `id`'s device; a device already stopped keeps its first stop. True when this stopped it.
-    pub fn stop(&self, id: &str, stop: Stop) -> bool {
-        let id = device(id);
-        {
-            let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-            if held.contains_key(id) {
-                return false;
-            }
-            held.insert(id.to_string(), stop.clone());
-            self.save(&held);
-        }
-        self.changed.send_modify(|n| *n += 1);
-        eprintln!("stopped {id}: {}", stop.error());
-        let what = match stop.on {
-            StoppedOn::Phone => {
-                "you pressed Volume Down twice, so the agent is stopped. Tell your agent to go on, or run phonedriver resume."
-            }
-            StoppedOn::Page => {
-                "the agent is stopped from the live page. Tell your agent to go on, or run phonedriver resume."
-            }
-        };
-        self.notices.tell(id, NEED.into(), what.into());
-        self.watchers.tell(
-            json!({"kind": "stopped", "device": id, "stopped": true, "on": stop.on, "at": stop.at}),
-        );
-        true
-    }
-
-    /// Lifts the stop on `id`'s device, and returns it; `None` when it was not stopped.
-    pub fn resume(&self, id: &str) -> Option<Stop> {
-        let id = device(id);
-        self.drain(id);
-        let was = {
-            let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-            let was = held.remove(id)?;
-            self.save(&held);
-            was
-        };
-        self.changed.send_modify(|n| *n += 1);
-        eprintln!("resumed {id}");
-        self.notices.notifier.done(id, NEED);
-        self.watchers
-            .tell(json!({"kind": "stopped", "device": id, "stopped": false}));
-        Some(was)
-    }
-
-    /// Listens to a device that has just connected: a stop it sends is kept at once, even while nothing is asked of it.
-    pub fn hear(self: &Arc<Self>, id: &str, connected: &dyn Device) {
-        let id = device(id).to_string();
-        self.heard
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(id.clone())
-            .or_default()
-            .push(connected.events());
-        let mut events = connected.events();
-        let stops = Arc::downgrade(self);
-        tokio::spawn(async move {
-            loop {
-                match events.recv().await {
-                    Ok(DeviceEvent::Stopped { at }) => {
-                        let Some(stops) = stops.upgrade() else { return };
-                        stops.stop(
-                            &id,
-                            Stop {
-                                on: StoppedOn::Phone,
-                                at,
-                            },
-                        );
-                    }
-                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
-                    Err(broadcast::error::RecvError::Closed) => return,
-                }
-            }
-        });
-    }
-
-    fn drain(&self, id: &str) {
-        let mut seen = Vec::new();
-        if let Some(receivers) = self
-            .heard
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(id)
-        {
-            receivers.retain_mut(|rx| {
-                loop {
-                    match rx.try_recv() {
-                        Ok(DeviceEvent::Stopped { at }) => seen.push(at),
-                        Ok(_) | Err(broadcast::error::TryRecvError::Lagged(_)) => {}
-                        Err(broadcast::error::TryRecvError::Empty) => return true,
-                        Err(broadcast::error::TryRecvError::Closed) => return false,
-                    }
-                }
-            });
-        }
-        for at in seen {
-            self.stop(
-                id,
-                Stop {
-                    on: StoppedOn::Phone,
-                    at,
-                },
-            );
-        }
-    }
-
-    fn save(&self, held: &HashMap<String, Stop>) {
-        let written = if held.is_empty() {
-            match std::fs::remove_file(&self.path) {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                other => other,
-            }
-        } else {
-            let bytes = serde_json::to_vec(held).unwrap_or_default();
-            crate::private::write(&self.path, &bytes)
-        };
-        if let Err(e) = written {
-            eprintln!("could not keep the stop in {}: {e}", self.path.display());
-        }
-    }
-}
 
 /// While a recording draws the touches it saw, each gesture sent to the device with when it was sent.
 pub type Tape = Mutex<Option<Vec<(tokio::time::Instant, Gesture)>>>;
 
-/// A device that refuses every input once its device is stopped. Reads go on, so a call that was running can still
-/// say what the screen shows. Every device of the daemon's is one, so an app's name is made safe to print here, where it
-/// comes in (decision D991).
-pub struct Stoppable {
+/// A device that counts the calls that may change it and remembers the gestures a recording draws.
+pub struct Counted {
     inner: Arc<dyn Device>,
-    stops: Arc<Stops>,
-    id: String,
     inputs: Arc<AtomicU64>,
     tape: Arc<Tape>,
 }
 
-impl Stoppable {
+impl Counted {
     /// `inputs` counts the calls that may change the device and were let through, so that a call that failed with the
     /// count unmoved is known to have sent nothing (decision D821).
-    pub fn new(
-        inner: Arc<dyn Device>,
-        stops: Arc<Stops>,
-        id: &str,
-        inputs: Arc<AtomicU64>,
-        tape: Arc<Tape>,
-    ) -> Stoppable {
-        Stoppable {
+    pub fn new(inner: Arc<dyn Device>, inputs: Arc<AtomicU64>, tape: Arc<Tape>) -> Counted {
+        Counted {
             inner,
-            stops,
-            id: id.to_string(),
             inputs,
             tape,
         }
@@ -298,17 +47,11 @@ impl Stoppable {
     fn sent(&self) {
         self.inputs.fetch_add(1, Ordering::SeqCst);
     }
-
-    fn gate(&self) -> Result<()> {
-        self.stops.check(&self.id)?;
-        self.sent();
-        Ok(())
-    }
 }
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceCore for Stoppable {
+impl DeviceCore for Counted {
     fn info(&self) -> &DeviceInfo {
         self.inner.info()
     }
@@ -328,7 +71,7 @@ impl DeviceCore for Stoppable {
         &self,
         apps: &[AppId],
     ) -> Result<(phonedriver_core::device::Profile, bool)> {
-        self.gate()?;
+        self.sent();
         self.inner.profile_new(apps).await
     }
     async fn profile_remove(&self) -> Result<Option<phonedriver_core::device::Profile>> {
@@ -357,17 +100,14 @@ impl DeviceCore for Stoppable {
         self.inner.screen_state().await
     }
     async fn wake(&self) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.wake().await
-    }
-    async fn resume(&self) -> Result<()> {
-        self.inner.resume().await
     }
 }
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceScreen for Stoppable {
+impl DeviceScreen for Counted {
     async fn tree(&self) -> Result<RawTree> {
         self.inner.tree().await
     }
@@ -434,11 +174,14 @@ impl DeviceScreen for Stoppable {
     async fn capture_tree(&self) -> Result<Option<String>> {
         self.inner.capture_tree().await
     }
+    async fn capture_tree_waited(&self, idle_ms: u64) -> Result<Option<String>> {
+        self.inner.capture_tree_waited(idle_ms).await
+    }
 }
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceInput for Stoppable {
+impl DeviceInput for Counted {
     async fn touches(
         &self,
     ) -> Result<
@@ -452,9 +195,6 @@ impl DeviceInput for Stoppable {
     async fn landed(&self) -> Result<()> {
         self.inner.landed().await
     }
-    fn aim(&self, windows: Option<Vec<i32>>) {
-        self.inner.aim(windows);
-    }
     fn keys_for(&self, app: Option<String>, window: Option<FieldWindow>) {
         self.inner.keys_for(app, window);
     }
@@ -462,11 +202,11 @@ impl DeviceInput for Stoppable {
         self.inner.text_runs_for(whole);
     }
     async fn caret_to_end(&self, app: Option<&str>) -> Result<bool> {
-        self.gate()?;
+        self.sent();
         self.inner.caret_to_end(app).await
     }
     async fn gesture(&self, g: Gesture) -> Result<()> {
-        self.gate()?;
+        self.sent();
         let held = || self.tape.lock().unwrap_or_else(|e| e.into_inner());
         let taped = held()
             .is_some()
@@ -478,15 +218,15 @@ impl DeviceInput for Stoppable {
         Ok(())
     }
     async fn long_click(&self, app: &AppId, target: &RawNode) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.long_click(app, target).await
     }
     async fn scroll(&self, g: Gesture) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.scroll(g).await
     }
     async fn drag(&self, g: Gesture) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.drag(g).await
     }
     fn key_maybe_twice(&self) -> bool {
@@ -496,46 +236,46 @@ impl DeviceInput for Stoppable {
         self.inner.long_erase_empties()
     }
     async fn key(&self, k: Key) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.key(k).await
     }
     async fn button(&self, b: Button) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.button(b).await
     }
     async fn text(&self, t: TextInput) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.text(t).await
     }
     async fn set_field(&self, app: &AppId, field: &Element, t: TextInput) -> Result<bool> {
-        self.gate()?;
+        self.sent();
         self.inner.set_field(app, field, t).await
     }
     async fn fill(&self, app: &AppId, fields: &[FillField]) -> Result<Filled> {
-        self.gate()?;
+        self.sent();
         self.inner.fill(app, fields).await
     }
     async fn clipboard(&self, op: ClipboardOp) -> Result<Option<String>> {
         if matches!(op, ClipboardOp::Set(_)) {
-            self.gate()?;
+            self.sent();
         }
         self.inner.clipboard(op).await
     }
     async fn back(&self) -> Result<Option<&'static str>> {
-        self.gate()?;
+        self.sent();
         self.inner.back().await
     }
     async fn hide_keyboard(&self) -> Result<Option<&'static str>> {
-        self.gate()?;
+        self.sent();
         self.inner.hide_keyboard().await
     }
 }
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceApps for Stoppable {
+impl DeviceApps for Counted {
     async fn open_url(&self, url: &Url, app: Option<&AppId>) -> Result<Option<AppId>> {
-        self.gate()?;
+        self.sent();
         self.inner.open_url(url, app).await
     }
     async fn apps(&self) -> Result<Vec<App>> {
@@ -546,18 +286,17 @@ impl DeviceApps for Stoppable {
         Ok(apps)
     }
     async fn launch(&self, app: &AppId, fresh: bool) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.launch(app, fresh).await
     }
     async fn shortcuts(&self, app: &AppId) -> Result<Option<Vec<Shortcut>>> {
         self.inner.shortcuts(app).await
     }
     async fn start_shortcut(&self, app: &AppId, id: &str) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.start_shortcut(app, id).await
     }
     async fn open_page(&self, app: &AppId, title: &str) -> Result<bool> {
-        self.gate()?;
         self.inner.open_page(app, title).await
     }
     fn watches_launches(&self) -> bool {
@@ -570,11 +309,11 @@ impl DeviceApps for Stoppable {
         self.inner.watching(app).await
     }
     async fn launch_watched(&self, app: &AppId) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.launch_watched(app).await
     }
     async fn launch_sourced(&self, app: &AppId) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.launch_sourced(app).await
     }
     async fn foreground(&self) -> Result<Option<AppId>> {
@@ -590,19 +329,19 @@ impl DeviceApps for Stoppable {
         self.inner.running(app).await
     }
     async fn grant(&self, app: &AppId, permissions: &[String]) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.grant(app, permissions).await
     }
     async fn revoke(&self, app: &AppId, permissions: &[String]) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.revoke(app, permissions).await
     }
     async fn push(&self, app: &AppId, payload: &str) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.push(app, payload).await
     }
     async fn install(&self, path: &Path) -> Result<Installed> {
-        self.gate()?;
+        self.sent();
         self.inner.install(path).await
     }
     async fn installed_at(&self, app: &AppId) -> Result<Option<String>> {
@@ -615,7 +354,7 @@ impl DeviceApps for Stoppable {
         self.inner.app_build(app).await
     }
     async fn app_op(&self, op: AppOp, app: &AppId) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.app_op(op, app).await
     }
     async fn app_data_save(&self, app: &AppId, dest: &Path) -> Result<u64> {
@@ -623,14 +362,14 @@ impl DeviceApps for Stoppable {
         self.inner.app_data_save(app, dest).await
     }
     async fn app_data_restore(&self, app: &AppId, from: &Path) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.app_data_restore(app, from).await
     }
 }
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceObserve for Stoppable {
+impl DeviceObserve for Counted {
     fn faults(&self) -> Option<tokio::sync::watch::Receiver<phonedriver_core::fault::Faults>> {
         self.inner.faults()
     }
@@ -656,14 +395,14 @@ impl DeviceObserve for Stoppable {
         self.inner.network().await
     }
     async fn notifications(&self) -> Result<Notices> {
-        self.gate()?;
+        self.sent();
         self.inner.notifications().await
     }
     async fn page(&self, app: Option<&AppId>) -> Result<WebPage> {
         self.inner.page(app).await
     }
     async fn page_to(&self, name: &str) -> Result<Option<PageSpot>> {
-        self.gate()?;
+        self.sent();
         self.inner.page_to(name).await
     }
     async fn sight(&self, app: &AppId) -> Result<phonedriver_core::sight::Sight> {
@@ -691,7 +430,7 @@ impl DeviceObserve for Stoppable {
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceEnvironment for Stoppable {
+impl DeviceEnvironment for Counted {
     async fn demo(
         &self,
         step: &phonedriver_core::demo::DemoStep,
@@ -707,7 +446,7 @@ impl DeviceEnvironment for Stoppable {
         self.inner.env(step).await
     }
     async fn setting(&self, op: SettingOp) -> Result<SettingReply> {
-        self.gate()?;
+        self.sent();
         self.inner.setting(op).await
     }
     async fn snapshot_save(&self, name: &str) -> Result<Option<u64>> {
@@ -715,7 +454,7 @@ impl DeviceEnvironment for Stoppable {
         self.inner.snapshot_save(name).await
     }
     async fn snapshot_load(&self, name: &str) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.snapshot_load(name).await
     }
     async fn snapshot_delete(&self, name: &str) -> Result<()> {
@@ -723,18 +462,18 @@ impl DeviceEnvironment for Stoppable {
         self.inner.snapshot_delete(name).await
     }
     async fn sensor(&self, op: phonedriver_core::sensor::SensorOp) -> Result<()> {
-        self.gate()?;
+        self.sent();
         self.inner.sensor(op).await
     }
     async fn shell(&self, req: &ShellRequest) -> Result<ShellReply> {
-        self.gate()?;
+        self.sent();
         self.inner.shell(req).await
     }
 }
 
 #[async_trait]
 #[deny(clippy::missing_trait_methods)]
-impl DeviceFiles for Stoppable {
+impl DeviceFiles for Counted {
     async fn record_start(&self, path: &Path, fps: Option<u32>) -> Result<()> {
         self.sent();
         self.inner.record_start(path, fps).await
@@ -744,7 +483,7 @@ impl DeviceFiles for Stoppable {
         self.inner.record_stop().await
     }
     async fn file_push(&self, to: Shelf, name: &str, bytes: &[u8]) -> Result<String> {
-        self.gate()?;
+        self.sent();
         self.inner.file_push(to, name, bytes).await
     }
     async fn file_pull(&self, path: &str, limit: u64) -> Result<Vec<u8>> {

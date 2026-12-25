@@ -7,7 +7,6 @@ pub(super) const DIRECTIONS: [&str; 4] = ["up", "down", "left", "right"];
 const FOLDED: &[(&str, &[&str])] = &[
     ("pair", &["wifi", "pair"]),
     ("untether", &["wifi", "untether"]),
-    ("compare", &["screenshot", "--compare"]),
     ("network", &["sensor", "network"]),
 ];
 
@@ -53,17 +52,6 @@ pub fn forwarded(args: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<std:
     let Some((_, now)) = FOLDED.iter().find(|(old, _)| *old == verb) else {
         return args;
     };
-    if verb == "compare" {
-        for a in &mut args[at..] {
-            let image = a.to_str().and_then(|a| {
-                (a == "--image" || a.starts_with("--image="))
-                    .then(|| a.replacen("--image", "--diff-image", 1))
-            });
-            if let Some(image) = image {
-                *a = image.into();
-            }
-        }
-    }
     eprintln!(
         "note: `phonedriver {verb}` is now `phonedriver {}`",
         now.join(" ")
@@ -96,10 +84,10 @@ pub(crate) enum Verb {
     /// the app on its first screen, or an emulator's whole state, and the screen is the saved one: what is there now
     /// is gone. On a phone only an app phonedriver installed is touched.
     Checkpoint(CheckpointVerb),
-    /// Print what is on screen, or what changed since the last observation.
-    Snapshot(SnapshotVerb),
-    /// Save a screenshot at one pixel per point and print its path.
-    Screenshot(ScreenshotVerb),
+    /// Return the layout tree of the screen as JSON in the Android CLI's shape.
+    Layout(LayoutVerb),
+    /// Capture the screen or resolve `#N` labels in an annotated capture.
+    Screen(ScreenVerb),
     /// Tap `@ref`, `#id`, `x,y` in points, or the element with this text.
     Tap(TapVerb),
     /// Press at `from`, hold, drag to `to` and lift: reorder a list, move an item, drag a handle. Targets are `@ref`, `x,y` or text.
@@ -114,8 +102,6 @@ pub(crate) enum Verb {
     /// or `grant` or `revoke` its permissions: `phonedriver apps revoke Maps location`, or `notify` it: send it a push
     /// notification to test how it handles one (the iOS Simulator only):
     /// `phonedriver apps notify Mail '{"aps":{"alert":"Hi"}}'` or `--file payload.json`.
-    /// On a physical device `clear`, `uninstall`, `grant` and `revoke` only touch apps phonedriver installed, and the
-    /// packages in `PHONEDRIVER_APPS_UNDER_TEST` (a comma list the daemon reads when it starts).
     Apps(AppsVerb),
     /// Drag from the middle of the screen, or of `--from`, the way a finger does.
     Swipe(SwipeVerb),
@@ -153,8 +139,8 @@ pub(crate) enum Verb {
     Dev(DevVerb),
     /// Watch a person do a flow on the phone once and save it as a steps file that `replay` runs with no model.
     /// Each touch prints as the step it became, named by what was under the finger; typed text becomes a blank with
-    /// what was typed as its example, and a password a secret the replay reads from its environment. Enter here,
-    /// `teach --stop` from another shell, or the live page's button ends it.
+    /// what was typed as its example, and a password a secret the replay reads from its environment. Enter here or
+    /// `teach --stop` from another shell ends it.
     Teach(TeachVerb),
     /// Record the screen to an MP4 file (Android and the iOS Simulator): `record start`, the actions to show, then `record stop`, which
     /// prints the file and, beside it, a `.steps.jsonl` file of the actions done meanwhile with their times.
@@ -210,8 +196,7 @@ pub(crate) enum Verb {
     /// `files pull Download/report.pdf` brings a file under Download, Pictures or DCIM into that folder; `files list`
     /// prints the newest files of those three folders, and `files list DCIM/Camera` more of one. A transfer prints
     /// where the file is now, its size and its SHA-256, and a listing a path, a size and an age a file, never
-    /// contents. Nothing is replaced on either side, a file is 64 MiB at most, and on a physical device each
-    /// transfer and a listing need the human's approval.
+    /// contents. Nothing is replaced on either side, and a file is 64 MiB at most.
     Files(FilesVerb),
     /// Print the device clipboard, or set it with `clipboard set <text>`.
     Clipboard(ClipboardVerb),
@@ -229,10 +214,8 @@ pub(crate) enum Verb {
     Home,
     /// Wait for `settled`, for a text or `@ref` to appear, for `gone:<text>` (or `gone:@ref`) to leave the screen,
     /// for `vpn:up` or `vpn:down`, for `log:<text>` (`A|B` for either) to appear in a log line written from now on,
-    /// for `notification:<text>`: a notification posted since this session's last action, for `request:<text>`: a
-    /// request of the page whose path holds the text finished since the last action, or for a person:
-    /// `human:"sign in" --until "Accounts"` tells them (a notification on this computer), sends the device nothing
-    /// and ends when the text shows.
+    /// for `notification:<text>`: a notification posted since this session's last action, or for `request:<text>`: a
+    /// request of the page whose path holds the text finished since the last action.
     Wait(WaitVerb),
     /// Read the value the screen shows for a text or `@ref` (`check Total` prints `"Total" = "€24.99"`), and fail
     /// when it is not `--equals`. It touches nothing; as a step of a batch or a saved run it stops a run whose
@@ -248,11 +231,8 @@ pub(crate) enum Verb {
     /// Give a lane of an Android device a user of its own, so one app runs under another account beside the main one. `release`
     /// removes it.
     Profile(ProfileVerb),
-    /// Give up this session's lease on the device.
+    /// End this session's hold on the device, putting back the settings it changed and finishing any recording.
     Release,
-    /// Let the agent use the device again after the person stopped it (Volume Down twice on the phone, or Stop on the
-    /// live page). Run it only on the person's word: in their terminal, or as their agent once they said to go on.
-    Resume,
 
     /// Write a bug report from the device's last calls as one HTML page: the screen's video to scrub, each call with
     /// its reply and where it touched, the screen now with the code line behind each element, the requests that failed
@@ -283,9 +263,6 @@ pub(crate) enum Verb {
     Live(LiveVerb),
     /// Serve the tools over MCP on stdio.
     Mcp,
-    /// Serve an app's saved runs as MCP tools on stdio, beside the ordinary ones: each `paths/<APP>/<name>.steps`
-    /// in this folder is a tool `name` whose arguments are the run's blanks (experimental).
-    Expose(ExposeVerb),
     /// Print SKILL.md, the instructions an agent reads before it uses phonedriver.
     Skill,
     /// Prepare a physical iOS device: `setup` checks the signing team, pairing, Developer Mode and the developer disk image; `register` adds a new device to the team. `phonedriver wifi on` drops the cable.
@@ -320,6 +297,14 @@ pub(crate) enum Verb {
 pub(crate) enum DaemonCommand {
     /// Stop the running daemon and the iOS runners it started. Succeeds when none is running.
     Stop,
+}
+
+#[derive(Subcommand, Clone)]
+pub(crate) enum ScreenCommand {
+    /// Capture the screen as a PNG.
+    Capture(ScreenCaptureVerb),
+    /// Replace `#N` labels in a string with the center coordinates of the matching box in an annotated screenshot.
+    Resolve(ScreenResolveVerb),
 }
 
 #[derive(Subcommand, Debug, Clone)]

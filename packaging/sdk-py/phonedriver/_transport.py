@@ -252,11 +252,10 @@ class Session:
     call opens a new session, with the standing orders the old one kept. A call that was sent is never sent again.
     """
 
-    def __init__(self, binary: Binary, app_scope: str, call_timeout: float) -> None:
+    def __init__(self, binary: Binary, call_timeout: float) -> None:
         self.id = _new_session()
         self.call_timeout = call_timeout
         self._binary = binary
-        self._app_scope = app_scope
         self._path = socket_path(binary.env)
         self._lock = threading.Lock()
         self._closed = False
@@ -289,7 +288,7 @@ class Session:
         connection = self._dial(session)
 
         def hello(version: str) -> None:
-            params = {"version": version, "client": "sdk", "progress": False, "session": session, "app_scope": self._app_scope}
+            params = {"version": version, "client": "sdk", "progress": False, "session": session}
             greeted = connection.request("hello", params, timeout)
             # Only a `true` says the daemon keeps a `check_same` step: this connection's own greeting, not a remembered one.
             connection.check_same = isinstance(greeted, dict) and greeted.get("check_same") is True

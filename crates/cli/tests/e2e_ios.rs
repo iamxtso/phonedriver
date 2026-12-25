@@ -65,7 +65,7 @@ impl Rig {
         let out = self
             .command()
             .env("PHONEDRIVER_SIM_RUNNER", "1")
-            .args(["snapshot", "--no-settle"])
+            .args(["layout", "--no-idle"])
             .output()
             .unwrap();
         assert!(
@@ -95,8 +95,29 @@ impl Rig {
         testbed::launch(&self.udid, name);
     }
 
+    fn snapshot_rpc(&self) -> Value {
+        let _ = self.command().args(["devices"]).output();
+        let socket = self.home.join("run/daemon.sock");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let mut client = phonedriver::client::Client::connect_to_as(&socket, "default", "cli")
+                .await
+                .unwrap();
+            client
+                .call(
+                    "snapshot",
+                    json!({"elements": true, "device": format!("sim:{}", self.udid)}),
+                )
+                .await
+                .unwrap()
+        })
+    }
+
     fn elements(&self) -> Vec<Value> {
-        self.json(&["snapshot"])["elements"]
+        self.snapshot_rpc()["elements"]
             .as_array()
             .cloned()
             .unwrap_or_default()
@@ -251,7 +272,7 @@ fn as_an_iphone(rig: &Rig) {
         .command()
         .env("PHONEDRIVER_SIM_RUNNER", "1")
         .env("PHONEDRIVER_SIM_HID", "0")
-        .args(["snapshot", "--no-settle"])
+        .args(["layout", "--no-idle"])
         .output()
         .unwrap();
     assert!(out.status.success());

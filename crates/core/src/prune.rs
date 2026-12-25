@@ -944,7 +944,7 @@ fn hide_repeats(
             !l.is_empty() && control_label.contains(&l)
         });
         // Android rows put a tappable TextView over the row's own label (the Clock alarm's time); it is the row.
-        if !child.actions.is_empty() && !(child.role == Role::Text && repeats) {
+        if !child.actions.is_empty() && (child.role != Role::Text || !repeats) {
             continue;
         }
         if child.role == Role::Image || repeats {

@@ -13,7 +13,6 @@ export interface Context {
 
 export const refuse = (reason: string) => new InvalidParams({ kind: "invalid_params", code: -32602, reason });
 
-const ASKABLE = ["send", "delete", "install"];
 const NO_DEVICE = new Set(["devices", "boot", "expect", "fork_list", "fork_rm"]);
 const ROLES: Readonly<Record<string, string>> = {
   textbox: "text_field",
@@ -111,14 +110,7 @@ function condition(s: string, app: unknown): Args {
 }
 
 function waitCondition(a: Args): Args {
-  const human = a.human ?? (typeof a.condition === "string" && a.condition.startsWith("human:") ? a.condition.slice(6) : undefined);
-  if (human != null) {
-    if (a.vpn != null || a.log != null || a.notification != null) throw refuse("`human` goes with `condition` only: the text that ends it");
-    const what = text(human, "human").trim();
-    if (!what) throw refuse("`human` needs what the person is to do; nothing was waited for");
-    return { human: compact({ what, until: a.human != null && a.condition != null ? appearsOrGone(a.condition) : undefined }) };
-  }
-  if ([a.condition, a.vpn, a.log, a.notification].filter((v) => v != null).length !== 1) throw refuse("give one of `condition`, `vpn`, `log`, `notification` or `human`");
+  if ([a.condition, a.vpn, a.log, a.notification].filter((v) => v != null).length !== 1) throw refuse("give one of `condition`, `vpn`, `log` or `notification`");
   if (a.condition != null) return condition(text(a.condition, "condition"), undefined);
   if (a.vpn != null) {
     if (a.vpn !== "up" && a.vpn !== "down") throw refuse("`vpn` is `up` or `down`");
@@ -126,7 +118,6 @@ function waitCondition(a: Args): Args {
   }
   return condition(a.log != null ? `log:${a.log}` : `notification:${a.notification}`, a.app);
 }
-
 const checkParams = (a: Args): Args => compact({ target: target(a.target), equals: a.equals, as: a.as });
 
 function binding(raw: unknown): string {
@@ -184,7 +175,7 @@ const STEP_KEYS: Readonly<Record<string, string[]>> = {
   scroll: ["direction", "in", "until", "max", "collect"],
   press: ["key"],
   launch: ["app", "url", "restart", "grant"],
-  wait: ["condition", "vpn", "log", "notification", "human", "app", "timeout_ms"],
+  wait: ["condition", "vpn", "log", "notification", "app", "timeout_ms"],
   check: ["target", "equals", "as"],
   check_same: ["target", "from"],
   assert: ["that", "target", "text", "equals", "timeout_ms", "jank", "slow_ui", "worst_ms", "mem_mb", "cpu", "threads", "clean", "max_added", "no_secrets"],
@@ -198,12 +189,11 @@ function stepActions(step: unknown): Args[] {
   const { tool, ...a } = step as Args;
   if (typeof tool !== "string") throw refuse("a step needs `tool`");
   if (a.device != null) throw refuse("`device` goes on the batch: every step runs on its device");
-  if (a.autonomous != null && a.autonomous !== false) throw refuse("`autonomous` goes on the batch, not on a step");
   if ("expect" in a || "keep" in a) throw refuse("`expect` goes on the batch: every step runs under its orders");
   if (tool === "assert" && a.that === "pixels") throw refuse("`assert` of pixels compares files on this machine: call assertPixels");
   const takes = STEP_KEYS[tool];
   if (!takes) throw refuse(`\`${tool}\` cannot be a step; use ${Object.keys(STEP_KEYS).join(", ")}`);
-  const unknown = Object.keys(a).find((k) => k !== "autonomous" && !takes.includes(k));
+  const unknown = Object.keys(a).find((k) => !takes.includes(k));
   if (unknown) throw refuse(`a \`${tool}\` step takes no \`${unknown}\``);
   switch (tool) {
     case "tap":
@@ -231,16 +221,6 @@ function stepActions(step: unknown): Args[] {
   }
 }
 
-const guardOff = (env: Env) => env.PHONEDRIVER_GUARD?.toLowerCase() === "off";
-const approval = (a: Args, env: Env) => (a.autonomous === true || guardOff(env) ? "autonomous" : undefined);
-
-function asked(env: Env): string[] | undefined {
-  const words = [...new Set((env.PHONEDRIVER_ASK ?? "").split(",").map((w) => w.trim()).filter(Boolean))];
-  const bad = words.find((w) => !ASKABLE.includes(w));
-  if (bad) throw refuse(`PHONEDRIVER_ASK has ${JSON.stringify(bad)}, which is not a category; use a comma list of ${ASKABLE.join(", ")}`);
-  return words.length ? words : undefined;
-}
-
 /** `expect` with `keep` becomes the session's standing orders, set before the call; without it they go with the call. */
 export function orders(a: Args): { before: Call[]; expect: unknown } {
   if (a.expect != null && a.keep) return { before: [["expect", { set: a.expect }]], expect: undefined };
@@ -249,7 +229,7 @@ export function orders(a: Args): { before: Call[]; expect: unknown } {
 
 function acting(a: Args, actions: Args[], env: Env, batch = actions.length > 1): Call[] {
   const { before, expect } = orders(a);
-  const common = { approval: approval(a, env), ask: asked(env), expect, timeout_ms: a.timeout_ms };
+  const common = { expect, timeout_ms: a.timeout_ms };
   if (batch && a.no_settle) throw refuse("`no_settle` does not apply to a chain of steps");
   const call: Call = batch ? ["batch", compact({ steps: actions, ...common })] : ["act", compact({ action: actions[0], settle: a.no_settle ? false : undefined, ...common })];
   return [...before, call];
@@ -315,7 +295,7 @@ function calls(verb: string, a: Args, at: Context): Call[] {
     case "logs":
       return [["logs", compact({ ...pick(a, "app", "grep", "head", "net", "failed"), since_s: a.since })]];
     case "shell":
-      return [["shell", compact({ command: a.command, streams: true, ...pick(a, "grep", "head", "settle", "secret", "timeout_ms"), force: guardOff(env) || undefined })]];
+      return [["shell", compact({ command: a.command, streams: true, ...pick(a, "grep", "head", "settle", "secret", "timeout_ms") })]];
     case "apps":
       return a.action == null ? [["apps", {}]] : asIs("app", "action", "app", "permissions", "payload");
     case "devices":
@@ -327,13 +307,15 @@ function calls(verb: string, a: Args, at: Context): Call[] {
     case "rewind":
       return [["checkpoint", { action: "rewind", name: a.name }]];
     case "files":
-      return [["files", compact({ ...pick(a, "push", "pull", "list", "to"), folder: env.PHONEDRIVER_FILES, approval: approval(a, env) })]];
+      return [["files", compact({ ...pick(a, "push", "pull", "list", "to"), folder: env.PHONEDRIVER_FILES })]];
     case "setting":
-      return [["setting", compact({ ...pick(a, "find", "value", "values", "open"), key: a.restore ? undefined : a.key, restore: a.restore ? (a.key == null ? [] : [a.key]) : undefined, force: a.force || guardOff(env) || undefined })]];
+      return [["setting", compact({ ...pick(a, "find", "value", "values", "open"), key: a.restore ? undefined : a.key, restore: a.restore ? (a.key == null ? [] : [a.key]) : undefined })]];
     case "where":
       return [["where", { target: target(a.target), folder: at.cwd }]];
-    case "resume":
-      return [["resume", compact({ how: "agent", approval: approval(a, env) })]];
+    case "layout":
+      return [["layout", compact(pick(a, "flat", "full", "no_idle"))]];
+    case "screen":
+      return [["screen", compact(pick(a, "annotate", "debug", "edge_thresh_weak", "edge_thresh_strong", "min_area", "min_rect", "min_round", "min_nested_area", "distance", "features", "threshold"))]];
     default:
       return [[verb, compact(a)]];
   }

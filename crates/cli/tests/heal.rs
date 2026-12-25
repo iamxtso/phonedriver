@@ -37,7 +37,6 @@ fn row(texts: &[&str]) -> RawTree {
 
 struct Rig {
     d: Arc<Daemon>,
-    fake: Arc<FakeDevice>,
     _home: tempfile::TempDir,
 }
 
@@ -51,11 +50,7 @@ fn rig(tree: RawTree) -> Rig {
             home: home.path().to_path_buf(),
         },
     );
-    Rig {
-        d,
-        fake,
-        _home: home,
-    }
+    Rig { d, _home: home }
 }
 
 impl Rig {
@@ -90,23 +85,6 @@ async fn a_removed_control_a_moved_one_and_a_twin_are_refused() {
     let twin = rig(row(&["b7", "b5", "b6", "b7"]));
     let e = twin.heal("b7", near_b7()).await.unwrap_err();
     assert!(e.message.contains("does not choose"), "{}", e.message);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_control_that_spends_or_deletes_is_never_rebound_to_or_from() {
-    let onto = rig(row(&["b4", "b5", "b6", "Pay now"]));
-    let e = onto.heal("b7", near_b7()).await.unwrap_err();
-    assert!(e.message.contains("spends or deletes"), "{}", e.message);
-    let from = rig(row(&["b4", "b5", "b6", "Buy"]));
-    let e = from
-        .heal(
-            "Pay now",
-            json!({"role": "button", "i": 3, "before": "b6", "after": null}),
-        )
-        .await
-        .unwrap_err();
-    assert!(e.message.contains("spends or deletes"), "{}", e.message);
-    let _ = &from.fake;
 }
 
 /// A target a run fills from `--var` is the caller's word for what to tap, and what stood where the saved value had is

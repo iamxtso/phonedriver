@@ -14,7 +14,8 @@ async fn opaque_web(rig: &Rig) {
         .shell(&rig.serial, "am force-stop dev.phonedriver.testbed")
         .await
         .unwrap();
-    rig.ok(&["snapshot", "--no-settle"]);
+    rig.snapshot_json(serde_json::json!({"no_settle": true}))
+        .await;
     testbed::open_tab(&rig.adb, &rig.serial, "webopaque").await;
     tokio::time::sleep(Duration::from_millis(3000)).await;
     testbed::clear_log(&rig.adb, &rig.serial).await;
@@ -25,13 +26,19 @@ async fn opaque_web(rig: &Rig) {
 async fn a_webview_with_no_tree_gets_ocr_lines_in_a_plain_snapshot_and_they_can_be_tapped() {
     let rig = Rig::new().await;
     opaque_web(&rig).await;
-    let mut shown = rig.ok(&["snapshot"]);
+    let mut shown = rig.snapshot_json(serde_json::json!({})).await["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
     for _ in 0..10 {
         if shown.contains("\"Send\" (ocr)") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(1000)).await;
-        shown = rig.ok(&["snapshot"]);
+        shown = rig.snapshot_json(serde_json::json!({})).await["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
     }
     assert!(shown.contains("webview"), "{shown}");
     assert!(shown.contains("\"Web form\" (ocr)"), "{shown}");

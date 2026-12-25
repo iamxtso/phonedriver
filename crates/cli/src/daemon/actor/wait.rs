@@ -5,15 +5,9 @@ use std::sync::atomic::Ordering;
 use phonedriver_core::nochange::NoChange;
 
 use super::*;
-use crate::wire::{
-    HANDOFF_TIMEOUT_MS, HumanCondition, LONG_PRESS_OBSERVED, READ, TAP_OBSERVED, Until,
-};
+use crate::wire::{LONG_PRESS_OBSERVED, READ, TAP_OBSERVED};
 use phonedriver_core::error::STOPPED_ANSWERING;
 use phonedriver_core::taken::{self, Took};
-
-/// With no `until`, a person is taken to have finished when the screen is another one and nothing has moved on it
-/// for this long. A screen that keeps a spinner, a video or a countdown never goes quiet; `until` is for those.
-const HANDOFF_QUIET: Duration = Duration::from_secs(3);
 
 impl Call {
     /// Takes the time already spent off a wait that is run again after a lost connection, so that it ends when it
@@ -22,11 +16,9 @@ impl Call {
         let Call::Wait(p) = self else {
             return Duration::ZERO;
         };
-        let default = match p.condition {
-            WaitCondition::Human(_) => Duration::from_millis(HANDOFF_TIMEOUT_MS),
-            _ => Config::action().timeout,
-        };
-        let asked = p.timeout_ms.map_or(default, Duration::from_millis);
+        let asked = p
+            .timeout_ms
+            .map_or(Config::action().timeout, Duration::from_millis);
         let left = asked.saturating_sub(spent).max(Duration::from_secs(1));
         p.timeout_ms = Some(left.as_millis() as u64);
         asked.saturating_sub(left)
@@ -268,7 +260,6 @@ impl Actor {
     /// Whether a call of many steps may send its next one: not after the stop switch (D238), and not once its client
     /// went away or cancelled the call (D1224). A step already sent runs to its end.
     pub(super) fn may_go_on(&self) -> Result<(), Error> {
-        self.stops.check(&self.id)?;
         match crate::daemon::progress::client_gone() {
             true => Err(Error::Refused {
                 detail: "not run, because the client went away or cancelled the call".into(),
@@ -417,13 +408,9 @@ impl Actor {
                     let params = ActParams {
                         drawn: false,
                         action,
-                        approval: p.approval.filter(|a| *a == Approval::Autonomous || i == 0),
-                        approved: p.approved.clone().filter(|_| i == 0),
-                        ask: p.ask.clone(),
                         settle: true,
                         timeout_ms: p.timeout_ms,
                         expect_change_ms: p.expect_change_ms,
-                        secret_field_only: false,
                         on: None,
                         next,
                         expect: p.expect.clone(),
@@ -604,7 +591,6 @@ impl Actor {
                     }
                     if leaves && acted.is_ok() {
                         self.aimed = None;
-                        self.aimed_panels = None;
                     }
                     if p.reach
                         && leaves
@@ -716,7 +702,6 @@ impl Actor {
                     }
                     if p.reach && acted.is_ok() && front(s) != was_on {
                         self.aimed = None;
-                        self.aimed_panels = None;
                     }
                     if p.reach
                         && acted.is_ok()
@@ -734,7 +719,6 @@ impl Actor {
                     s.semantic = false;
                     if leaves || matches!(&params.action, Action::Press { .. }) {
                         self.aimed = None;
-                        self.aimed_panels = None;
                     }
                     if leaves {
                         cold = self.started_cold;
@@ -774,19 +758,15 @@ impl Actor {
                     let params = ActParams {
                         drawn: false,
                         action: Action::Press { key: "back".into() },
-                        approval: p.approval.filter(|a| *a == Approval::Autonomous || i == 0),
-                        approved: p.approved.clone().filter(|_| i == 0),
-                        ask: p.ask.clone(),
                         settle: true,
                         timeout_ms: p.timeout_ms,
                         expect_change_ms: None,
-                        secret_field_only: false,
                         on: None,
                         next: None,
                         expect: Vec::new(),
                     };
                     match step {
-                        Step::Around => Box::pin(self.look_around(s, &params, i + 1)).await,
+                        Step::Around => Box::pin(self.look_around(s, i + 1)).await,
                         Step::OnPart { part, x, y } => {
                             Box::pin(self.tap_on_part(s, &params, part, (x, y))).await
                         }
@@ -950,9 +930,6 @@ impl Actor {
                     return Err(self.cut(sent, &p.steps, &done, None, e));
                 }
                 Err(e) => {
-                    if matches!(e, Error::NeedsApproval { .. }) {
-                        s.asked_of = Some(self.agent());
-                    }
                     unseen_ref = matches!(e, Error::StaleRef { unseen: true, .. });
                     let mut error = e.to_rpc();
                     self.add_hunted(&mut error);
@@ -1407,7 +1384,6 @@ impl Actor {
         step["summary"] = json!(match condition {
             WaitCondition::Log(_) => "a log line matched".to_string(),
             WaitCondition::Notification(_) => "a notification matched".to_string(),
-            WaitCondition::Human(ref h) => format!("a person did: {}", h.what),
             _ => result.summary.clone(),
         });
         s.journal.push(step);
@@ -1424,7 +1400,6 @@ impl Actor {
             WaitCondition::Settled(_) => self.wait_settled(s, p).await,
             WaitCondition::Appears(ref t) => self.wait_for(s, t, true, p.timeout_ms).await,
             WaitCondition::Gone(ref t) => self.wait_for(s, t, false, p.timeout_ms).await,
-            WaitCondition::Human(ref h) => self.wait_human(s, h, p.timeout_ms).await,
             WaitCondition::Vpn(state) => self.wait_vpn(s, state, p.timeout_ms).await,
             WaitCondition::Log(ref l) => {
                 self.wait_log(s, &l.pattern, l.app.as_deref(), p.timeout_ms)
@@ -2014,174 +1989,6 @@ impl Actor {
         }
     }
 
-    /// Hands the phone to a person (decision D165): tells them what to do, reads the screen when it changes and sends
-    /// the device nothing, so their touches never race with ours, until `until` holds, or, with no `until`, until the
-    /// screen is another one and has been still for `HANDOFF_QUIET`. What the person typed into a password, code or
-    /// card-code field is masked in the reply and from then on.
-    pub(super) async fn wait_human(
-        &mut self,
-        s: &mut Session,
-        h: &HumanCondition,
-        timeout_ms: Option<u64>,
-    ) -> Result<ActionResult, Error> {
-        let device = self.device()?;
-        self.unobserved = None;
-        let timeout = Duration::from_millis(timeout_ms.unwrap_or(HANDOFF_TIMEOUT_MS));
-        let started = Instant::now();
-        let deadline = started + timeout;
-        let tree = device.tree().await?;
-        let start = self.build(s, &tree, None);
-        let holds = |s: &mut Session, now: &Rendered| match &h.until {
-            Some(until) => {
-                let (Until::Appears(t) | Until::Gone(t)) = until;
-                let found = matches!(
-                    s.seek(t, now, None, true),
-                    Ok(_) | Err(Error::Ambiguous { .. })
-                );
-                found == matches!(until, Until::Appears(_))
-            }
-            None => matches!(diff(&start, now), DiffOrFull::Full) && !now.loading(),
-        };
-        if let (Some(until), true) = (&h.until, holds(s, &start)) {
-            let (Until::Appears(t) | Until::Gone(t)) = until;
-            let was = match until {
-                Until::Appears(_) => "on screen",
-                Until::Gone(_) => "gone",
-            };
-            return self
-                .handed_back(
-                    s,
-                    start,
-                    format!("no person was needed: {} was already {was}", describe(t)),
-                )
-                .await;
-        }
-        let need = format!("human {}", h.what);
-        self.notices.tell(&self.id, need.clone(), h.what.clone());
-        crate::daemon::progress::say(format!(
-            "{}{}",
-            crate::client::HANDOFF_LINE,
-            self.notices.masked(&h.what)
-        ));
-        let mut last_read = false;
-        let found = loop {
-            let tree = device.tree().await?;
-            let now = self.build(s, &tree, None);
-            if holds(s, &now) {
-                let quiet = HANDOFF_QUIET.min(deadline.saturating_duration_since(Instant::now()));
-                if h.until.is_some()
-                    || (tokio::time::timeout(quiet, self.next_change())
-                        .await
-                        .is_err()
-                        && quiet == HANDOFF_QUIET)
-                {
-                    break Some(now);
-                }
-            } else if last_read {
-                break None;
-            } else {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if tokio::time::timeout(left, self.next_change())
-                    .await
-                    .is_err()
-                {
-                    last_read = true;
-                }
-                continue;
-            }
-            if Instant::now() >= deadline {
-                break None;
-            }
-        };
-        self.notices.notifier.done(&self.id, &need);
-        match found {
-            Some(now) => {
-                let took = started.elapsed();
-                self.handed_back(s, now, format!("a person finished · {}", lasted(took)))
-                    .await
-            }
-            None => Err(Error::Timeout {
-                waited_ms: started.elapsed().as_millis() as u32,
-                condition: format!(
-                    "a person to finish: {} ({})",
-                    h.what,
-                    match &h.until {
-                        Some(Until::Appears(t)) =>
-                            format!("the screen did not show {}", describe(t)),
-                        Some(Until::Gone(t)) => format!("{} was still on screen", describe(t)),
-                        None => "the screen did not go to another one and stay still".to_string(),
-                    }
-                ),
-            }),
-        }
-    }
-
-    /// The reply of a handoff: the screen as the person left it, settled as an action's is, with what they typed into
-    /// a secret field masked and remembered so that no later reply shows it either.
-    async fn handed_back(
-        &mut self,
-        s: &mut Session,
-        mut now: Rendered,
-        summary: String,
-    ) -> Result<ActionResult, Error> {
-        self.secrets.with(typed_secrets(&mut now));
-        let (cfg, from) = self.observe(Config::snapshot(), None);
-        let st = self.settle(cfg, from).await;
-        let (settled, settle_ms, still_changing) = match st {
-            State::Done {
-                settled,
-                elapsed,
-                still_changing,
-                ..
-            } => (settled, elapsed.as_millis() as u32, still_changing),
-            State::Waiting => (true, 0, None),
-        };
-        let (kind, text) = answer(s, &now);
-        let changed = kind == Kind::Full || !text.is_empty();
-        let observation = Observation {
-            header: now.header.clone(),
-            text,
-            kind,
-            changed,
-            settled,
-            settle_ms,
-            still_changing,
-            loading: now.busy(),
-            elements: None,
-            capture: None,
-            empty: false,
-            layout: None,
-        };
-        s.set_last(Some(now));
-        Ok(ActionResult {
-            rows: Vec::new(),
-            fields: Vec::new(),
-            stopped: None,
-            animating: Vec::new(),
-            at: None,
-            path: Vec::new(),
-            typed_into: None,
-            set_refs: Vec::new(),
-            nochange: None,
-            unchanged_repeats: None,
-            untouched: None,
-            moving: false,
-            crashed: None,
-            ok: true,
-            summary,
-            via: None,
-            verified: None,
-            unverified: None,
-            settled,
-            settle_ms,
-            changed,
-            woke: false,
-            unlocked: false,
-            dismissed: Vec::new(),
-            observation,
-        })
-    }
-
     pub(super) async fn wait_settled(
         &mut self,
         s: &mut Session,
@@ -2257,16 +2064,6 @@ impl Actor {
             dismissed: Vec::new(),
             observation,
         })
-    }
-}
-
-/// `42s`, or `1m 12s` from a minute on.
-fn lasted(d: Duration) -> String {
-    let s = d.as_secs();
-    if s < 60 {
-        format!("{s}s")
-    } else {
-        format!("{}m {}s", s / 60, s % 60)
     }
 }
 

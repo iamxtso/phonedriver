@@ -536,7 +536,7 @@ pub async fn sequence(
         }
     }
     out.line("");
-    out.line("  try   phonedriver snapshot");
+    out.line("  try   phonedriver layout");
     if let Some(label) = a_label(&obs) {
         out.line(&format!("        phonedriver tap \"{label}\""));
     }

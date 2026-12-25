@@ -295,9 +295,6 @@ pub(crate) fn show_setting(result: &Value, asked: &str, json: bool) -> Result<St
                     "kept" => format!(
                         "kept {key} = {value}: someone changed it since phonedriver did (before that: {before})"
                     ),
-                    "needs_force" => format!(
-                        "kept {key} = {value}: its user must confirm this setting; `--force` writes {before} when they asked for that"
-                    ),
                     _ => format!("NOT restored {key} = {value} (before: {before}): {}", text("why")),
                 }
             })
@@ -620,21 +617,6 @@ pub(crate) fn show_perf(result: &Value) -> String {
 /// The hint under a tap whose frames moved and whose element lines did not: the two readings the tree cannot tell
 /// apart, and the call that does (decision D1189).
 pub(crate) const NO_CHANGE: &str = " · no change after ";
-/// The points a reply says were tapped.
-pub(crate) fn points_tapped(reply: &str) -> Vec<(f32, f32)> {
-    reply
-        .lines()
-        .filter_map(|line| {
-            let (x, y) = line
-                .split_once("tapped at ")?
-                .1
-                .split(' ')
-                .next()?
-                .split_once(',')?;
-            Some((x.parse().ok()?, y.parse().ok()?))
-        })
-        .collect()
-}
 pub(crate) const REDRAWN: &str = "hint: something drew but no listed element changed: the app showed the same state again (an error already shown) or ignored the tap; tap a button once more to tell: a change then means it ignored the first";
 
 pub(crate) fn taps(summary: &str) -> bool {
@@ -748,7 +730,7 @@ pub(crate) fn show_action(result: &Value, json: bool) -> Result<String, Failure>
     if let Some(u) = &r.untouched {
         out.push_str(&format!("\nhint: none of the last {} taps changed anything, so the Simulator may not be delivering touches: run `phonedriver doctor --device {}` to check", u.taps, u.device));
     } else if let Some(n) = r.unchanged_repeats {
-        out.push_str(&format!("\nhint: this changed nothing {n} times in a row, so do not repeat it: `phonedriver screenshot` shows the screen, or act on another target; a person can run `phonedriver bug --html`"));
+        out.push_str(&format!("\nhint: this changed nothing {n} times in a row, so do not repeat it: `phonedriver screen capture` shows the screen, or act on another target; a person can run `phonedriver bug --html`"));
     } else if let Some(why) = &r.nochange {
         if let Some(hint) = why.hint().filter(|_| r.settled) {
             out.push_str("\nhint: ");
@@ -763,11 +745,11 @@ pub(crate) fn show_action(result: &Value, json: bool) -> Result<String, Failure>
     {
         out.push_str("\nhint: the screen did not turn: it was already that way, or the app in front supports one orientation only (an iPhone's home screen, most launchers)");
     } else if r.settled && !r.changed && r.summary == "pressed lock" {
-        out.push_str("\nhint: a locked screen shows nothing to read: the next action wakes it, and `phonedriver screenshot` shows the picture");
+        out.push_str("\nhint: a locked screen shows nothing to read: the next action wakes it, and `phonedriver screen capture` shows the picture");
     } else if r.settled && !r.changed && !r.animating.is_empty() {
-        out.push_str("\nhint: nothing changed outside what keeps moving, and a change inside it is not watched: `phonedriver screenshot` shows the picture");
+        out.push_str("\nhint: nothing changed outside what keeps moving, and a change inside it is not watched: `phonedriver screen capture` shows the picture");
     } else if r.settled && !r.changed && net.is_empty() && taps(&r.summary) {
-        out.push_str("\nhint: nothing changed; the tap may have missed, the app may still be working (`wait` for what you expect), or it changed only what the element list does not show (a web checkbox): `phonedriver screenshot` shows the picture");
+        out.push_str("\nhint: nothing changed; the tap may have missed, the app may still be working (`wait` for what you expect), or it changed only what the element list does not show (a web checkbox): `phonedriver screen capture` shows the picture");
     } else if r.settled
         && !r.changed
         && net.is_empty()
@@ -777,7 +759,7 @@ pub(crate) fn show_action(result: &Value, json: bool) -> Result<String, Failure>
         )
     {
         out.push_str(
-            "\nhint: nothing changed on screen: `phonedriver screenshot` shows the picture",
+            "\nhint: nothing changed on screen: `phonedriver screen capture` shows the picture",
         );
     }
     if let Some(u) = &r.unverified {

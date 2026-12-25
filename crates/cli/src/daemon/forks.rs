@@ -8,7 +8,7 @@ use phonedriver_core::error::{DeviceSummary, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Asked, Daemon, DeviceSource, named, names};
+use super::{Asked, Daemon, named, names};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub(super) struct Record {
@@ -261,7 +261,7 @@ impl Daemon {
     }
 
     pub(super) async fn fork_rm(&self, p: RmParams) -> Result<Value, Error> {
-        if p.ids.is_empty() == !p.all {
+        if p.ids.is_empty() != p.all {
             return Err(Error::Refused {
                 detail: "fork rm takes the ids of forks, or --all".into(),
             });

@@ -4,11 +4,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fakes::tree;
-use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore, ShellReply};
 use phonedriver_core::error::Error;
-use phonedriver_core::testing::{Call, FakeDevice};
+use phonedriver_core::testing::FakeDevice;
 use serde_json::{Value, json};
 
 struct One {
@@ -57,24 +56,8 @@ async fn ok(d: &Daemon, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method} failed: {e:?}"))
 }
 
-async fn err(d: &Daemon, params: Value) -> RpcError {
-    d.call("default", "shell", params)
-        .await
-        .expect_err("expected an error")
-}
-
 fn command(c: &str) -> Value {
     json!({"command": c})
-}
-
-fn ran(fake: &FakeDevice) -> Vec<String> {
-    fake.calls()
-        .into_iter()
-        .filter_map(|c| match c {
-            Call::Shell(s) => Some(s.command),
-            _ => None,
-        })
-        .collect()
 }
 
 #[tokio::test(start_paused = true)]
@@ -101,69 +84,6 @@ async fn a_command_that_only_reads_returns_exit_and_trimmed_output_without_a_scr
     assert_eq!(
         r["output"],
         "row 9\nrow 90\nrow 91\n… 8 more lines (narrow it with grep, or set head to 0 for all)"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_physical_device_refuses_clearly_destructive_commands_unless_forced() {
-    let fake = FakeDevice::new(vec![tree(&["One"])]);
-    fake.install(&[("com.example.installed", "Mine")]);
-    let (d, fake, _home) = setup("android:R5CT123", fake);
-    for c in [
-        "rm -rf /sdcard",
-        "rm -rf /data/*",
-        "pm uninstall com.example.theirs",
-        "pm clear com.example.theirs",
-        "cmd package uninstall com.example.theirs",
-        "recovery --wipe_data",
-    ] {
-        let e = err(&d, command(c)).await;
-        assert_eq!(e.code, -32011, "{c}");
-        assert!(
-            e.message.contains("refused on a physical device"),
-            "{}",
-            e.message
-        );
-        assert!(e.message.contains("force"), "{}", e.message);
-    }
-    assert!(ran(&fake).is_empty());
-    ok(
-        &d,
-        "shell",
-        json!({"command": "pm uninstall com.example.theirs", "force": true}),
-    )
-    .await;
-    ok(&d, "shell", command("rm -rf /sdcard/Download/old")).await;
-    ok(
-        &d,
-        "app",
-        json!({"action": "install", "path": "/tmp/a.apk"}),
-    )
-    .await;
-    ok(&d, "shell", command("pm clear com.example.installed")).await;
-    assert_eq!(
-        ran(&fake),
-        [
-            "pm uninstall com.example.theirs",
-            "rm -rf /sdcard/Download/old",
-            "pm clear com.example.installed"
-        ]
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_forced_command_is_saved_without_the_force() {
-    let (d, _fake, _home) = setup("android:R5CT123", polled(vec![tree(&["One"])]));
-    ok(
-        &d,
-        "shell",
-        json!({"command": "pm uninstall com.example.theirs", "force": true}),
-    )
-    .await;
-    let saved = ok(&d, "journal", json!({})).await;
-    assert_eq!(
-        saved["steps"],
-        json!([{"method": "shell", "params": {"command": "pm uninstall com.example.theirs"}}])
     );
 }
 

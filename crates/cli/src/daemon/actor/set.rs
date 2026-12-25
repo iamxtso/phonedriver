@@ -715,7 +715,7 @@ impl Actor {
         orders: &Standing,
         seen: &mut Option<Rendered>,
     ) -> Result<Option<Written>, Error> {
-        if fields.len() < 2 || !orders.orders.is_empty() || p.secret_field_only {
+        if fields.len() < 2 || !orders.orders.is_empty() {
             return Ok(None);
         }
         let plan = match seen.take() {
@@ -726,19 +726,11 @@ impl Actor {
             *seen = Some(plan);
             return Ok(None);
         };
-        let Some((app, run)) = self.writable(s, p, &plan, &tree, fields, called) else {
+        let Some((app, run)) = self.writable(s, &plan, &tree, fields, called) else {
             *seen = Some(plan);
             return Ok(None);
         };
-        // The guards a `type` keeps for one field, kept for the run: the screen is awake and unlocked, nothing outside
-        // the aim took it since the read, and the aim is the one the device's own request is checked against. A guard
-        // that refuses here wrote nothing, so the fields go the way they always have, which is where that refusal is
-        // worded. The approval guard was asked before the run was taken (`writable`), and the app scope is the
-        // device's own (`fill`).
-        if self.may_go_on().is_err()
-            || self.prepare(&p.action).await.is_err()
-            || self.still_aimed(s, &[], None, false).await.is_err()
-        {
+        if self.may_go_on().is_err() || self.prepare(&p.action).await.is_err() {
             *seen = Some(plan);
             return Ok(None);
         }
@@ -796,12 +788,10 @@ impl Actor {
     /// The longest leading run of `fields` that one request can write on the screen `now`, read as `tree` in `app`:
     /// each is a native text field of the app in front, enabled, not a password, not a search field, not in a web page,
     /// clear of any window drawn over it, with its own identity in the read, holding something other than its value
-    /// already, and none of them would make the approval guard ask (decisions D27, D1328, D1357). Fewer than two is no
-    /// run.
+    /// already (decisions D27, D1328, D1357). Fewer than two is no run.
     fn writable(
         &self,
         s: &Session,
-        p: &ActParams,
         now: &Rendered,
         tree: &RawTree,
         fields: &[SetField],
@@ -810,7 +800,7 @@ impl Actor {
         let app = AppId(now.header.app.as_ref()?.id.clone());
         let mut run = Vec::new();
         for (f, label) in fields.iter().zip(called) {
-            match self.writable_field(s, p, now, tree, f, label) {
+            match self.writable_field(s, now, tree, f, label) {
                 Some(w) => run.push(w),
                 None => break,
             }
@@ -821,7 +811,6 @@ impl Actor {
     fn writable_field(
         &self,
         s: &Session,
-        p: &ActParams,
         now: &Rendered,
         tree: &RawTree,
         f: &SetField,
@@ -846,14 +835,6 @@ impl Actor {
             || covered_field(s, tree, &e)
         {
             return None;
-        }
-        if p.approval != Some(Approval::Autonomous) {
-            let i = now.index_of(e.r#ref)?;
-            if guard::receiver(now, &e, &p.ask).is_some()
-                || guard::lying_over(now, i, e.bounds.center(), &p.ask).is_some()
-            {
-                return None;
-            }
         }
         let node = s.refs.checked_node(now, tree, e.r#ref).ok()?.clone();
         Some(Writable {
@@ -891,13 +872,9 @@ impl Actor {
         let sub = |action: Action| ActParams {
             drawn: false,
             action,
-            approval: p.approval,
-            approved: p.approved.clone(),
-            ask: p.ask.clone(),
             settle: true,
             timeout_ms: p.timeout_ms,
             expect_change_ms: p.expect_change_ms,
-            secret_field_only: p.secret_field_only && f.secret,
             on: None,
             next: None,
             expect: Vec::new(),
@@ -927,12 +904,7 @@ impl Actor {
             Err(Error::NotFound {
                 similar, scrolls, ..
             }) if !gone && similar.is_empty() && !scrolls.is_empty() => {
-                let consent = Consent {
-                    approval: p.approval,
-                    ask: p.ask.clone(),
-                    approved: p.approved.clone(),
-                };
-                let (r, _) = self.look_for(s, &consent, cfg, &f.field).await?;
+                let (r, _) = self.look_for(s, cfg, &f.field).await?;
                 (Ok(r), self.set_read(s).await?)
             }
             other => (other, now),
@@ -1341,14 +1313,7 @@ impl Actor {
             .map(|i| now.elements[i].state.contains(ElementState::CHECKED));
         if on.is_none() {
             // Bold text and other display settings build their page again, scrolled to its top (Android 14).
-            let p = sub(Action::Press { key: "back".into() });
-            let consent = Consent {
-                approval: p.approval,
-                ask: p.ask,
-                approved: p.approved,
-            };
-            if let Ok((found, _)) =
-                Box::pin(self.look_for(s, &consent, Config::action(), &f.field)).await
+            if let Ok((found, _)) = Box::pin(self.look_for(s, Config::action(), &f.field)).await
                 && let Some(row) = found.element
             {
                 now = self.set_read(s).await?;
@@ -1684,7 +1649,7 @@ impl Actor {
             }
             to = toward(at, want - got.0, gain, zone);
         }
-        if !met(got.0, got.1) && !close(got) && !(matches!(goal, Goal::Share(_)) && !got.1) {
+        if !met(got.0, got.1) && !close(got) && (got.1 || !matches!(goal, Goal::Share(_))) {
             return Err(Error::NotSet {
                 detail: format!(
                     "{label} shows {} after it was moved to {}",
@@ -1881,7 +1846,6 @@ impl Actor {
         if let Some((once, _)) = super::reach::offered(&now) {
             for step in [Some(tap(once.r#ref)), None] {
                 self.aimed = None;
-                self.aimed_panels = None;
                 if let Some(tap) = step {
                     Box::pin(self.act_now(s, tap)).await?;
                 }
@@ -1964,13 +1928,7 @@ impl Actor {
         if let Err(Error::NotFound { scrolls, above, .. }) = &option
             && (*above || !scrolls.is_empty())
         {
-            let p = tap(e.r#ref);
-            let consent = Consent {
-                approval: p.approval,
-                ask: p.ask,
-                approved: p.approved,
-            };
-            option = Box::pin(self.look_for(s, &consent, Config::action(), &target))
+            option = Box::pin(self.look_for(s, Config::action(), &target))
                 .await
                 .map(|(found, _)| found);
             // The look goes six screens; a phone's ringtones are 59 rows (Android 14).
@@ -2034,17 +1992,10 @@ impl Actor {
                 (held, now) = self.read_back(s, f, &e).await?;
                 // Back from the list of another app, the steps after this one are meant for the app it was opened from.
                 self.aimed = None;
-                self.aimed_panels = None;
             }
             // Android's Settings comes back from a list at another place of the page (Sound & vibration, Android 14).
             if !now.dialog_in_front() && now.index_of(e.r#ref).is_none() && app(&now) == app(seen) {
-                let p = tap(e.r#ref);
-                let consent = Consent {
-                    approval: p.approval,
-                    ask: p.ask,
-                    approved: p.approved,
-                };
-                match Box::pin(self.look_for(s, &consent, Config::action(), &f.field)).await {
+                match Box::pin(self.look_for(s, Config::action(), &f.field)).await {
                     Ok(_) => {
                         now = self.set_read(s).await?;
                         if let Ok(Some(found)) = s.resolve(&f.field, &now).map(|r| r.element) {

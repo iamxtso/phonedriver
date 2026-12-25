@@ -19,13 +19,16 @@ async fn compose(rig: &Rig) {
         .shell(&rig.serial, "am force-stop dev.phonedriver.testbed")
         .await
         .unwrap();
-    rig.ok(&["snapshot", "--no-settle"]);
+    rig.snapshot_json(serde_json::json!({"no_settle": true}))
+        .await;
     testbed::open_tab(&rig.adb, &rig.serial, "compose").await;
     for _ in 0..40 {
         tokio::time::sleep(Duration::from_millis(500)).await;
         if rig
-            .ok(&["snapshot", "--no-settle"])
-            .contains("Compose button")
+            .snapshot_json(serde_json::json!({"no_settle": true}))
+            .await["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("Compose button"))
         {
             break;
         }
@@ -38,7 +41,7 @@ async fn compose(rig: &Rig) {
 async fn compose_elements_have_roles_labels_and_their_test_tags_as_ids() {
     let rig = Rig::new().await;
     compose(&rig).await;
-    let els = elements(&rig);
+    let els = elements(&rig).await;
     let api = rig
         .adb
         .shell(&rig.serial, "getprop ro.build.version.sdk")
@@ -72,7 +75,12 @@ async fn compose_elements_have_roles_labels_and_their_test_tags_as_ids() {
     let list = by_id(&els, "compose_list");
     assert_eq!(list["role"], "list");
     assert_eq!(list["collection"]["rows"], 1000);
-    let text = rig.ok(&["snapshot", "--no-settle"]);
+    let text = rig
+        .snapshot_json(serde_json::json!({"no_settle": true}))
+        .await["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
     assert!(text.contains("switch off"), "{text}");
 }
 
@@ -81,7 +89,8 @@ async fn fresh_web_form(rig: &Rig) {
         .shell(&rig.serial, "am force-stop dev.phonedriver.testbed")
         .await
         .unwrap();
-    rig.ok(&["snapshot", "--no-settle"]);
+    rig.snapshot_json(serde_json::json!({"no_settle": true}))
+        .await;
     testbed::open_tab(&rig.adb, &rig.serial, "web").await;
     testbed::clear_log(&rig.adb, &rig.serial).await;
     rig.ok(&["--timeout", "20000", "wait", "Web form"]);

@@ -396,7 +396,7 @@ impl Lazy {
         // Simulator had been shut down, and said to boot it (decision D753).
         self.forget(&runner).await;
         Err(Error::Transport {
-            detail: "the XCTest runner stopped under this input, which may or may not have reached the screen; the next call starts another, and `phonedriver snapshot` shows the screen".into(),
+            detail: "the XCTest runner stopped under this input, which may or may not have reached the screen; the next call starts another, and `phonedriver layout` shows the screen".into(),
         })
     }
 

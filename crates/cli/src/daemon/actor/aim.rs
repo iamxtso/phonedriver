@@ -4,9 +4,8 @@
 use phonedriver_core::device::FieldWindow;
 use phonedriver_core::error::Banner;
 use phonedriver_core::raw::NodeFlags;
-use phonedriver_core::taken::{self, Aimed, Front, Took};
+use phonedriver_core::taken::{self, Took};
 
-use super::act::{SIMULATOR_CRASH_LOOK_EVERY, SIMULATOR_CRASH_LOOKS};
 use super::*;
 use crate::daemon::verify::takes_keys_of;
 
@@ -38,8 +37,6 @@ impl Seen {
 
 /// How long the Simulator's log is waited for. `log show` over the last seconds took 0.9 to 1.7 s on the Mac mini.
 const EXIT_LIMIT: Duration = Duration::from_secs(8);
-/// How far back the log is read for the app a touch was about to land on: it was in front moments ago.
-const EXIT_BEFORE_A_TOUCH: Duration = Duration::from_secs(10);
 
 /// What the device's log says became of `app` in the last `since`; `None` when it does not say.
 pub(super) async fn exit_of(device: &dyn Device, app: &str, since: Duration) -> Option<AppExit> {
@@ -78,7 +75,6 @@ impl Actor {
                 Ok(DeviceEvent::Gone | DeviceEvent::DensityChanged) => gone = true,
                 Ok(DeviceEvent::WindowChanged { .. })
                 | Err(broadcast::error::TryRecvError::Lagged(_)) => self.windows_heard += 1,
-                Ok(DeviceEvent::Stopped { .. }) => {}
                 Err(_) => return gone,
             }
         }
@@ -86,12 +82,8 @@ impl Actor {
 
     /// Starts a call's aim: its first read names the app it is aimed at.
     pub(super) fn aim_afresh(&mut self) {
-        if let Ok(device) = self.device() {
-            device.aim(None);
-        }
         if !self.hold_aim {
             self.aimed = None;
-            self.aimed_panels = None;
             self.aimed_sent = 0;
         }
         self.power_heard = false;
@@ -120,7 +112,6 @@ impl Actor {
     pub(super) fn aim_read(&mut self, tree: &RawTree, heard: u64) {
         if self.aimed.is_none() {
             self.aimed = Some(taken::front(tree, self.screen_size()));
-            self.aimed_panels = Some(taken::panels_over_front(tree, self.screen_size()));
         }
         self.see(tree, heard);
     }
@@ -143,25 +134,6 @@ impl Actor {
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .map_or(0, |s| s.serial)
-    }
-
-    /// Refuses a touch that would land on something the call was not aimed at: another app that took the screen since
-    /// the call's first read, an incoming call's screen, or a window over the app at the touch's points (a call's
-    /// pill, an alarm's banner). `start` is the element the touch is aimed at, when it has one; only a tap that names
-    /// a control of a call screen it was aimed at touches that screen. A screen that went
-    /// off or locked during the call ends it. Nothing is read unless a window or the power state changed since the
-    /// last read, so a tap on a quiet screen costs a channel poll.
-    pub(super) async fn still_aimed(
-        &mut self,
-        s: &Session,
-        path: &[Point],
-        start: Option<&Element>,
-        tap: bool,
-    ) -> Result<(), Error> {
-        let began = Instant::now();
-        let checked = self.check_aim(s, path, start, tap).await;
-        self.lap("aim", began);
-        checked
     }
 
     /// Keys go to whatever has the keyboard, not to a point, so where the front app is asked for (D357) it is asked
@@ -202,163 +174,6 @@ impl Actor {
                 .and_then(|last| last.header.app.as_ref())
                 .map(|app| app.id.clone()),
         }
-    }
-
-    async fn check_aim(
-        &mut self,
-        s: &Session,
-        path: &[Point],
-        start: Option<&Element>,
-        tap: bool,
-    ) -> Result<(), Error> {
-        let want = match &self.aimed {
-            Some(front) => front.clone(),
-            None => Front {
-                package: s
-                    .last
-                    .as_ref()
-                    .filter(|_| !s.unsure)
-                    .and_then(|last| last.header.app.as_ref())
-                    .map(|app| app.id.clone()),
-                call: false,
-            },
-        };
-        if self.hear_events() {
-            self.live = None;
-            self.awake = None;
-        }
-        let device = self.device()?;
-        if std::mem::take(&mut self.power_heard) {
-            let state = device.screen_state().await?;
-            if !state.on || state.locked {
-                return Err(self.refusal(if !state.on {
-                    "the screen turned off".to_string()
-                } else if state.assumed {
-                    ASSUMED_LOCK.to_string()
-                } else {
-                    "the screen locked".to_string()
-                }));
-            }
-        }
-        let stale = self
-            .front_seen
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .is_none_or(|seen| seen.heard != self.windows_heard);
-        if stale {
-            let heard = self.windows_heard;
-            let tree = device.tree().await?;
-            self.aim_read(&tree, heard);
-        }
-        let heard_at = std::mem::take(&mut self.window_heard_at);
-        let screen = self.screen_size();
-        let (refused, note, other_app, ids) = {
-            let guard = self.front_seen.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(seen) = guard.as_ref() else {
-                return Ok(());
-            };
-            let panels = self
-                .aimed_panels
-                .get_or_insert_with(|| taken::panels_over_front(&seen.tree, screen));
-            let aimed = start.map(|e| Aimed {
-                bounds: e.bounds,
-                label: e.label.as_deref(),
-                id: e.id.as_deref(),
-            });
-            let front = taken::front(&seen.tree, screen);
-            let names_a_control = tap && start.is_some() && want.call;
-            let other_app = match (&want.package, &front.package) {
-                (Some(want), Some(front)) => !takes_keys_of(want, front),
-                _ => false,
-            };
-            let refused = if front.call && !names_a_control {
-                Some((true, front.package.clone()))
-            } else if let Some(cover) =
-                taken::covering(&seen.tree, screen, path, aimed.as_ref(), panels)
-            {
-                Some((cover.call, cover.package))
-            } else {
-                other_app.then(|| (false, front.package.clone()))
-            };
-            let note = self.touch_note(heard_at, seen, stale, &front, path, refused.is_none());
-            let ids: Vec<i32> = seen.tree.windows.iter().map(|w| w.id).collect();
-            (refused, note, other_app, ids)
-        };
-        self.settles.push(note);
-        match refused {
-            Some((call, package)) => {
-                if !call
-                    && other_app
-                    && package.as_deref() == Some("com.apple.springboard")
-                    && let Some(aimed) = &want.package
-                    && let Some(crash) = self.crash_of(&*device, aimed).await
-                {
-                    return Err(self.refusal(format!(
-                        "{} crashed ({crash}); the home screen took the screen",
-                        self.app_called(aimed)
-                    )));
-                }
-                let kind = if call { Took::Call } else { Took::App };
-                Err(self.took(kind, package.as_deref()))
-            }
-            None => {
-                self.aimed_sent += 1;
-                device.aim(Some(ids));
-                Ok(())
-            }
-        }
-    }
-
-    /// The window list a touch was checked against, for the trace: when it was read and whether this check read it,
-    /// how many window events had been heard since, and the windows (`RawTree::window_list`).
-    fn touch_note(
-        &self,
-        heard_at: Vec<u64>,
-        seen: &Seen,
-        read_now: bool,
-        front: &Front,
-        path: &[Point],
-        sent: bool,
-    ) -> Value {
-        let at = |p: Option<&Point>| p.map(|p| json!([p.x.round(), p.y.round()]));
-        json!({"touch": {
-            "at_ms": self.now().as_millis() as u64,
-            "read_ms_before": self.now().saturating_sub(seen.at).as_millis() as u64,
-            "read_in_this_check": read_now,
-            "events_since_read": self.windows_heard.saturating_sub(seen.heard),
-            "front": front.package,
-            "events_heard_at": heard_at,
-            "windows": seen.tree.window_list(),
-            "from": at(path.first()),
-            "to": at(path.last()),
-            "sent": sent,
-        }})
-    }
-
-    /// The crash a Simulator app left in the last minute, which says why the home screen is in front (D356).
-    async fn crash_of(&self, device: &dyn Device, app: &str) -> Option<String> {
-        let asked = LogRequest {
-            app: AppId(app.to_string()),
-            since: Duration::from_secs(60),
-            crashes: true,
-        };
-        for look in 0..SIMULATOR_CRASH_LOOKS {
-            if look > 0 {
-                tokio::time::sleep(SIMULATOR_CRASH_LOOK_EVERY).await;
-            }
-            if let Some(crash) = device.logs(&asked).await.ok()?.crash {
-                return Some(crash);
-            }
-            if look == 0 {
-                match exit_of(device, app, EXIT_BEFORE_A_TOUCH).await {
-                    Some(AppExit::Crashed(signal)) => return Some(only_the_signal(&signal)),
-                    Some(AppExit::Alive | AppExit::Stopped | AppExit::Ended) => return None,
-                    None => {}
-                }
-            }
-        }
-        None
     }
 
     /// What lies over the app on the newest tree read, for the reply of a call that went on: an incoming call or
@@ -642,23 +457,3 @@ impl Actor {
 
 /// The longest text a refusal names a window by.
 const WINDOW_NAME_CHARS: usize = 60;
-
-pub(super) fn path_of(g: &Gesture) -> Vec<Point> {
-    const STEPS: u32 = 16;
-    let mut out = Vec::new();
-    for finger in &g.fingers {
-        for (i, p) in finger.iter().enumerate() {
-            if let Some(before) = i.checked_sub(1).map(|j| finger[j].at) {
-                out.extend((1..STEPS).map(|k| {
-                    let f = k as f32 / STEPS as f32;
-                    Point {
-                        x: before.x + (p.at.x - before.x) * f,
-                        y: before.y + (p.at.y - before.y) * f,
-                    }
-                }));
-            }
-            out.push(p.at);
-        }
-    }
-    out
-}

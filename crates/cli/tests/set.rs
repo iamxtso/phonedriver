@@ -745,15 +745,6 @@ impl Rig {
             .await
     }
 
-    async fn batched(&self, fields: &[(&str, &str)], approval: Option<&str>) -> Value {
-        self.daemon.call("s", "snapshot", json!({})).await.unwrap();
-        let mut params = json!({"steps": [pairs(fields)]});
-        if let Some(a) = approval {
-            params["approval"] = json!(a);
-        }
-        self.daemon.call("s", "batch", params).await.unwrap()
-    }
-
     fn taps(&self) -> Vec<String> {
         self.taps.lock().unwrap().clone()
     }
@@ -904,89 +895,6 @@ async fn a_secret_field_is_never_in_the_one_request_and_its_text_is_nowhere() {
         "{:?}",
         rig.fake.calls()
     );
-}
-
-/// D1357: plain text for a password field is refused as before, with nothing sent in one request and nothing after it.
-#[tokio::test(start_paused = true)]
-async fn a_password_field_stops_the_run_before_it() {
-    let mut form = Form::new();
-    form.identities = true;
-    form.password = true;
-    let rig = rig(form);
-    rig.filling(None);
-    let e = rig
-        .set(&[
-            ("Name", "Ada Lovelace"),
-            ("Password", "hunter2-hunter2"),
-            ("Email", "ada@example.com"),
-        ])
-        .await
-        .unwrap_err();
-    assert_eq!(e.code, -32020, "{e:?}");
-    assert!(!format!("{e:?}").contains("hunter2"), "{e:?}");
-    assert!(
-        !rig.fake.calls().iter().any(|c| matches!(c, Call::Fill(..))),
-        "one field before the password is no run: {:?}",
-        rig.fake.calls()
-    );
-    let form = rig.form.lock().unwrap();
-    assert_eq!(
-        (form.password_value.as_str(), form.email.as_str()),
-        ("", "")
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_tap_the_guard_holds_stops_the_set_and_a_set_cannot_go_around_it() {
-    let rig = rig(Form::new());
-    let r = rig
-        .batched(&[("Name", "Ada"), ("Account", "Delete account")], None)
-        .await;
-    assert_eq!(r["ok"], false, "{r}");
-    assert_eq!(r["failed"]["error"]["code"], -32019, "{r}");
-    assert_eq!(
-        r["failed"]["set"]["done"],
-        json!([line("Name", "Ada")]),
-        "{r}"
-    );
-    assert_eq!(rig.form.lock().unwrap().danger, "Keep");
-    assert!(!rig.taps().contains(&"option Delete account".to_string()));
-    let r = rig
-        .batched(
-            &[("Name", "Ada"), ("Account", "Delete account")],
-            Some("autonomous"),
-        )
-        .await;
-    assert_eq!(r["ok"], true, "{r}");
-    assert_eq!(rig.form.lock().unwrap().danger, "Delete account");
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_order_between_fields_never_taps_what_the_guard_would_ask_about() {
-    let mut form = Form::new();
-    form.asks = Some("dark");
-    form.dialog_button = "Delete account";
-    let rig = rig(form);
-    rig.daemon.call("s", "snapshot", json!({})).await.unwrap();
-    let r = rig
-        .daemon
-        .call(
-            "s",
-            "batch",
-            json!({
-                "steps": [pairs(&[("Dark theme", "on"), ("Accept terms", "on")])],
-                "expect": ["dismiss:\"Delete account\""]
-            }),
-        )
-        .await
-        .unwrap();
-    assert_eq!(r["failed"]["error"]["code"], -32019, "{r}");
-    assert_eq!(
-        r["failed"]["set"]["done"],
-        json!([line("Dark theme", "on")]),
-        "{r}"
-    );
-    assert_eq!(rig.taps(), ["dark"]);
 }
 
 /// A sign-up form: each field's label, what it holds, and whether it hides its text. The note under the fields shows

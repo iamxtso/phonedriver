@@ -268,6 +268,21 @@ async fn fake_daemon_on(
     (home, socket)
 }
 
+async fn snapshot_rpc(socket: &std::path::Path) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let stream = phonedriver::daemon::socket::connect(socket).await.unwrap();
+    let (read, mut write) = tokio::io::split(stream);
+    let req = json!({"jsonrpc": "2.0", "id": 1, "method": "snapshot", "params": {}});
+    write
+        .write_all(format!("{req}\n").as_bytes())
+        .await
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(read).read_line(&mut line).await.unwrap();
+    let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert!(reply.get("error").is_none(), "{line}");
+}
+
 async fn cli(home: &tempfile::TempDir, socket: &PathBuf, args: &[&str]) -> String {
     let mut c = Command::cargo_bin("phonedriver").unwrap();
     c.env("PHONEDRIVER_HOME", home.path())
@@ -482,7 +497,7 @@ async fn save_stages_its_file_under_a_fresh_name_and_follows_no_link_beside_it()
     std::os::unix::fs::symlink(&victim, dir.join("run.steps.tmp")).unwrap();
     std::fs::write(dir.join("other.steps.tmp"), "someone else's").unwrap();
     for file in ["run.steps", "other.steps"] {
-        cli(&home, &socket, &["snapshot"]).await;
+        snapshot_rpc(&socket).await;
         cli(&home, &socket, &["tap", "One"]).await;
         let path = dir.join(file);
         let saved = cli(&home, &socket, &["save", path.to_str().unwrap()]).await;
@@ -539,7 +554,7 @@ async fn the_daemon_a_cli_starts_inherits_no_phonedriver_secret_variable() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_saved_secret_names_a_variable_and_a_replay_types_what_the_environment_holds() {
     let (home, socket) = fake_daemon(typing_trees("hunter2-test")).await;
-    cli(&home, &socket, &["snapshot"]).await;
+    snapshot_rpc(&socket).await;
     let typed = cli_with(
         &home,
         &socket,

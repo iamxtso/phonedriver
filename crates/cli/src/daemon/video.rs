@@ -151,7 +151,7 @@ impl Daemon {
         attach: bool,
     ) -> Result<bool, phonedriver_core::error::Error> {
         if attach {
-            self.send(id, session, false, DisplayMode::Main, Call::Attach)
+            self.send(id, session, DisplayMode::Main, Call::Attach)
                 .await?;
         }
         Ok(self.handle_of(id).held.borrow().device.is_some())
@@ -177,7 +177,7 @@ impl Daemon {
                 tokio::select! {
                     changed = held.changed() => if changed.is_err() { return },
                     _ = tx.closed() => return,
-                    _ = kept.tick(), if attach => { let _ = self.send(&id, &session, false, DisplayMode::Main, Call::Attach).await; }
+                    _ = kept.tick(), if attach => { let _ = self.send(&id, &session, DisplayMode::Main, Call::Attach).await; }
                 }
                 continue;
             };
@@ -297,7 +297,7 @@ impl Daemon {
                     if changed.is_err() { return false }
                     if !same(held) { return true }
                 }
-                _ = kept.tick(), if attach => { let _ = self.send(id, session, false, DisplayMode::Main, Call::Attach).await; }
+                _ = kept.tick(), if attach => { let _ = self.send(id, session, DisplayMode::Main, Call::Attach).await; }
                 _ = tx.closed() => return false,
             }
         }

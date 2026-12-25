@@ -135,9 +135,6 @@ pub struct FakeDevice {
     video: Option<broadcast::Sender<std::sync::Arc<crate::device::VideoUnit>>>,
     video_clock: watch::Sender<Option<crate::device::ClockSample>>,
     during_tree: Mutex<Vec<DeviceEvent>>,
-    aim: Mutex<Option<Vec<i32>>>,
-    aims_refused: Mutex<usize>,
-    aims_seen: Mutex<Vec<Option<Vec<i32>>>>,
     moves_the_caret: bool,
     keys_window: Mutex<Option<crate::device::FieldWindow>>,
     keys_windows_seen: Mutex<Vec<Option<crate::device::FieldWindow>>>,
@@ -292,9 +289,6 @@ impl FakeDevice {
             video: None,
             video_clock: watch::channel(None).0,
             during_tree: Mutex::new(Vec::new()),
-            aim: Mutex::new(None),
-            aims_refused: Mutex::new(0),
-            aims_seen: Mutex::new(Vec::new()),
             keys_window: Mutex::new(None),
             keys_windows_seen: Mutex::new(Vec::new()),
             keys_stay_in: Mutex::new(None),
@@ -777,17 +771,6 @@ impl FakeDevice {
     }
 
     /// Sends `event` while the next tree is read, inside the call that reads it.
-    /// The next `n` touches that follow an `aim` are refused with `AIM_CHANGED`, as a device does when a window has
-    /// appeared since the check.
-    pub fn refuse_aimed_touches(&self, n: usize) {
-        *lock(&self.aims_refused) = n;
-    }
-
-    /// Every `aim` the device was told, in order.
-    pub fn aims(&self) -> Vec<Option<Vec<i32>>> {
-        lock(&self.aims_seen).clone()
-    }
-
     /// A device whose focused field takes the caret to its end without a touch (`Device::caret_to_end`).
     pub fn moving_the_caret(mut self) -> FakeDevice {
         self.moves_the_caret = true;
@@ -820,18 +803,6 @@ impl FakeDevice {
         {
             return Err(Error::Refused {
                 detail: crate::device::NO_INPUT_FOCUS.into(),
-            });
-        }
-        Ok(())
-    }
-
-    fn aimed_refusal(&self) -> Result<()> {
-        let aimed = lock(&self.aim).take().is_some();
-        let mut left = lock(&self.aims_refused);
-        if aimed && *left > 0 {
-            *left -= 1;
-            return Err(Error::Refused {
-                detail: crate::device::AIM_CHANGED.into(),
             });
         }
         Ok(())
@@ -1178,12 +1149,7 @@ impl DeviceInput for FakeDevice {
     async fn caret_to_end(&self, _app: Option<&str>) -> Result<bool> {
         Ok(self.moves_the_caret)
     }
-    fn aim(&self, windows: Option<Vec<i32>>) {
-        *lock(&self.aim) = windows.clone();
-        lock(&self.aims_seen).push(windows);
-    }
     async fn gesture(&self, g: Gesture) -> Result<()> {
-        self.aimed_refusal()?;
         {
             let mut screen = lock(&self.screen);
             if screen.locked && !screen.secure {
@@ -1200,7 +1166,6 @@ impl DeviceInput for FakeDevice {
         }
     }
     async fn scroll(&self, g: Gesture) -> Result<()> {
-        self.aimed_refusal()?;
         self.scrolls
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.gesture(g).await

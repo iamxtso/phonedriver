@@ -44,16 +44,6 @@ pub(super) fn stop_daemon() -> ExitCode {
     }
 }
 
-/// The packages in a comma list such as `com.example.app, com.example.other`; blanks are dropped.
-pub(super) fn apps_under_test(list: Option<&str>) -> Vec<String> {
-    list.unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(str::to_string)
-        .collect()
-}
-
 pub(super) fn daemon_runtime() -> std::io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -83,17 +73,6 @@ pub(super) fn run_daemon(trace: TraceOptions) -> ExitCode {
         eprintln!("error: cannot start the async runtime");
         return ExitCode::from(1);
     };
-    let app_scope = match AppScope::parse(
-        &std::env::var("PHONEDRIVER_APP_SCOPE").unwrap_or_default(),
-    ) {
-        Ok(scope) => scope,
-        Err(why) => {
-            eprintln!(
-                "error: PHONEDRIVER_APP_SCOPE {why}: list packages such as com.example.app,com.example.other"
-            );
-            return ExitCode::from(1);
-        }
-    };
     let code = rt.block_on(Box::pin(async {
         let sources = Sources(vec![
             #[cfg(feature = "android")]
@@ -107,9 +86,6 @@ pub(super) fn run_daemon(trace: TraceOptions) -> ExitCode {
                 home: socket::home(),
             },
             trace,
-            apps_under_test(std::env::var("PHONEDRIVER_APPS_UNDER_TEST").ok().as_deref()),
-            crate::daemon::policy::Policy::from_env(&socket::home()),
-            app_scope,
         );
         daemon.notify_on_the_desktop();
         let listener = match socket::listen(&socket::socket_path()).await {

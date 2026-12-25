@@ -189,6 +189,21 @@ pub(crate) async fn served_from(source: Arc<dyn DeviceSource>) -> (tempfile::Tem
     (home, socket)
 }
 
+async fn snapshot_rpc(socket: &std::path::Path) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let stream = phonedriver::daemon::socket::connect(socket).await.unwrap();
+    let (read, mut write) = tokio::io::split(stream);
+    let req = json!({"jsonrpc": "2.0", "id": 1, "method": "snapshot", "params": {}});
+    write
+        .write_all(format!("{req}\n").as_bytes())
+        .await
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(read).read_line(&mut line).await.unwrap();
+    let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert!(reply.get("error").is_none(), "{line}");
+}
+
 /// Runs the CLI against that daemon: whether it succeeded, and what it printed (stdout and stderr).
 pub(crate) async fn run(
     home: &tempfile::TempDir,
@@ -703,7 +718,7 @@ async fn a_replayed_tap_a_simulator_dropped_is_sent_once_more_and_only_once() {
         let (home, socket) = served(fake.clone()).await;
         let steps = home.path().join("tap.steps");
         let steps = steps.to_str().unwrap();
-        run(&home, &socket, &["snapshot"]).await;
+        snapshot_rpc(&socket).await;
         run(&home, &socket, &["tap", "One"]).await;
         let (saved, said) = run(&home, &socket, &["save", steps]).await;
         assert!(saved, "{said}");
@@ -713,7 +728,7 @@ async fn a_replayed_tap_a_simulator_dropped_is_sent_once_more_and_only_once() {
                 .contains(r#""changed":true"#)
         );
         fake.set_tree(tree(&["One", "Two"]));
-        run(&home, &socket, &["snapshot"]).await;
+        snapshot_rpc(&socket).await;
         let before = fake
             .calls()
             .iter()
@@ -1122,15 +1137,6 @@ async fn a_control_told_by_its_id_is_refused_where_the_app_the_kind_or_the_row_d
             named("com.example", &[("b4", "b4"), ("b7", "b5"), ("b6", "b6")]),
             saved_b7(),
             "the control carrying the id the step saved (id b7) is now \"b5\", which was on the screen",
-        ),
-        (
-            "a control that spends",
-            named(
-                "com.example",
-                &[("b4", "b4"), ("b7", "Pay now"), ("b5", "b5")],
-            ),
-            saved_b7(),
-            "the control carrying the id the step saved (id b7) is now \"Pay now\", which spends or deletes",
         ),
         (
             "a file saved before this was kept",

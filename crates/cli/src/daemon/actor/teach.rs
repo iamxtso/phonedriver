@@ -5,7 +5,7 @@ use phonedriver_core::device::Touch;
 
 use super::*;
 use crate::daemon::progress::Sink;
-use crate::wire::{PersonInput, PointJson, TeachParams};
+use crate::wire::{PointJson, TeachParams};
 
 /// A finger that moved less than this many points touched one place.
 const SLOP: f32 = 12.0;
@@ -121,8 +121,7 @@ enum Reading {
 }
 
 impl Actor {
-    /// Begins watching the device for a person's touches (decision D229). With `page`, the touches come from the
-    /// live page's takeover and the device need not give its own.
+    /// Begins watching the device for a person's touches (decision D229).
     pub(super) async fn teach_start(
         &mut self,
         s: &mut Session,
@@ -138,11 +137,7 @@ impl Actor {
             });
         }
         let device = self.device()?;
-        let touches = match device.touches().await {
-            Ok(rx) => Some(rx),
-            Err(_) if asked.page => None,
-            Err(e) => return Err(e),
-        };
+        let touches = Some(device.touches().await?);
         if asked.check {
             return Ok(json!({}));
         }
@@ -272,24 +267,6 @@ impl Actor {
         if let Some(t) = &mut self.teaching {
             t.stale = Some(Instant::now());
         }
-    }
-
-    /// A touch from the live page's takeover, while teaching: the same as one from the glass.
-    pub(super) async fn teach_person(&mut self, input: &PersonInput) {
-        let PersonInput::Touch { path } = input else {
-            return;
-        };
-        let (Some(first), Some(last)) = (path.first(), path.last()) else {
-            return;
-        };
-        let screen = self.screen_size();
-        let at = |p: &[f32; 3]| Point {
-            x: p[0].clamp(0.0, 1.0) * screen.w,
-            y: p[1].clamp(0.0, 1.0) * screen.h,
-        };
-        self.teach_down(at(first), Instant::now()).await;
-        let ms = (last[2] - first[2]).max(0.0) as u32;
-        self.teach_up(at(first), at(last), ms, 1);
     }
 
     fn screen_of(&self, tree: &RawTree, now: Rendered) -> Screen {

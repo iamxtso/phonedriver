@@ -65,7 +65,6 @@ final class Input {
     }
 
     private static void inject(InputEvent e, int mode) {
-        Stop.refuseIfStopped();
         aim(e);
         if (!ServiceManager.getInputManager().injectInputEvent(e, mode)) {
             throw new IllegalStateException("the system rejected an input event");
@@ -251,8 +250,8 @@ final class Input {
             long start = SystemClock.uptimeMillis() - rest;
             for (int t : times) {
                 long wait = t > lastT - rest ? 0 : start + rest + t - SystemClock.uptimeMillis();
-                if (wait > 0 ? Stop.waitUnlessStopped(wait) : Stop.stopped) {
-                    Stop.refuseIfStopped();
+                if (wait > 0) {
+                    SystemClock.sleep(wait);
                 }
                 for (Pointer p : ps) {
                     if (p.t[0] != t) {
@@ -336,14 +335,12 @@ final class Input {
             downTime = SystemClock.uptimeMillis();
             // The plan restarts at the real down (D310), so the up keeps its distance from the down's planned moment.
             long at = downTime + p.t[1] - p.t[0];
-            Stop.refuseIfStopped();
-            down = true;
+                down = true;
             send(MotionEvent.ACTION_DOWN, one, downTime, downTime, false);
-            // A plan with two moments checks for the stop before each of them; one with a single moment checks once.
             if (at > downTime) {
                 long wait = at - SystemClock.uptimeMillis();
-                if (wait > 0 ? Stop.waitUnlessStopped(wait) : Stop.stopped) {
-                    Stop.refuseIfStopped();
+                if (wait > 0) {
+                    SystemClock.sleep(wait);
                 }
             }
             p.curX = p.x[1];
@@ -358,7 +355,7 @@ final class Input {
         }
     }
 
-    /** Takes every finger still down off the glass, past the stop: it ends what was already there. */
+    /** Takes every finger still down off the glass: it ends what was already there. */
     private static void lift(List<Pointer> active, long downTime) {
         // A cancel has to name exactly the fingers that are down, and the last one may not have landed: a later
         // finger not yet sent, or the one whose event the system rejected.

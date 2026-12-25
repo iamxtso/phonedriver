@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fakes::tree;
-use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
@@ -68,12 +67,6 @@ async fn env(d: &Daemon, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("env failed: {e:?}"))
 }
 
-async fn refused(d: &Daemon, params: Value) -> RpcError {
-    d.call("default", "env", params)
-        .await
-        .expect_err("expected a refusal")
-}
-
 fn value(fake: &FakeDevice, key: &str) -> Option<String> {
     fake.env_values().unwrap()[key].clone()
 }
@@ -106,15 +99,4 @@ async fn restore_puts_every_value_back_and_removes_the_record() {
         again["line"].as_str().unwrap().contains("nothing"),
         "{again}"
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_phone_is_refused_whatever_the_value() {
-    let fake = Arc::new(FakeDevice::new(vec![tree(&["One"])]).lacking(Capabilities::FRAMES));
-    fake.with_env(&[("locale", Some("en-US"))]);
-    let home = tempfile::tempdir().unwrap();
-    let d = daemon_for(&fake, &home, "android:R58N123456");
-    let e = refused(&d, json!({"action": "set", "values": {"locale": "de-DE"}})).await;
-    assert!(e.message.contains("emulator or a Simulator only"), "{e:?}");
-    assert_eq!(value(&fake, "locale").as_deref(), Some("en-US"));
 }

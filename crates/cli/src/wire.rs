@@ -2,7 +2,7 @@
 
 use phonedriver_core::device::Capabilities;
 use phonedriver_core::element::{Element, Ref, Role};
-use phonedriver_core::error::{Category, Direction};
+use phonedriver_core::error::Direction;
 use phonedriver_core::geometry::Rect;
 use phonedriver_core::render::Header;
 use serde::{Deserialize, Serialize};
@@ -34,9 +34,6 @@ pub fn naming(reason: String, field: Option<&str>) -> String {
 }
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-/// How long `wait human` waits when the call names no time, in milliseconds.
-pub const HANDOFF_TIMEOUT_MS: u64 = 300_000;
 
 pub(crate) const PATH_LEFT_OUT: &str = "(path left out)";
 pub(crate) const PATHS_NOTE: &str = "paths left out: a password or code field was on screen; `logs` with `net` and `paths` shows them";
@@ -339,26 +336,8 @@ pub enum WaitCondition {
     Vpn(VpnState),
     Log(LogCondition),
     Notification(NoticeCondition),
-    Human(HumanCondition),
     /// A request of the page whose path holds this text finished since the last action (decision D216).
     Request(String),
-}
-
-/// A person is asked to do `what` on the device, and the wait ends when `until` holds, or, with none, when the
-/// screen has gone to another one and stayed still (decision D165).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HumanCondition {
-    pub what: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub until: Option<Until>,
-}
-
-/// What `wait human` waits to see, as `wait` takes it: a text or `@ref` to appear, or to be gone.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Until {
-    Appears(Target),
-    Gone(Target),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -572,9 +551,6 @@ pub struct DeviceEntry {
     /// The daemon holds a connection to the device, so a watcher can see its screen without opening one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub connected: bool,
-    /// The person stopped the agent on this device (decision D238).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stopped: Option<crate::daemon::stop::Stop>,
     /// Why the device was asked about itself and gave nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_answering: Option<String>,
@@ -707,9 +683,45 @@ pub const CROP_MARGIN: f32 = 8.0;
 pub struct Common {
     pub device: Option<String>,
     #[serde(default)]
-    pub share: bool,
-    #[serde(default)]
     pub display: phonedriver_core::device::DisplayMode,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct LayoutParams {
+    #[serde(default)]
+    pub flat: bool,
+    #[serde(default)]
+    pub full: bool,
+    #[serde(default)]
+    pub no_idle: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct ScreenParams {
+    #[serde(default)]
+    pub annotate: bool,
+    #[serde(default)]
+    pub debug: bool,
+    #[serde(flatten)]
+    pub tuning: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScreenDebugFile {
+    pub name: String,
+    pub description: String,
+    pub png: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScreenResult {
+    pub png: String,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub debug: Vec<ScreenDebugFile>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -823,9 +835,6 @@ pub struct TeachParams {
     pub stop: bool,
     #[serde(default)]
     pub discard: bool,
-    /// The touches come from the live page's takeover, so a device that cannot give its own may be taught.
-    #[serde(default)]
-    pub page: bool,
     /// Only say whether a teaching could begin: nothing is watched and nothing is sent.
     #[serde(default)]
     pub check: bool,
@@ -941,8 +950,6 @@ pub struct ProfileParams {
     #[serde(default)]
     pub apps: Vec<String>,
     #[serde(default)]
-    pub on_phone: bool,
-    #[serde(default)]
     pub scoped: bool,
 }
 
@@ -972,8 +979,6 @@ pub struct SettingParams {
     pub open: Option<String>,
     /// Write back what these keys were before phonedriver first wrote them on this device; none means every key.
     pub restore: Option<Vec<String>>,
-    #[serde(default)]
-    pub force: bool,
     #[serde(default = "yes")]
     pub settle: bool,
     pub timeout_ms: Option<u64>,
@@ -1025,10 +1030,6 @@ pub struct FilesParams {
     pub pull: Option<String>,
     pub list: Option<String>,
     pub to: Option<phonedriver_core::files::Shelf>,
-    #[serde(default)]
-    pub approval: Option<Approval>,
-    #[serde(default)]
-    pub approved: Option<Approved>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1037,47 +1038,14 @@ pub struct FindParams {
     pub role: Option<Role>,
 }
 
-/// What the human decided about a guarded tap (decision D27). `Once` and `Session` come from the MCP server after it
-/// asked the human; `Autonomous` is the agent's or the environment's word that the human granted full autonomy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Approval {
-    Once,
-    Session,
-    Autonomous,
-}
-
-/// What the human was shown when they approved a held action: the label, the screen's details and the app. An
-/// approval that carries it covers only that commitment; if the button or the details changed before the action ran,
-/// the human is asked again (decision D104), and with another app in front nothing is sent (decision D560).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Approved {
-    pub label: String,
-    #[serde(default)]
-    pub details: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct ActParams {
     pub action: Action,
-    #[serde(default)]
-    pub approval: Option<Approval>,
-    #[serde(default)]
-    pub approved: Option<Box<Approved>>,
-    /// The opt-in categories of tap to ask the human about, besides payments and account deletion (decision D30).
-    #[serde(default)]
-    pub ask: Vec<Category>,
     #[serde(default = "yes")]
     pub settle: bool,
     pub timeout_ms: Option<u64>,
     /// How long to wait for the first change; the default is 500 ms, or 3 s for `launch` and `open`.
     pub expect_change_ms: Option<u64>,
-    /// A secret `type` goes only into a password or one-time code field (decision D105): a replay sets it for the
-    /// secrets it reads from the environment.
-    #[serde(default)]
-    pub secret_field_only: bool,
     /// A replayed step: the screen it was saved on. The action is refused before any touch on another app, or with
     /// a dialog in front where there was none, or none where there was one (decision D110).
     #[serde(default)]
@@ -1169,8 +1137,6 @@ pub struct ShellParams {
     pub grep: Option<String>,
     /// Lines of output to keep; default 40, 0 keeps all.
     pub head: Option<usize>,
-    #[serde(default)]
-    pub force: bool,
     #[serde(default)]
     pub secret: bool,
     /// Also reply with the kept lines of each stream apart, as `stdout` and `stderr`.
@@ -1685,13 +1651,6 @@ pub fn check_same_plan(steps: &[serde_json::Value]) -> Result<Vec<Option<usize>>
 #[derive(Clone, Debug, Deserialize)]
 pub struct BatchParams {
     pub steps: Vec<serde_json::Value>,
-    /// Only `Autonomous` counts in a batch: a human approves one tap at a time.
-    #[serde(default)]
-    pub approval: Option<Approval>,
-    #[serde(default)]
-    pub approved: Option<Box<Approved>>,
-    #[serde(default)]
-    pub ask: Vec<Category>,
     pub timeout_ms: Option<u64>,
     pub expect_change_ms: Option<u64>,
     /// Standing orders for every step of the batch (decision D150).
@@ -1772,37 +1731,6 @@ pub fn device_line_at(text: &str) -> Option<usize> {
             })
         })
     })
-}
-
-/// What a person does on the screen of a phone they took over on the live page (decision D172). A touch's points are
-/// fractions of the screen's width and height, so the page need not know the device's size in points.
-#[derive(Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PersonInput {
-    /// One finger: `[x, y, t_ms]` from the moment it went down. Two points at one place are a tap.
-    Touch {
-        path: Vec<[f32; 3]>,
-    },
-    Text {
-        text: String,
-    },
-    Key {
-        key: phonedriver_core::device::Key,
-    },
-    Button {
-        button: phonedriver_core::device::Button,
-    },
-}
-
-impl std::fmt::Debug for PersonInput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            PersonInput::Touch { path } => write!(f, "Touch({} points)", path.len()),
-            PersonInput::Text { text } => write!(f, "Text({} chars)", text.chars().count()),
-            PersonInput::Key { key } => write!(f, "Key({key:?})"),
-            PersonInput::Button { button } => write!(f, "Button({button:?})"),
-        }
-    }
 }
 
 #[cfg(test)]

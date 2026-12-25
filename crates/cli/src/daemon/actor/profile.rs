@@ -28,11 +28,6 @@ impl Actor {
                         ),
                     });
                 }
-                if self.physical() && !p.on_phone {
-                    return Err(Error::Refused {
-                        detail: "this is a physical phone: a profile is a second Android user on it, with its own apps and data, so nothing was changed. If its owner wants one, add `--on-phone`; profiles are not proven on a physical phone".into(),
-                    });
-                }
                 let apps: Vec<AppId> = p.apps.into_iter().map(AppId).collect();
                 self.making_profile = true;
                 self.publish();

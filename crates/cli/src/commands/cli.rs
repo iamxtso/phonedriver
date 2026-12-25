@@ -15,7 +15,8 @@ pub(super) fn usage() -> String {
 
 pub(super) const AFTER_HELP: &str = "Examples:
   phonedriver devices
-  phonedriver snapshot
+  phonedriver layout
+  phonedriver screen capture --annotate
   phonedriver tap \"Dark theme\"
   phonedriver scroll down --until \"About\"
 
@@ -23,9 +24,8 @@ Exit codes:
   0  done
   1  the command failed (the message says why)
   2  the command line is wrong
-  3  a person must act on the device (unlock, trust, allow, or resume an agent they stopped); the message says what
+  3  a person must act on the device (unlock, trust or allow); the message says what
   4  no device matches, or it was disconnected
-  5  the action spends money or cannot be undone and the human has not approved it; ask them, then add --autonomous
   6  an `assert` failed: the screen is not as the run expects
 
 When something goes wrong, see Debugging in docs/reference.md (https://github.com/hridaya423/phonedriver/blob/main/docs/reference.md#debugging): traces, daemon.log and the runner log.
@@ -56,7 +56,7 @@ pub struct Cli {
     /// The device to use: an id from `phonedriver devices` such as `android:emulator-5554` or `sim:<udid>`, or just the part after the colon; a booted Simulator's name works too. With one device connected it is the default.
     #[arg(long, global = true, env = "PHONEDRIVER_DEVICE")]
     pub(super) device: Option<String>,
-    /// A name for this agent's refs, diff baselines and device lease. Give each agent that shares a daemon its own.
+    /// A name for this agent's refs, diff baselines and device state. Give each agent that shares a daemon its own.
     #[arg(
         long,
         global = true,
@@ -83,9 +83,6 @@ pub struct Cli {
     /// the unfinished ones (`--expect net`; Chrome and debug web views on Android, and on the iOS Simulator an app started by `launch --net`).
     #[arg(long, global = true)]
     pub(super) net: bool,
-    /// Use a device that another session holds the lease on.
-    #[arg(long, global = true)]
-    pub(super) share: bool,
     /// Which screen to work on (Android): `main`, the phone's own screen (default), or `hidden`, a second screen the person holding the phone cannot see (Android 13 and later).
     #[arg(
         long,
@@ -107,15 +104,14 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
             "no_settle",
             "timeout",
             "expect_change",
-            "share",
             "display",
         ],
     ),
-    ("snapshot", &["expect_change"]),
+    ("layout", &["no_settle", "timeout", "expect_change"]),
     ("wait", &["no_settle"]),
     ("check", &["no_settle", "timeout", "expect_change"]),
     ("assert", &["no_settle", "expect_change"]),
-    ("screenshot", &["no_settle", "timeout", "expect_change"]),
+    ("screen", &["no_settle", "timeout", "expect_change"]),
     ("apps", &["no_settle", "timeout", "expect_change"]),
     ("find", &["no_settle", "timeout", "expect_change"]),
     ("where", &["no_settle", "timeout", "expect_change"]),
@@ -123,17 +119,6 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
     ("files", &["no_settle", "timeout", "expect_change"]),
     ("sensor", &["no_settle", "timeout", "expect_change"]),
     ("release", &["no_settle", "timeout", "expect_change"]),
-    (
-        "resume",
-        &[
-            "session",
-            "no_settle",
-            "timeout",
-            "expect_change",
-            "share",
-            "display",
-        ],
-    ),
     ("daemon", ALL_GLOBALS),
     ("farm", ALL_GLOBALS),
     (
@@ -143,20 +128,12 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
             "no_settle",
             "timeout",
             "expect_change",
-            "share",
             "display",
         ],
     ),
     (
         "start",
-        &[
-            "json",
-            "no_settle",
-            "timeout",
-            "expect_change",
-            "share",
-            "display",
-        ],
+        &["json", "no_settle", "timeout", "expect_change", "display"],
     ),
     (
         "wifi",
@@ -166,20 +143,12 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
             "no_settle",
             "timeout",
             "expect_change",
-            "share",
             "display",
         ],
     ),
     (
         "mcp",
-        &[
-            "session",
-            "json",
-            "no_settle",
-            "timeout",
-            "expect_change",
-            "share",
-        ],
+        &["session", "json", "no_settle", "timeout", "expect_change"],
     ),
     ("skill", ALL_GLOBALS),
     ("version", ALL_GLOBALS),
@@ -191,7 +160,6 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
             "no_settle",
             "timeout",
             "expect_change",
-            "share",
             "display",
         ],
     ),
@@ -210,7 +178,6 @@ pub(super) const ALL_GLOBALS: &[&str] = &[
     "no_settle",
     "timeout",
     "expect_change",
-    "share",
     "display",
 ];
 
@@ -225,11 +192,11 @@ pub(super) fn ignored_here(id: &'static str) -> clap::Arg {
         "json" => "json",
         "timeout" => "timeout",
         "display" => "display",
-        _ => "share",
+        _ => id,
     };
     let arg = clap::Arg::new(id).long(long).hide(true);
     match id {
-        "json" | "no_settle" | "share" | "net" => arg.action(clap::ArgAction::SetTrue),
+        "json" | "no_settle" | "net" => arg.action(clap::ArgAction::SetTrue),
         "display" => arg.num_args(1).value_parser(["main", "hidden"]),
         "expect" => arg.num_args(1).action(clap::ArgAction::Append),
         "timeout" | "expect_change" => arg.num_args(1).value_parser(clap::value_parser!(u64)),
@@ -277,14 +244,8 @@ pub fn command() -> clap::Command {
 /// The unused options that are refused when typed: each asks for something the command would not do. `--device` and
 /// `--session` say where a call goes and a wrapper adds them to every call, and a command that touches no screen
 /// ignores a standing order (decision D151).
-pub(super) const REFUSED_WHEN_UNUSED: &[&str] = &[
-    "json",
-    "no_settle",
-    "timeout",
-    "expect_change",
-    "share",
-    "display",
-];
+pub(super) const REFUSED_WHEN_UNUSED: &[&str] =
+    &["json", "no_settle", "timeout", "expect_change", "display"];
 
 pub(super) fn typed_on_tree(m: &clap::ArgMatches, id: &str) -> bool {
     if m.try_contains_id(id).is_ok()

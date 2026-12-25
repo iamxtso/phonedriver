@@ -91,7 +91,7 @@ async fn a_secret_given_while_a_log_wait_is_pending_is_masked_in_that_waits_repl
             d.call(
                 "b",
                 "shell",
-                json!({"command": "s3cr3t-c8-value", "secret": true, "settle": false, "share": true}),
+                json!({"command": "s3cr3t-c8-value", "secret": true, "settle": false}),
             )
             .await
         })

@@ -11,8 +11,6 @@ pub struct RawTree {
     pub nodes: Vec<RawNode>,
     /// How far down the system's status bar reaches, in points, when the agent or runner saw one.
     pub status_bar: Option<f32>,
-    /// Windows of apps outside the app scope that the daemon withheld; empty without a scope (decision D102).
-    pub outside: Vec<crate::scope::Outside>,
     /// The device could not read the whole screen, so elements are missing (decisions D4, D243).
     pub cut: bool,
     /// The device read no elements because a service did not answer (decision D265).
@@ -42,7 +40,7 @@ pub struct RawWindow {
     pub package: Option<String>,
     pub layer: i32,
     pub bounds: Rect,
-    /// The window's title, which the Android agent sends only for a window with no package.
+    /// The window's title, when the agent or runner sends one.
     pub title: Option<String>,
 }
 
@@ -114,7 +112,7 @@ impl RawNode {
 bitflags! {
     /// The `f` letters of the device wire (`docs/protocol.md` section 2).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-    pub struct NodeFlags: u16 {
+    pub struct NodeFlags: u32 {
         const VISIBLE = 1;
         const VISIBLE_TO_USER = 1 << 1;
         const CHECKABLE = 1 << 2;
@@ -131,6 +129,9 @@ bitflags! {
         const SHOWING_HINT = 1 << 13;
         /// The value was cut by the device and ends with `…`. No wire letter names it.
         const CUT_VALUE = 1 << 14;
+        const CLICKABLE = 1 << 15;
+        const LONG_CLICKABLE = 1 << 16;
+        const FOCUSABLE = 1 << 17;
     }
 }
 
@@ -151,6 +152,9 @@ impl NodeFlags {
             'X' => NodeFlags::EXPANDED,
             'x' => NodeFlags::COLLAPSED,
             'h' => NodeFlags::SHOWING_HINT,
+            'k' => NodeFlags::CLICKABLE,
+            'l' => NodeFlags::LONG_CLICKABLE,
+            'f' => NodeFlags::FOCUSABLE,
             _ => return None,
         })
     }
@@ -601,7 +605,6 @@ impl RawTree {
             windows,
             nodes,
             status_bar: wire.bar.map(|b| b / scale.density),
-            outside: Vec::new(),
             cut: wire.cut || over,
             unread: None,
             screen_off: false,

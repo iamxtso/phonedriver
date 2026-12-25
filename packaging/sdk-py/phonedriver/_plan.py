@@ -12,7 +12,6 @@ from ._generated import InvalidParams
 Args = Dict[str, Any]
 Call = Tuple[str, Args]
 
-_ASKABLE = ("send", "delete", "install")
 _NO_DEVICE = {"devices", "boot", "expect", "fork_list", "fork_rm"}
 _ROLES = {
     "textbox": "text_field",
@@ -35,7 +34,7 @@ _STEP_KEYS = {
     "scroll": ("direction", "in", "until", "max", "collect"),
     "press": ("key",),
     "launch": ("app", "url", "restart", "grant"),
-    "wait": ("condition", "vpn", "log", "notification", "human", "app", "timeout_ms"),
+    "wait": ("condition", "vpn", "log", "notification", "app", "timeout_ms"),
     "check": ("target", "equals", "as"),
     "check_same": ("target", "from"),
     "assert": ("that", "target", "text", "equals", "timeout_ms", "jank", "slow_ui", "worst_ms", "mem_mb", "cpu", "threads", "clean", "max_added", "no_secrets"),
@@ -173,18 +172,9 @@ def _condition(s: str, app: Any) -> Args:
 
 
 def _wait(a: Args) -> Args:
-    condition, human = a.get("condition"), a.get("human")
-    if human is None and isinstance(condition, str) and condition.startswith("human:"):
-        human, condition = condition[6:], None
-    if human is not None:
-        if any(a.get(k) is not None for k in ("vpn", "log", "notification")):
-            raise refuse("`human` goes with `condition` only: the text that ends it")
-        what = _string(human, "human").strip()
-        if not what:
-            raise refuse("`human` needs what the person is to do; nothing was waited for")
-        return {"human": _compact({"what": what, "until": None if condition is None else _appears_or_gone(condition)})}
+    condition = a.get("condition")
     if sum(a.get(k) is not None for k in ("condition", "vpn", "log", "notification")) != 1:
-        raise refuse("give one of `condition`, `vpn`, `log`, `notification` or `human`")
+        raise refuse("give one of `condition`, `vpn`, `log` or `notification`")
     if condition is not None:
         return _condition(_string(condition, "condition"), None)
     if a.get("vpn") is not None:
@@ -231,8 +221,8 @@ def check_same_plan(steps: List[Any]) -> Optional[str]:
     for i, step in enumerate(steps):
         if not isinstance(step, Mapping) or step.get("kind") != "check_same":
             continue
-        aimed = step.get("target") if isinstance(step.get("target"), Mapping) else {}
-        if "point" in aimed:
+        target = step.get("target")
+        if isinstance(target, dict) and "point" in target:
             return refused_step(
                 i + 1, "a check_same reads an element, so its target is a text, an id or a ref, not a point"
             )
@@ -271,8 +261,6 @@ def _step(step: Any) -> List[Args]:
         raise refuse("a step needs `tool`")
     if a.get("device") is not None:
         raise refuse("`device` goes on the batch: every step runs on its device")
-    if a.get("autonomous") not in (None, False):
-        raise refuse("`autonomous` goes on the batch, not on a step")
     if "expect" in a or "keep" in a:
         raise refuse("`expect` goes on the batch: every step runs under its orders")
     if tool == "assert" and a.get("that") == "pixels":
@@ -280,7 +268,7 @@ def _step(step: Any) -> List[Args]:
     takes = _STEP_KEYS.get(tool)
     if takes is None:
         raise refuse(f"`{tool}` cannot be a step; use {', '.join(_STEP_KEYS)}")
-    unknown = next((k for k in a if k != "autonomous" and k not in takes), None)
+    unknown = next((k for k in a if k not in takes), None)
     if unknown is not None:
         raise refuse(f"a `{tool}` step takes no `{unknown}`")
     if tool == "tap":
@@ -306,22 +294,6 @@ def _step(step: Any) -> List[Args]:
     return [{"kind": "set", "fields": _fields(a.get("fields"))}]
 
 
-def _guard_off(env: Mapping[str, str]) -> bool:
-    return env.get("PHONEDRIVER_GUARD", "").lower() == "off"
-
-
-def _approval(a: Args, env: Mapping[str, str]) -> Optional[str]:
-    return "autonomous" if a.get("autonomous") is True or _guard_off(env) else None
-
-
-def _asked(env: Mapping[str, str]) -> Optional[List[str]]:
-    words = list(dict.fromkeys(w.strip() for w in env.get("PHONEDRIVER_ASK", "").split(",") if w.strip()))
-    bad = next((w for w in words if w not in _ASKABLE), None)
-    if bad is not None:
-        raise refuse(f'PHONEDRIVER_ASK has "{bad}", which is not a category; use a comma list of {", ".join(_ASKABLE)}')
-    return words or None
-
-
 def orders(a: Args) -> Tuple[List[Call], Optional[List[str]]]:
     """`expect` with `keep` becomes the session's standing orders, set before the call; without it they go with the call."""
     if a.get("expect") is not None and a.get("keep"):
@@ -331,7 +303,7 @@ def orders(a: Args) -> Tuple[List[Call], Optional[List[str]]]:
 
 def _acting(a: Args, actions: List[Args], env: Mapping[str, str], batch: bool = False) -> List[Call]:
     before, expect = orders(a)
-    common = {"approval": _approval(a, env), "ask": _asked(env), "expect": expect, "timeout_ms": a.get("timeout_ms")}
+    common = {"expect": expect, "timeout_ms": a.get("timeout_ms")}
     if batch or len(actions) > 1:
         if a.get("no_settle"):
             raise refuse("`no_settle` does not apply to a chain of steps")
@@ -403,7 +375,7 @@ def _calls(verb: str, a: Args, at: Context) -> List[Call]:
         return [("logs", _compact({**_pick(a, "app", "grep", "head", "net", "failed"), "since_s": a.get("since")}))]
     if verb == "shell":
         keys = ("command", "grep", "head", "settle", "secret", "timeout_ms")
-        return [("shell", _compact({"streams": True, **_pick(a, *keys), "force": _guard_off(env) or None}))]
+        return [("shell", _compact({"streams": True, **_pick(a, *keys)}))]
     if verb == "apps":
         return [("apps", {})] if a.get("action") is None else [("app", _pick(a, "action", "app", "permissions", "payload"))]
     if verb == "devices":
@@ -413,7 +385,7 @@ def _calls(verb: str, a: Args, at: Context) -> List[Call]:
     if verb == "rewind":
         return [("checkpoint", {"action": "rewind", "name": a.get("name")})]
     if verb == "files":
-        return [("files", _compact({**_pick(a, "push", "pull", "list", "to"), "folder": env.get("PHONEDRIVER_FILES"), "approval": _approval(a, env)}))]
+        return [("files", _compact({**_pick(a, "push", "pull", "list", "to"), "folder": env.get("PHONEDRIVER_FILES")}))]
     if verb == "setting":
         params = _pick(a, "find", "value", "values", "open")
         key = a.get("key")
@@ -421,13 +393,13 @@ def _calls(verb: str, a: Args, at: Context) -> List[Call]:
             params["restore"] = [] if key is None else [key]
         elif key is not None:
             params["key"] = key
-        if a.get("force") or _guard_off(env):
-            params["force"] = True
         return [("setting", params)]
     if verb == "where":
         return [("where", {"target": target(a.get("target")), "folder": at.cwd})]
-    if verb == "resume":
-        return [("resume", _compact({"how": "agent", "approval": _approval(a, env)}))]
+    if verb == "layout":
+        return [("layout", _pick(a, "flat", "full", "no_idle"))]
+    if verb == "screen":
+        return [("screen", _pick(a, "annotate", "debug", "edge_thresh_weak", "edge_thresh_strong", "min_area", "min_rect", "min_round", "min_nested_area", "distance", "features", "threshold"))]
     return [(verb, _compact(a))]
 
 

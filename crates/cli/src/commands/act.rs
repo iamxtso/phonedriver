@@ -7,32 +7,17 @@ pub(super) async fn act_verb(
     g: &Globals,
 ) -> Result<String, Failure> {
     let with = |params: Value| on_device(g, params);
-    let approval = guard_override(&verb, g.approval, guard_env().as_deref());
-    let act = |action: Value| act_params(g, approval, action);
+    let act = |action: Value| act_params(g, action);
     match verb {
-        Verb::Wait(WaitVerb {
-            condition,
-            app,
-            until,
-        }) => {
-            let mut p =
-                json!({"condition": wait_asked(&condition, app.as_deref(), until.as_deref())?});
+        Verb::Wait(WaitVerb { condition, app }) => {
+            let mut p = json!({"condition": wait_asked(&condition, app.as_deref())?});
             if let Some(t) = g.timeout {
                 p["timeout_ms"] = json!(t);
             }
             if let Some(t) = g.expect_change {
                 p["expect_change_ms"] = json!(t);
             }
-            let asking = condition
-                .strip_prefix("human:")
-                .filter(|_| std::io::stderr().is_terminal());
-            let r = match asking {
-                Some(what) => {
-                    let total = g.timeout.unwrap_or(crate::wire::HANDOFF_TIMEOUT_MS);
-                    counting(what.trim(), total, client.call("wait", with(p))).await?
-                }
-                None => client.call("wait", with(p)).await?,
-            };
+            let r = client.call("wait", with(p)).await?;
             show_action(&r, g.json)
         }
         verb @ Verb::Check(..) => {
@@ -94,13 +79,11 @@ pub(super) async fn act_verb(
             command,
             grep,
             head,
-            force,
             time_limit,
             secret: is_secret,
         }) => {
             let command = secret.or(command).unwrap_or_default();
-            let force = forced(force, guard_env().as_deref());
-            let mut p = json!({"command": command, "settle": !g.no_settle, "force": force, "secret": is_secret});
+            let mut p = json!({"command": command, "settle": !g.no_settle, "secret": is_secret});
             if let Some(v) = grep {
                 p["grep"] = json!(v);
             }

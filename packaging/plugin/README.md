@@ -46,7 +46,6 @@ With more than one device connected, set `PHONEDRIVER_DEVICE` to a device id (`p
 
 ## Safety
 
-- A tap that pays, orders, transfers money or deletes an account is held until you approve it.
 - phonedriver sends no telemetry. It connects to the device and, for iOS developer disk images, to Apple.
 - The server runs on your computer with your user's rights. The `shell` tool runs commands on the Android device over adb. For the iOS Simulator it runs `simctl` commands.
 

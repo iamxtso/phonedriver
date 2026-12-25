@@ -85,7 +85,7 @@ token 是智能体用量上限所消耗的单位。我用 Claude Sonnet 5.5 和�
 每个屏幕都以一份简短的编号列表送达。这是 Android 模拟器上的“设置”应用：
 
 ```console
-$ phonedriver snapshot
+$ phonedriver layout
 app com.android.settings (Settings)
 @e1 button "Search Settings"
 @e2 group scrollable↓
@@ -114,18 +114,6 @@ ok tapped @e24 "Dark theme"
 </p>
 
 测量于 2026 年 12 月 5 日，使用 phonedriver 0.2.0，在 Android 17 模拟器上取 50 次运行的中位数，对比 `adb shell uiautomator dump`、`screencap` 和 `input`。差距来自 phonedriver 在手机上启动的一个小型辅助进程。它一直保持无障碍连接，而 adb 每次都要启动新进程并写出 XML。在一部 HONOR X8 手机（Android 13）上，读取屏幕用了 78.5 ms，对比 2,507 ms；截图用了 16 ms，对比 1,006 ms。[方法和原始数据。](docs/bench/speed.md)
-
-## 付款前先询问
-
-当点击落在标签为 Pay、Buy now、Buy with GPay、Place order、Start subscription、Transfer 或 Delete account 的按钮上时，phonedriver 会拦住这次点击，并在 Claude Code 自带的提示中询问你。模型看不到这个问题，也无法回答。在无法显示这类提示的客户端中，这次点击会等待，由模型在聊天中向你询问。
-
-<p align="center"><img alt="phonedriver 询问是否点击 dominos.co.uk 上的 Buy with GPay 之后的 Claude Code：用户拒绝了，Claude 报告没有下单，也没有扣款。" src=".github/assets/demo-poster.png" width="100%"></p>
-
-你可以选择 Allow、Allow for this session 或 Decline。如果你想让智能体不经询问直接运行，可以在它的指令中说明，它会传入 `autonomous: true`；你也可以用 `PHONEDRIVER_GUARD=off` 关闭这项检查。
-
-这项检查能读取英语、西班牙语、葡萄牙语、法语、德语、意大利语、荷兰语、日语、中文（简体）、韩语和印地语的按钮标签。它检测不到只有图标的付款按钮，也检测不到用其他语言标注的按钮。默认情况下，它会询问付款和删除账户。若想对更多操作进行询问，可以把 `PHONEDRIVER_ASK` 设为 `send`（Send、Reply、Post、Share）、`delete`（Delete、Remove、Clear all）和 `install`（Install、Uninstall）中的任意几项，例如 `PHONEDRIVER_ASK=send,delete`。提示会说明这次点击属于哪一类。
-
-模型不能向密码字段或一次性验证码字段输入明文。它会收到一条错误，提示它改用 `secret`，这样文本不会进入日志和跟踪记录。在 iOS 模拟器上，网页中的密码字段只有在守护进程以 `PHONEDRIVER_SIM_SECRET_KEYS=1` 运行时才能接收 secret，这时以按键方式输入。
 
 ## 支持的设备
 
@@ -185,7 +173,7 @@ phonedriver 不发送任何遥测数据。首次从 GitHub 下载之后，它只
 
 **它支持 iPhone 吗？** 支持，需要装有 Xcode 的 Mac，可以用模拟器，也可以用 iPhone 或 iPad。`phonedriver ios setup` 用你的 Apple 开发者团队给 runner 签名，`phonedriver wifi on` 让你可以拔掉数据线。
 
-**我的智能体能用它买东西吗？** 没有你的回答不行，除非你已经告诉它自主运行。见[付款前先询问](#付款前先询问)。
+**我的智能体能用它买东西吗？** 可以。phonedriver 没有审批门禁：应用界面允许的操作，智能体都能做。需要谨慎时请在模拟器或备用手机上运行。
 
 **我能在工作中使用吗？** 可以。它采用 AGPL-3.0：你可以自由使用。如果你修改了它，并把它作为网络服务提供给他人，就必须公开你的修改。
 

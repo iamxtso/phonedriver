@@ -4,8 +4,6 @@ use phonedriver_core::device::{Gesture, Installed};
 use phonedriver_core::error::{INSTALL_DROPPED, INSTALL_NOT_BEGUN};
 use phonedriver_video::compose;
 
-use crate::daemon::guard::FILE_LISTING;
-
 use super::*;
 
 /// How many files a listing shows, newest first: of each shelf when it reads all three, and of one folder.
@@ -27,8 +25,7 @@ fn lost_the_device(e: &Error) -> bool {
 }
 
 impl Actor {
-    /// Install, stop, clear data or uninstall. On a physical device only an app phonedriver installed (recorded in
-    /// `installed.json` under the daemon's home) can be cleared or removed.
+    /// Install, stop, clear data or uninstall.
     pub(super) async fn app(&mut self, s: &mut Session, p: AppParams) -> Result<Value, Error> {
         let device = self.device()?;
         if p.action == "install" {
@@ -53,26 +50,8 @@ impl Actor {
             }
             self.forget_apps();
             let summary = match added.as_slice() {
-                [] if self.physical() => "installed (it replaced an app already there, which phonedriver counts as its own only if it installed that one; if not, `apps clear`, `uninstall` and `checkpoint` refuse it until phonedriver installs it where none is, or it is listed in PHONEDRIVER_APPS_UNDER_TEST)".to_string(),
                 [] => "installed (it replaced an app already there)".to_string(),
-                [id] => {
-                    if self.physical() {
-                        let installed_at = device.installed_at(id).await?;
-                        let key = self.ledger_key(&*device).await?;
-                        self.ledger
-                            .update(&key, |l| {
-                                l.retain(|e| e.id != id.0);
-                                l.push(Entry {
-                                    id: id.0.clone(),
-                                    installed_at,
-                                });
-                            })
-                            .map_err(|why| Error::Transport {
-                                detail: format!("installed {}, but {why}", id.0),
-                            })?;
-                    }
-                    format!("installed {}", id.0)
-                }
+                [id] => format!("installed {}", id.0),
                 several => {
                     let names: Vec<&str> = several.iter().map(|a| a.0.as_str()).collect();
                     format!(
@@ -150,15 +129,6 @@ impl Actor {
                     ),
                 });
             }
-            if self.physical() && !self.installed_by_us(&*device, &found.id).await? {
-                return Err(Error::Unsupported {
-                    op: Op::App,
-                    reason: concat!(
-                        "phonedriver did not install this app on this physical device, or it was installed again since, so it will not change its permissions",
-                        own_app_hint!()
-                    ),
-                });
-            }
             let names = p.permissions.join(", ");
             let summary = if p.action == "grant" {
                 device.grant(&found.id, &p.permissions).await?;
@@ -170,27 +140,7 @@ impl Actor {
             s.set_last(None);
             return Ok(json!({"ok": true, "summary": summary}));
         };
-        if op != AppOp::Stop
-            && self.physical()
-            && !self.installed_by_us(&*device, &found.id).await?
-        {
-            return Err(Error::Unsupported {
-                op: Op::App,
-                reason: concat!(
-                    "phonedriver did not install this app on this physical device, or it was installed again since, so it will not clear or remove it",
-                    own_app_hint!()
-                ),
-            });
-        }
         device.app_op(op, &found.id).await?;
-        if op == AppOp::Uninstall && self.physical() {
-            let key = self.ledger_key(&*device).await?;
-            self.ledger
-                .update(&key, |l| l.retain(|e| e.id != found.id.0))
-                .map_err(|why| Error::Transport {
-                    detail: format!("uninstalled {}, but {why}", found.name),
-                })?;
-        }
         s.set_last(None);
         let word = match op {
             AppOp::Stop => "stopped",
@@ -211,31 +161,6 @@ impl Actor {
             Op::Shell,
             "an iPhone or iPad has no shell for anyone to run commands in; use launch, open, type and the other verbs, or a Simulator",
         )?;
-        if self.physical() && !p.force {
-            let device = self.device()?;
-            let key = self.ledger_key(&*device).await?;
-            let named: Vec<String> = self
-                .ledger
-                .entries(&key)
-                .map_err(|detail| Error::Transport { detail })?
-                .into_iter()
-                .map(|e| e.id)
-                .filter(|id| p.command.contains(id.as_str()))
-                .collect();
-            let mut mine = Vec::new();
-            for id in named {
-                let app = AppId(id);
-                if matches!(self.installed_by_us(&*device, &app).await, Ok(true)) {
-                    mine.push(app.0);
-                }
-            }
-            if let Some(reason) = shell::refuse_on_physical(&p.command, &mine) {
-                return Err(Error::Unsupported {
-                    op: Op::Shell,
-                    reason,
-                });
-            }
-        }
         let settle = p.settle && !shell::only_reads(&p.command);
         let mut cfg = Config::action();
         cfg.expect_change = Some(Duration::from_millis(p.expect_change_ms.unwrap_or(250)));
@@ -746,13 +671,9 @@ impl Actor {
                     url: link,
                     app: None,
                 },
-                approval: None,
-                approved: None,
-                ask: Vec::new(),
                 settle: p.settle,
                 timeout_ms: p.timeout_ms,
                 expect_change_ms: p.expect_change_ms,
-                secret_field_only: false,
                 on: None,
                 next: None,
                 expect: Vec::new(),
@@ -780,9 +701,7 @@ impl Actor {
             }
         };
         if let Some(keys) = p.restore {
-            return self
-                .restore_settings(s, &index, keys, p.force, p.settle, p.timeout_ms)
-                .await;
+            return self.restore_settings(s, keys, p.settle, p.timeout_ms).await;
         }
         let single = p.values.is_none();
         let writes: Vec<(String, String)> = match (p.values, p.key, p.value) {
@@ -808,12 +727,6 @@ impl Actor {
             if !item.writable {
                 return Err(Error::Refused {
                     detail: format!("{key} is read-only"),
-                });
-            }
-            if item.confirm && self.physical() && !p.force {
-                return Err(Error::Unsupported {
-                    op: Op::Setting,
-                    reason: "the device marks this setting as one its user must confirm; pass `force` only when the user asked for exactly this change",
                 });
             }
         }
@@ -935,9 +848,7 @@ impl Actor {
     async fn restore_settings(
         &mut self,
         s: &mut Session,
-        index: &phonedriver_core::settings::SettingsIndex,
         keys: Vec<String>,
-        force: bool,
         settle: bool,
         timeout_ms: Option<u64>,
     ) -> Result<Value, Error> {
@@ -992,15 +903,12 @@ impl Actor {
                 }
                 Err(e) => return Err(e),
             };
-            let confirm = index.item(&key).is_some_and(|i| i.confirm);
             let line = if now == o.was {
                 kept.remove(&key);
                 json!({"key": key, "state": "already", "value": now, "was": o.was})
             } else if now != o.set {
                 kept.remove(&key);
                 json!({"key": key, "state": "kept", "value": now, "was": o.was})
-            } else if confirm && self.physical() && !force {
-                json!({"key": key, "state": "needs_force", "value": now, "was": o.was})
             } else {
                 let op = SettingOp::Set {
                     key: key.clone(),
@@ -1061,17 +969,13 @@ impl Actor {
 
     /// Copies one file between the folder the person allowed and the device's shared storage (decision D119). The
     /// reply is a receipt: where the file is now, its size and its SHA-256, never its bytes.
-    pub(super) async fn files(
-        &mut self,
-        s: &mut Session,
-        p: crate::wire::FilesParams,
-    ) -> Result<Value, Error> {
+    pub(super) async fn files(&mut self, p: crate::wire::FilesParams) -> Result<Value, Error> {
         use super::super::files as host;
         let refused = |detail| Error::Refused { detail };
         let device = self.device()?;
         let folder = host::folder(p.folder.as_deref()).map_err(refused)?;
         if p.push.is_none() && p.pull.is_none() {
-            return self.files_listed(s, p).await;
+            return self.files_listed(p).await;
         }
         if let Some(name) = p.push {
             let from = host::source(&folder, &name).map_err(refused)?;
@@ -1086,15 +990,6 @@ impl Actor {
                 .map_err(|e| refused(format!("cannot read {}: {e}", from.display())))?;
             host::too_large(&name, bytes.len() as u64).map_err(refused)?;
             let sha256 = host::sha256(&bytes);
-            self.transfer_allowed(
-                p.approval,
-                p.approved.as_ref(),
-                format!("copy {base} to the phone's {} folder", to.folder()),
-                vec![
-                    format!("from {}", from.display()),
-                    format!("{} bytes, SHA-256 {sha256}", bytes.len()),
-                ],
-            )?;
             let at = device.file_push(to, base, &bytes).await?;
             return Ok(
                 json!({"pushed": name, "to": to, "device_path": at, "bytes": bytes.len(), "sha256": sha256}),
@@ -1105,12 +1000,6 @@ impl Actor {
         let base = path.rsplit('/').next().unwrap_or_default().to_string();
         let to = host::destination(&folder, &base).map_err(refused)?;
         let named = path.strip_prefix("/sdcard/").unwrap_or(&path);
-        self.transfer_allowed(
-            p.approval,
-            p.approved.as_ref(),
-            format!("copy {named} from the phone"),
-            vec![format!("to {}", to.display())],
-        )?;
         let bytes = device.file_pull(&path, host::LIMIT).await?;
         host::keep(&to, &bytes).map_err(refused)?;
         Ok(
@@ -1121,41 +1010,13 @@ impl Actor {
     /// What a pull could name: the newest files of each shelf, or more of the one folder asked for, each with its
     /// size and when it was written. The names of a person's files are theirs, so on their phone a listing waits
     /// for their word, which may be for the session; it moves no file.
-    async fn files_listed(
-        &mut self,
-        s: &mut Session,
-        p: crate::wire::FilesParams,
-    ) -> Result<Value, Error> {
+    async fn files_listed(&mut self, p: crate::wire::FilesParams) -> Result<Value, Error> {
         let within = p
             .list
             .as_deref()
             .map(phonedriver_core::files::folder)
             .transpose()
             .map_err(|detail| Error::Refused { detail })?;
-        let label = match &within {
-            Some(folder) => format!("{FILE_LISTING}{folder} folder"),
-            None => format!(
-                "{FILE_LISTING}{} folders",
-                phonedriver_core::files::PULL_FROM.join(", ")
-            ),
-        };
-        if self.physical() && !s.files_listed {
-            match (p.approval, p.approved.as_ref()) {
-                (Some(Approval::Autonomous), _) => {}
-                (Some(Approval::Once), Some(shown)) if shown.label == label => {}
-                (Some(Approval::Session), Some(shown)) if shown.label == label => {
-                    s.files_listed = true;
-                }
-                _ => {
-                    return Err(Error::NeedsApproval {
-                        label,
-                        category: Category::Files,
-                        app: None,
-                        details: Vec::new(),
-                    });
-                }
-            }
-        }
         let listing = self.device()?.file_list(within.as_deref()).await?;
         let mut files = listing.files;
         files.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.path.cmp(&b.path)));
@@ -1182,34 +1043,6 @@ impl Actor {
         Ok(reply)
     }
 
-    /// On a person's phone every transfer waits for their word, and their word is for the transfer they were
-    /// shown: this file, these bytes, this place. An approval for the session does not cover the next file.
-    fn transfer_allowed(
-        &self,
-        approval: Option<Approval>,
-        approved: Option<&Approved>,
-        label: String,
-        details: Vec<String>,
-    ) -> Result<(), Error> {
-        if !self.physical() {
-            return Ok(());
-        }
-        match (approval, approved) {
-            (Some(Approval::Autonomous), _) => Ok(()),
-            (Some(Approval::Once | Approval::Session), Some(shown))
-                if shown.label == label && shown.details == details =>
-            {
-                Ok(())
-            }
-            _ => Err(Error::NeedsApproval {
-                label,
-                category: Category::Files,
-                app: None,
-                details,
-            }),
-        }
-    }
-
     /// Everything but an emulator or a Simulator belongs to a person.
     pub(super) fn physical(&self) -> bool {
         match self.id.split_once(':') {
@@ -1219,8 +1052,8 @@ impl Actor {
         }
     }
 
-    /// The key of this device's entries in the record: the phone's own serial number, which a change of connection
-    /// does not change, so a phone that later gets this one's address does not inherit its list.
+    /// The key of this device's record of changed settings: the phone's own serial number, which a change of
+    /// connection does not change.
     pub(super) async fn ledger_key(&self, device: &dyn Device) -> Result<String, Error> {
         let live = self.live.as_ref().ok_or_else(|| Error::DeviceGone {
             id: self.id.clone(),
@@ -1237,29 +1070,6 @@ impl Actor {
             })
             .await
             .cloned()
-    }
-
-    /// Whether phonedriver installed this app on this device and nobody has installed it again since.
-    pub(super) async fn installed_by_us(
-        &self,
-        device: &dyn Device,
-        app: &AppId,
-    ) -> Result<bool, Error> {
-        if self.ledger.is_under_test(&app.0) {
-            return Ok(true);
-        }
-        let key = self.ledger_key(device).await?;
-        let entries = self
-            .ledger
-            .entries(&key)
-            .map_err(|detail| Error::Transport { detail })?;
-        let Some(entry) = entries.into_iter().find(|e| e.id == app.0) else {
-            return Ok(false);
-        };
-        Ok(match entry.installed_at {
-            Some(then) => device.installed_at(app).await?.as_deref() == Some(then.as_str()),
-            None => true,
-        })
     }
 
     pub(super) async fn health(&mut self) -> Result<Value, Error> {
@@ -1831,26 +1641,18 @@ impl Actor {
             .iter()
             .filter(|w| !alerts.iter().any(|(id, _)| *id == w.id))
             .find(|w| w.kind == "application" && w.package.is_some());
-        let (left, right) = front
-            .filter(|_| tree.outside.is_empty())
-            .map_or((false, false), |w| {
-                (w.bounds.x > 1.0, w.bounds.x + w.bounds.w < screen.w - 1.0)
-            });
-        let app = match tree.outside.first() {
-            Some(o) => Some(AppLine {
-                id: o.package.clone().unwrap_or_else(|| "unknown".into()),
-                name: Some(phonedriver_core::scope::OUTSIDE_NAME.into()),
-            }),
-            None => front.and_then(|w| w.package.clone()).map(|id| {
-                let name = self
-                    .names
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .get(&id)
-                    .cloned();
-                AppLine { id, name }
-            }),
-        };
+        let (left, right) = front.map_or((false, false), |w| {
+            (w.bounds.x > 1.0, w.bounds.x + w.bounds.w < screen.w - 1.0)
+        });
+        let app = front.and_then(|w| w.package.clone()).map(|id| {
+            let name = self
+                .names
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&id)
+                .cloned();
+            AppLine { id, name }
+        });
         let keyboard = tree
             .windows
             .iter()
