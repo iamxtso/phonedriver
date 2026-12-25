@@ -1,4 +1,4 @@
-//! A High profile sequence parameter set told to openh264 as profile 66 (decision D840).
+//! A sequence parameter set told to openh264 in a form it accepts (decisions D840 and D1424).
 
 use std::borrow::Cow;
 
@@ -6,12 +6,17 @@ const START_CODE: [u8; 4] = [0, 0, 0, 1];
 const NAL_SPS: u8 = 7;
 const HIGH: u8 = 100;
 const BASELINE: u8 = 66;
+/// Highest level_idc openh264 2.6 knows in `GetLevelLimits`, level 5.2.
+const MAX_LEVEL: u8 = 52;
 
 /// `annex_b`, as the depacketizer writes it, with each High profile SPS that says nothing profile 66 cannot say
-/// claiming that profile instead. openh264 2.6 reorders the reference list of a High profile CABAC picture on a path
-/// that matches a long-term picture by a number it never sets for one marked long-term by its own header, so the
-/// picture is predicted from the wrong one. Streams of every other profile take its other path, which is right.
-pub(crate) fn as_baseline(annex_b: &[u8]) -> Cow<'_, [u8]> {
+/// claiming that profile instead, and each level above 5.2 claiming level 5.2. openh264 2.6 reorders the reference
+/// list of a High profile CABAC picture on a path that matches a long-term picture by a number it never sets for one
+/// marked long-term by its own header, so the picture is predicted from the wrong one. Streams of every other
+/// profile take its other path, which is right. Its `ParseSps` also rejects every level_idc above 5.2 with
+/// `dsNoParamSets` (`GetLevelLimits`), including the level 6.0 some hardware encoders put on a 2560x1440 stream, and
+/// it bounds every level by level 5.2 limits anyway.
+pub(crate) fn for_open_h264(annex_b: &[u8]) -> Cow<'_, [u8]> {
     let starts: Vec<usize> = annex_b
         .windows(START_CODE.len())
         .enumerate()
@@ -44,9 +49,25 @@ pub(crate) fn as_baseline(annex_b: &[u8]) -> Cow<'_, [u8]> {
 fn claim(nal: &[u8]) -> Option<Vec<u8>> {
     let (&header, escaped) = nal.split_first()?;
     let rbsp = unescape(escaped);
-    let [HIGH, constraints, level, rest @ ..] = rbsp.as_slice() else {
+    let [profile, constraints, level, rest @ ..] = rbsp.as_slice() else {
         return None;
     };
+    let (profile, constraints, level) = (*profile, *constraints, *level);
+    let claimed = match profile == HIGH {
+        true => claim_high(constraints, level, rest),
+        false => None,
+    };
+    let claimed = match claimed {
+        Some(claimed) => claimed,
+        None if level > MAX_LEVEL => [&[profile, constraints, MAX_LEVEL][..], rest].concat(),
+        None => return None,
+    };
+    let mut out = vec![header];
+    out.extend(escape(&claimed));
+    Some(out)
+}
+
+fn claim_high(constraints: u8, level: u8, rest: &[u8]) -> Option<Vec<u8>> {
     let bits: Vec<bool> = rest
         .iter()
         .flat_map(|byte| (0..8).rev().map(move |i| byte >> i & 1 == 1))
@@ -62,15 +83,13 @@ fn claim(nal: &[u8]) -> Option<Vec<u8>> {
     }
     let stop = bits.iter().rposition(|&bit| bit)?;
     let kept: Vec<bool> = [&bits[..id], bits.get(at + 2..=stop)?].concat();
-    let mut claimed = vec![BASELINE, *constraints, *level];
+    let mut claimed = vec![BASELINE, constraints, level.min(MAX_LEVEL)];
     claimed.extend(kept.chunks(8).map(|byte| {
         (0..8).fold(0, |value, i| {
             value << 1 | u8::from(byte.get(i).copied().unwrap_or(false))
         })
     }));
-    let mut out = vec![header];
-    out.extend(escape(&claimed));
-    Some(out)
+    Some(claimed)
 }
 
 fn exp_golomb(bits: &[bool], at: &mut usize) -> Option<u32> {

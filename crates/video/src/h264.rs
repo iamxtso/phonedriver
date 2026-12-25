@@ -124,8 +124,8 @@ impl Decoder {
     }
 }
 
-/// openh264 as it is given the iOS display stream, and a recording to copy: a High profile stream is told to it as
-/// profile 66 (decision D840).
+/// openh264 as it is given display streams and recordings: a High profile SPS is told to it as profile 66 (D840)
+/// and a level above 5.2 as level 5.2 (D1424).
 pub struct DisplayStream(Decoder);
 
 impl DisplayStream {
@@ -135,7 +135,7 @@ impl DisplayStream {
 
     /// [`Decoder::decode`], for the pictures of that stream.
     pub fn decode(&mut self, annex_b: &[u8]) -> Result<Option<Frame>, DecodeError> {
-        self.0.decode(&crate::sps::as_baseline(annex_b))
+        self.0.decode(&crate::sps::for_open_h264(annex_b))
     }
 
     /// [`Decoder::recycle`].

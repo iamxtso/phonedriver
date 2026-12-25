@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::frame_store::FrameStore;
-use crate::h264::{self, AccessUnit, CodecHeader, Decoder, WirePacket};
+use crate::h264::{self, AccessUnit, CodecHeader, DisplayStream, WirePacket};
 use crate::record::{Recorded, Recording};
 
 /// Packets waiting for the decoder. When it is full the socket reader waits, which pushes back on the
@@ -37,6 +37,7 @@ const FEED_UNITS: usize = 64;
 
 enum Item {
     Unit(Arc<AccessUnit>),
+    Reset,
     Barrier(u64),
 }
 
@@ -264,7 +265,7 @@ impl VideoStream {
 
         let decoder_store = store.clone();
         std::thread::spawn(move || {
-            if let Ok(mut decoder) = Decoder::new() {
+            if let Ok(mut decoder) = DisplayStream::new() {
                 while let Some(item) = rx.blocking_recv() {
                     match item {
                         Item::Unit(unit) => match decoder.decode(&unit.data) {
@@ -279,6 +280,10 @@ impl VideoStream {
                                 decoder_store.publish_shown(frame, by, at);
                             }
                             Ok(None) => {}
+                            Err(_) => decoder_store.record_decode_error(),
+                        },
+                        Item::Reset => match DisplayStream::new() {
+                            Ok(fresh) => decoder = fresh,
                             Err(_) => decoder_store.record_decode_error(),
                         },
                         Item::Barrier(id) => {
@@ -299,6 +304,7 @@ impl VideoStream {
                 return;
             };
             lock().header = Some(header);
+            let mut config: Option<Arc<AccessUnit>> = None;
             while let Ok(packet) = h264::read_packet(&mut reader).await {
                 let item = match packet {
                     WirePacket::Access(unit) => {
@@ -307,18 +313,44 @@ impl VideoStream {
                         }
                         let unit = Arc::new(unit);
                         lock().unit(&unit);
+                        if unit.config {
+                            config = Some(unit);
+                            continue;
+                        }
+                        let unit = if unit.keyframe {
+                            match &config {
+                                Some(config) => {
+                                    let mut data =
+                                        Vec::with_capacity(config.data.len() + unit.data.len());
+                                    data.extend_from_slice(&config.data);
+                                    data.extend_from_slice(&unit.data);
+                                    Arc::new(AccessUnit {
+                                        pts_us: unit.pts_us,
+                                        config: false,
+                                        keyframe: true,
+                                        data,
+                                    })
+                                }
+                                None => unit,
+                            }
+                        } else {
+                            unit
+                        };
                         Item::Unit(unit)
                     }
                     WirePacket::Barrier(id) => Item::Barrier(id),
                     WirePacket::Reconfigure(next) => {
                         header = next;
+                        config = None;
                         shown.send_replace(None);
-                        let mut tap = lock();
-                        tap.end(Some("the screen changed size or turned"));
-                        tap.header = Some(header);
-                        tap.config = None;
-                        tap.group.clear();
-                        continue;
+                        {
+                            let mut tap = lock();
+                            tap.end(Some("the screen changed size or turned"));
+                            tap.header = Some(header);
+                            tap.config = None;
+                            tap.group.clear();
+                        }
+                        Item::Reset
                     }
                 };
                 if tx.send(item).await.is_err() {
