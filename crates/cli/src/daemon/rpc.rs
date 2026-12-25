@@ -75,12 +75,104 @@ pub fn is_cancel(line: &str) -> bool {
         .is_ok_and(|v| v["method"] == "cancel" && v.get("id").is_none())
 }
 
+/// A `screen` reply without debug files as three JSON pieces: the bytes before the PNG, the PNG base64 text, and the
+/// bytes after it (including the newline). None for every other reply shape.
+pub fn screen_response<'a>(
+    id: &Value,
+    result: &'a Result<Value, RpcError>,
+) -> Option<(String, &'a str, String)> {
+    let Ok(r) = result else {
+        return None;
+    };
+    let obj = r.as_object()?;
+    if obj.len() != 5
+        || !obj
+            .get("debug")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        || !obj
+            .get("warnings")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+    {
+        return None;
+    }
+    let png = obj.get("png").and_then(Value::as_str)?;
+    let width = obj.get("width").and_then(Value::as_u64)?;
+    let height = obj.get("height").and_then(Value::as_u64)?;
+    let id = serde_json::to_string(id).ok()?;
+    let mut head = String::with_capacity(id.len() + 96);
+    head.push_str("{\"id\":");
+    head.push_str(&id);
+    head.push_str(",\"jsonrpc\":\"2.0\",\"result\":{\"debug\":[],\"height\":");
+    head.push_str(&height.to_string());
+    head.push_str(",\"png\":\"");
+    let mut tail = format!("\",\"warnings\":[],\"width\":{}", width);
+    tail.push_str("}}\n");
+    Some((head, png, tail))
+}
+
 pub fn reply(id: &Value, result: Result<Value, RpcError>) -> String {
+    if let Ok(r) = &result
+        && let Some(obj) = r.as_object()
+        && obj.len() == 5
+        && obj
+            .get("debug")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        && obj
+            .get("warnings")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        && let (Some(png), Some(width), Some(height)) = (
+            obj.get("png").and_then(Value::as_str),
+            obj.get("width").and_then(Value::as_u64),
+            obj.get("height").and_then(Value::as_u64),
+        )
+        && png
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    {
+        let id = serde_json::to_string(id).unwrap_or_else(|_| "null".into());
+        let mut out = String::with_capacity(png.len() + id.len() + 128);
+        out.push_str("{\"id\":");
+        out.push_str(&id);
+        out.push_str(",\"jsonrpc\":\"2.0\",\"result\":{\"debug\":[],\"height\":");
+        out.push_str(&height.to_string());
+        out.push_str(",\"png\":\"");
+        out.push_str(png);
+        out.push_str("\",\"warnings\":[],\"width\":");
+        out.push_str(&width.to_string());
+        out.push_str("}}");
+        return out;
+    }
+    let hint = match &result {
+        Ok(r) => r
+            .get("png")
+            .and_then(Value::as_str)
+            .map_or(0, |png| png.len() + 1024)
+            .max(
+                r.get("data_b64")
+                    .and_then(Value::as_str)
+                    .map_or(0, |data| data.len() + 1024),
+            )
+            .max(r.get("debug").and_then(Value::as_array).map_or(0, |files| {
+                files
+                    .iter()
+                    .filter_map(|f| f.get("png").and_then(Value::as_str))
+                    .map(|png| png.len() + 256)
+                    .sum::<usize>()
+                    + 1024
+            })),
+        Err(_) => 0,
+    };
     let body = match result {
         Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
         Err(e) => json!({"jsonrpc": "2.0", "id": id, "error": e.to_json()}),
     };
-    body.to_string()
+    let mut out = Vec::with_capacity(hint.max(64 * 1024));
+    serde_json::to_writer(&mut out, &body).expect("a JSON value serializes");
+    String::from_utf8(out).expect("JSON is UTF-8")
 }
 
 /// Keys every device method takes beside its own: `wire::Common`'s, and the `session` the client adds to each call.

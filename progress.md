@@ -16380,3 +16380,37 @@ Tradeoffs: full physical `ace` captures encode 2560x1440 instead of 1707x960 (2.
 Final checks (Mac): `FFMPEG_DIR=/tmp/ffmpeg-mac cargo fmt --all -- --check` rc 0; `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo clippy --offline --workspace --all-targets --all-features -- -D warnings` rc 0; `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo test --offline --workspace -q` all passed (updated Android map/device tests to physical expectations and render snapshots to `px` header); `PATH=/Users/zhangjie/.local/share/mise/installs/java/graalvm-community-21.0.2/bin:$PATH bash android-agent/test.sh` -> `ok ControllerSlotTest`, `ok: 3788 patches rebuilt`.
 
 Windows package: synced all 98 modified files and the rebuilt agent jar to `zoutao:C:/Users/Administrator/phonedriver-work`; `build-pd.sh` rc 0 (exe 44,934,656 bytes); `package-pd.ps1` zip 17,647,060 bytes, sha256 `1250a6a6e795e3f976cc40e2e4be66dfcc9b6e97b6e83529ed7b1189be417823` (previous zip 17,591,780 bytes, +55 KB). Smoke on both devices with the packaged zip: ace `doctor` ok (video first frame 63 ms), `layout --no-idle` rc 0 (4,254 bytes), `screen capture` rc 0 (`2560x1440`, 1,449,707 bytes), `screen capture --annotate --debug` rc 0 (`2560x1440`, 1,626,135 bytes, debug files written), resolve `tap 113 74 and 1508 71`; T8 `doctor` ok (video first frame 28 ms), layout rc 0 (8,525 bytes), capture rc 0 (`720x1640`, 332,563 bytes), annotate rc 0 (`720x1640`, 367,098 bytes), resolve `tap 597 37 and 109 38`; both daemons stopped. Copied Windows annotated PNGs to Mac and viewed both: boxes/labels aligned and readable. Temporary benchmark/probe outputs, scripts and daemons were removed; only the Windows release artifacts remain on zoutao.
+
+## 2026-12-25. Optimize full-pixel screenshot and annotation memory and latency (D1427)
+
+Root cause from staged RSS/peak sampling and `vmmap`: capture alone returned RSS to ~99 MB, while annotate added ~70 MB and debug annotate ~100+ MB; `Malloc Large (empty)` held 48.7 MB after one annotate and 67 MB after six. Debug ran the edge pipeline four times and spawned five encoder threads; full-res RGB/RGBA copies and adaptive-filter PNG encoding dominated latency; `newest_png` re-encoded repeats when the frame sequence changed; the daemon and CLI copied ~1.8 MB JSON/base64 replies several times.
+
+Changes (docs D1427; coordinates/protocol unchanged, FFmpeg decode unchanged):
+- `video::image::encode_png`: streamed PNG rows with fdeflate ultra-fast + Paeth filter; no full RGB buffer; 32-row producer pipeline for frames >= 2M pixels (ace), inline rows for smaller frames (T8); preallocated output capacity. Benchmarks on the real 2560x1440 image: fdeflate/Paeth 9.6 ms & 1.78 MB vs adaptive 12.8 ms & 1.78 MB, Up 8.5 ms & 3.05 MB, zlib level2 32 ms.
+- `screen::annotate`: direct RGB decode into canvas (no copy), drop full canvas before point-space detection, re-decode for final; stream RGBA/RGB output rows; consume canvas in place; single-pass `phonedriver_vision::analyze` for regions + debug contours/polygons/features/all-regions; debug images remain point-space and sequential.
+- `newest_png`: barrier and early encode overlap; newer repeat frames with `Frame::same_picture` reuse the early encoding; only a changed picture re-encodes.
+- Transport: daemon writes no-debug screen replies as head/png/tail slices without a reply-string copy; CLI `screen capture` reads the JSON line as bytes and decodes the PNG from the base64 slice for the common no-debug/no-warning shape, falling back to full parsing for debug/errors/progress. Generic JSON wire contract unchanged.
+- `phonedriver` binary global allocator maps allocations >= 4 MB with mmap (Unix) / VirtualAlloc (Windows) and unmaps on free; smaller response buffers stay on the system heap. Measured thresholds: 512 KB lowered RSS to ~48 MB but added interval page-fault latency; 8 MB retained ~111 MB after annotate; 4 MB gave ~75 MB after the full ace benchmark.
+
+Final same-screen benchmark (Mac release; baseline binary 7b8c86c6 built separately, current final binary; 10 capture samples, 3 annotate --debug samples, 10 resolve, 4 layout):
+
+| device/metric | baseline | current D1427 |
+|---|---|---|
+| ace capture p50 / p95 / mean ms | 26.7 / 54.3 / 34.8 | 22.3 / 34.0 / 25.1 |
+| ace annotate p50 / p95 / mean ms | 719.9 / 735.2 / 716.1 | 178.8 / 204.8 / 186.5 |
+| ace resolve p50 / p95 / mean ms | 6.4 / 7.3 / 6.5 | 6.5 / 7.1 / 6.6 |
+| ace layout p50 / p95 / mean ms | 90.6 / 102.3 / 91.1 | 87.2 / 89.2 / 86.3 |
+| ace daemon RSS after bench KB | 119,712 (recorded earlier 97,808) | 74,784 |
+| T8 capture p50 / p95 / mean ms | 22.2 / 27.1 / 22.9 | 22.7 / 26.2 / 22.9 |
+| T8 annotate p50 / p95 / mean ms | 87.0 / 87.8 / 86.8 | 49.0 / 49.3 / 48.7 |
+| T8 resolve p50 / p95 / mean ms | 5.8 / 6.7 / 5.9 | 6.0 / 6.9 / 6.1 |
+| T8 layout p50 / p95 / mean ms | 153.6 / 156.1 / 147.9 | 140.1 / 140.8 / 135.4 |
+| T8 daemon RSS after bench KB | 42,208 | 44,272 |
+
+Peak RSS on ace measured by 2 ms polling: capture 56.8 MB, annotate --debug 91.2 MB, after annotate 66.4 MB (baseline recorded 241.8 MB RSS after bench). T8 capture p50 is +0.5 ms (p95 -0.9 ms, mean equal) and RSS +2.1 MB; annotate is 38 ms faster. Current ace capture floor is ~10-11 ms video-barrier control round trip through the adb tunnel plus CLI startup/transport; PNG encode overlaps it.
+
+Coordinates re-checked on final build: emulator-5554 testbed b12 bounds `[0,867][640,1090]`, center `[320,978]`, annotate near b12 `319,978`; `tap 320,978` and `adb shell input tap 320 978` both logged `x_dp=160,y_dp=489`; capture/annotate `2560x1600`. Ace `2560x1440`, 44/44 features inside layout bounds, resolve `tap 113 70 and 1508 71`; T8 `720x1640`, 30/30 features inside layout bounds, resolve `tap 597 37 and 107 38`. Viewed final Mac and Windows captured/annotated images for both devices: boxes/labels aligned and readable.
+
+Checks (Mac): `FFMPEG_DIR=/tmp/ffmpeg-mac cargo fmt --all -- --check` rc 0; `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo clippy --offline --workspace --all-targets --all-features -- -D warnings` rc 0; `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo test --offline --workspace -q` all passed; `android-agent/test.sh` -> `ok ControllerSlotTest`, `ok: 3788 patches rebuilt`.
+
+Windows: synced changed source/docs to `zoutao:C:/Users/Administrator/phonedriver-work`; `build-pd.sh` rc 0 (exe 44,934,144 bytes); `package-pd.ps1` zip `17,665,512` bytes, sha256 `8116bee07a60bb24254b7fb64796ef70d182959ccdb6ef89c10e0820f39a7b8c`. Smoke with packaged zip: ace doctor ok (video 54 ms), layout rc0 (4,254 bytes), capture rc0 `2560x1440` 1,359,175 bytes, annotate --debug rc0 `2560x1440` 1,628,524 bytes, resolve `tap 113 73 and 1508 71`; T8 doctor ok (video 49 ms), layout rc0 (8,525 bytes), capture rc0 `720x1640` 336,382 bytes, annotate --debug rc0 `720x1640` 344,329 bytes, resolve `tap 597 37 and 107 38`; daemons stopped. Temporary benchmark/probe/worktree/temp outputs removed; Windows release artifacts remain on zoutao.

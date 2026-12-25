@@ -1,9 +1,12 @@
 //! The CLI's side of the daemon socket, including starting the daemon on demand (architecture 5).
 
+use std::borrow::Cow;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use base64::Engine as _;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf, split};
 use tokio::time::timeout;
@@ -180,6 +183,108 @@ fn keeps_inline_shot(greeted: &Value) -> bool {
     greeted["inline_shot"] == Value::Bool(true)
 }
 
+/// One `screen capture` reply, decoded from the daemon's JSON line without copying the base64 text.
+pub struct ScreenFiles {
+    pub png: Vec<u8>,
+    pub debug: Vec<ScreenFile>,
+    pub warnings: Vec<String>,
+}
+
+pub struct ScreenFile {
+    pub name: String,
+    pub description: String,
+    pub png: Vec<u8>,
+}
+
+#[derive(Deserialize)]
+struct ScreenEnvelope<'a> {
+    #[serde(default)]
+    id: Option<u64>,
+    #[serde(default)]
+    method: Option<Cow<'a, str>>,
+    #[serde(default)]
+    params: Option<ProgressParams<'a>>,
+    #[serde(default, borrow)]
+    result: Option<ScreenResultRef<'a>>,
+    #[serde(default)]
+    error: Option<ErrorRef<'a>>,
+}
+
+#[derive(Deserialize)]
+struct ProgressParams<'a> {
+    #[serde(default, borrow)]
+    message: Option<Cow<'a, str>>,
+}
+
+#[derive(Deserialize)]
+struct ScreenResultRef<'a> {
+    #[serde(borrow)]
+    png: Cow<'a, str>,
+    #[serde(default)]
+    debug: Vec<ScreenDebugRef<'a>>,
+    #[serde(default)]
+    warnings: Vec<Cow<'a, str>>,
+}
+
+#[derive(Deserialize)]
+struct ScreenDebugRef<'a> {
+    #[serde(borrow)]
+    name: Cow<'a, str>,
+    #[serde(borrow)]
+    description: Cow<'a, str>,
+    #[serde(borrow)]
+    png: Cow<'a, str>,
+}
+
+#[derive(Deserialize)]
+struct ErrorRef<'a> {
+    code: i64,
+    #[serde(borrow)]
+    message: Cow<'a, str>,
+    #[serde(default)]
+    data: Value,
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// The common `screen capture` reply without debug files: read its base64 PNG straight out of the JSON bytes.
+fn fast_screen(line: &[u8], id: u64) -> Option<ScreenFiles> {
+    let rest = line.strip_prefix(b"{\"id\":")?;
+    let comma = rest.iter().position(|&b| b == b',')?;
+    let got: u64 = std::str::from_utf8(&rest[..comma]).ok()?.parse().ok()?;
+    if got != id {
+        return None;
+    }
+    let rest = rest[comma + 1..].strip_prefix(b"\"jsonrpc\":\"2.0\",\"result\":{")?;
+    let rest = rest.strip_prefix(b"\"debug\":[],")?;
+    let head = &rest[..rest.len().min(128)];
+    let key = find_bytes(head, b"\"png\":\"")?;
+    let start = key + 7;
+    let tail_needle = b"\",\"warnings\":[],\"width\":";
+    let tail_from = line.len().saturating_sub(64);
+    let tail_rel = find_bytes(&line[tail_from..], tail_needle)?;
+    let tail_at = tail_from + tail_rel;
+    if tail_at <= start || !line.ends_with(b"}}\n") {
+        return None;
+    }
+    let tail = &line[tail_at + tail_needle.len()..line.len() - 3];
+    if !tail.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(&line[start..tail_at])
+        .ok()?;
+    Some(ScreenFiles {
+        png,
+        debug: Vec::new(),
+        warnings: Vec::new(),
+    })
+}
+
 impl Client {
     /// Connects to the daemon, starting it if it is not running, and checks that its version matches.
     pub async fn connect(session: String) -> Result<Client, Failure> {
@@ -244,7 +349,7 @@ impl Client {
     async fn open(path: &Path, session: &str) -> std::io::Result<Client> {
         let (read, write) = split(socket::connect(path).await?);
         Ok(Client {
-            read: BufReader::new(read),
+            read: BufReader::with_capacity(256 * 1024, read),
             write,
             next: 1,
             session: session.to_string(),
@@ -280,6 +385,85 @@ impl Client {
     pub async fn told(&mut self, line: &str) -> Result<bool, Failure> {
         let reply = self.call("told", json!({"line": line})).await?;
         Ok(reply["same"].as_bool().unwrap_or(false))
+    }
+
+    /// `screen` for the command line: decodes the reply's base64 fields straight from the JSON line.
+    pub async fn screen_capture(&mut self, mut params: Value) -> Result<ScreenFiles, Failure> {
+        params["session"] = Value::String(self.session.clone());
+        let id = self.next;
+        self.next += 1;
+        let request = json!({"jsonrpc": "2.0", "id": id, "method": "screen", "params": params});
+        self.write
+            .write_all(format!("{request}\n").as_bytes())
+            .await
+            .map_err(|e| Failure::Rpc(lost(format!("lost the daemon: {e}"))))?;
+        loop {
+            let mut line = Vec::with_capacity(4 << 20);
+            let n = self
+                .read
+                .read_until(b'\n', &mut line)
+                .await
+                .map_err(|e| Failure::Rpc(lost(format!("lost the daemon: {e}"))))?;
+            if n == 0 {
+                return Err(Failure::Rpc(lost(
+                    "the daemon closed the connection".to_string(),
+                )));
+            }
+            if let Some(files) = fast_screen(&line, id) {
+                return Ok(files);
+            }
+            let text = std::str::from_utf8(&line).map_err(|_| {
+                Failure::Rpc(RpcError::new(
+                    -32603,
+                    "the daemon sent bad UTF-8",
+                    Value::Null,
+                ))
+            })?;
+            let reply: ScreenEnvelope<'_> = serde_json::from_str(text).map_err(|e| {
+                Failure::Rpc(RpcError::new(
+                    -32603,
+                    format!("the daemon sent bad JSON: {e}"),
+                    Value::Null,
+                ))
+            })?;
+            if reply.method.as_deref() == Some("progress") {
+                if let Some(message) = reply.params.and_then(|p| p.message) {
+                    said(&message);
+                }
+                continue;
+            }
+            if reply.id.is_some_and(|got| got < id) {
+                continue;
+            }
+            if let Some(e) = reply.error {
+                return Err(Failure::Rpc(RpcError::new(
+                    e.code as i32,
+                    e.message.into_owned(),
+                    e.data,
+                )));
+            }
+            let Some(result) = reply.result else {
+                return Err(Failure::Local("the daemon sent no screen result".into()));
+            };
+            let decode = |s: &str| {
+                base64::engine::general_purpose::STANDARD
+                    .decode(s)
+                    .map_err(|e| Failure::Local(format!("the daemon sent bad image data: {e}")))
+            };
+            let mut debug = Vec::with_capacity(result.debug.len());
+            for file in result.debug {
+                debug.push(ScreenFile {
+                    name: file.name.into_owned(),
+                    description: file.description.into_owned(),
+                    png: decode(&file.png)?,
+                });
+            }
+            return Ok(ScreenFiles {
+                png: decode(&result.png)?,
+                debug,
+                warnings: result.warnings.into_iter().map(Cow::into_owned).collect(),
+            });
+        }
     }
 
     pub async fn call(&mut self, method: &str, mut params: Value) -> Result<Value, Failure> {
@@ -403,7 +587,12 @@ impl Client {
             .write_all(format!("{request}\n").as_bytes())
             .await
             .map_err(|e| lost(format!("lost the daemon: {e}")))?;
-        let reply = read_reply(&mut self.read, id, progress);
+        let reserve = if matches!(method, "screen" | "screenshot") {
+            4 << 20
+        } else {
+            0
+        };
+        let reply = read_reply(&mut self.read, id, progress, reserve);
         tokio::pin!(reply);
         if let Some(cancel) = cancel.as_mut() {
             tokio::select! {
@@ -425,9 +614,10 @@ async fn read_reply<R: tokio::io::AsyncBufRead + Unpin>(
     read: &mut R,
     id: u64,
     mut progress: impl FnMut(&str),
+    reserve: usize,
 ) -> Result<Value, RpcError> {
     let reply = loop {
-        let mut line = String::new();
+        let mut line = String::with_capacity(reserve);
         let n = read
             .read_line(&mut line)
             .await
@@ -453,14 +643,18 @@ async fn read_reply<R: tokio::io::AsyncBufRead + Unpin>(
         }
         break reply;
     };
-    match reply.get("error") {
-        Some(e) => Err(RpcError::new(
+    let mut reply = reply;
+    if let Some(e) = reply.get("error") {
+        return Err(RpcError::new(
             e["code"].as_i64().unwrap_or(-32603) as i32,
             e["message"].as_str().unwrap_or("error").to_string(),
             e["data"].clone(),
-        )),
-        None => Ok(reply["result"].clone()),
+        ));
     }
+    Ok(match reply.get_mut("result") {
+        Some(result) => std::mem::take(result),
+        None => Value::Null,
+    })
 }
 
 /// The daemon went away mid-call. Its log says why; the next command starts a new one.
@@ -713,7 +907,7 @@ mod tests {
             "\n",
         );
         let mut read = wire.as_bytes();
-        let reply = read_reply(&mut read, 4, |_| {}).await.unwrap();
+        let reply = read_reply(&mut read, 4, |_| {}, 0).await.unwrap();
         assert_eq!(reply, json!({"for": "this call"}));
     }
 

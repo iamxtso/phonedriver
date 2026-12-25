@@ -125,6 +125,7 @@ const GLYPHS: [[&str; 5]; 10] = [
     ["xxx", "x x", "xxx", "  x", "  x"],
 ];
 
+#[derive(Clone)]
 struct Canvas {
     w: usize,
     h: usize,
@@ -220,6 +221,10 @@ fn decode(png: &[u8]) -> Result<Canvas, String> {
         png::ColorType::Indexed => return Err("indexed PNGs cannot be annotated".into()),
     };
     let (w, h) = (info.width as usize, info.height as usize);
+    if channels == 3 {
+        buf.truncate(w * h * 3);
+        return Ok(Canvas { w, h, rgb: buf });
+    }
     let mut rgb = Vec::with_capacity(w * h * 3);
     for px in buf[..w * h * channels].chunks(channels) {
         match channels {
@@ -232,32 +237,44 @@ fn decode(png: &[u8]) -> Result<Canvas, String> {
 
 /// RGBA with alpha 255, as the Android CLI's annotated PNG is written.
 fn encode_rgba(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
-    let mut rgba = Vec::with_capacity(w * h * 4);
-    for px in rgb.chunks_exact(3) {
-        rgba.extend_from_slice(&[px[0], px[1], px[2], 255]);
-    }
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity((w * h).clamp(1024, 16 << 20));
     let mut encoder = png::Encoder::new(&mut out, w as u32, h as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::Fast);
-    encoder
-        .write_header()
-        .and_then(|mut wr| wr.write_image_data(&rgba))
-        .map_err(|e| e.to_string())?;
+    encoder.set_deflate_compression(png::DeflateCompression::FdeflateUltraFast);
+    encoder.set_filter(png::Filter::Paeth);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    let mut stream = writer.stream_writer().map_err(|e| e.to_string())?;
+    let mut row = vec![0u8; w * 4];
+    for line in rgb.chunks_exact(w * 3) {
+        for (i, px) in line.chunks_exact(3).enumerate() {
+            let o = i * 4;
+            row[o] = px[0];
+            row[o + 1] = px[1];
+            row[o + 2] = px[2];
+            row[o + 3] = 255;
+        }
+        std::io::Write::write_all(&mut stream, &row).map_err(|e| e.to_string())?;
+    }
+    stream.finish().map_err(|e| e.to_string())?;
+    drop(writer);
     Ok(out)
 }
 
 fn encode_rgb(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity((w * h).clamp(1024, 16 << 20));
     let mut encoder = png::Encoder::new(&mut out, w as u32, h as u32);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::Fast);
-    encoder
-        .write_header()
-        .and_then(|mut wr| wr.write_image_data(rgb))
-        .map_err(|e| e.to_string())?;
+    encoder.set_deflate_compression(png::DeflateCompression::FdeflateUltraFast);
+    encoder.set_filter(png::Filter::Paeth);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    let mut stream = writer.stream_writer().map_err(|e| e.to_string())?;
+    for line in rgb.chunks_exact(w * 3) {
+        std::io::Write::write_all(&mut stream, line).map_err(|e| e.to_string())?;
+    }
+    stream.finish().map_err(|e| e.to_string())?;
+    drop(writer);
     Ok(out)
 }
 
@@ -349,14 +366,17 @@ pub fn annotate(
     dp: f32,
     debug: bool,
 ) -> Result<Annotated, String> {
-    let canvas = decode(png).map_err(|_| {
-        "Error when capturing screen: unable to decode the screenshot as a PNG".to_string()
-    })?;
     let point_w = ((screen.w / dp).round() as usize).max(1);
     let point_h = ((screen.h / dp).round() as usize).max(1);
-    let small = downscale(&canvas, point_w, point_h);
-    let scale_x = canvas.w as f64 / small.w as f64;
-    let scale_y = canvas.h as f64 / small.h as f64;
+    let (canvas_w, canvas_h, small) = {
+        let canvas = decode(png).map_err(|_| {
+            "Error when capturing screen: unable to decode the screenshot as a PNG".to_string()
+        })?;
+        let small = downscale(&canvas, point_w, point_h);
+        (canvas.w, canvas.h, small)
+    };
+    let scale_x = canvas_w as f64 / small.w as f64;
+    let scale_y = canvas_h as f64 / small.h as f64;
     let config = DetectionConfig {
         canny_blur_radius: 1,
         canny_thresh_low: params.canny_thresh_low,
@@ -377,83 +397,53 @@ pub fn annotate(
         format: PixelFormat::Rgb8,
         data: &small.rgb,
     };
-    let regions = phonedriver_vision::detect(image, &config).map_err(|e| e.to_string())?;
-    let marks = scale_marks(&marks_of(&regions), scale_x, scale_y);
-    let mut debug_files = Vec::new();
+    let scale = scale_x.max(scale_y);
     if debug {
-        let scale = scale_x.max(scale_y);
-        let (png, raw, contours_png, shapes_png, all_features_png) = std::thread::scope(|scope| {
-            let final_png = scope.spawn(|| draw_regions(&canvas, &marks, scale));
-            let raw = scope.spawn(|| encode_rgba(small.w, small.h, &small.rgb));
-            let contours_png = scope.spawn(|| {
-                let contours = phonedriver_vision::diagnostics::contours(image, &config)
-                    .map_err(|e| e.to_string())?;
-                draw_contours(&small, &contours)
-            });
-            let shapes_png = scope.spawn(|| {
-                let polygons = phonedriver_vision::diagnostics::polygon_stage(image, &config)
-                    .map_err(|e| e.to_string())?;
-                let features = phonedriver_vision::diagnostics::polygon_features(image, &config)
-                    .map_err(|e| e.to_string())?;
-                draw_polygons(&small, &polygons, &features)
-            });
-            let all_features_png = scope.spawn(|| {
-                let all_config = DetectionConfig {
-                    parent_area_dp: 0.0,
-                    ..config.clone()
-                };
-                let all_regions =
-                    phonedriver_vision::detect(image, &all_config).map_err(|e| e.to_string())?;
-                draw_annotated(&small, &marks_of(&all_regions))
-            });
-            let joined = |r: std::thread::ScopedJoinHandle<'_, Result<Vec<u8>, String>>| {
-                r.join()
-                    .unwrap_or_else(|_| Err("the debug task failed".into()))
-            };
-            (
-                joined(final_png),
-                joined(raw),
-                joined(contours_png),
-                joined(shapes_png),
-                joined(all_features_png),
-            )
-        });
-        let png = png?;
-        let raw = raw?;
-        let contours_png = contours_png?;
-        let shapes_png = shapes_png?;
-        let all_features_png = all_features_png?;
-        debug_files = vec![
-            DebugFile {
-                name: "screenshot.png",
-                description: "Raw screenshot",
-                png: raw,
-            },
-            DebugFile {
-                name: "contours.png",
-                description: "Contours",
-                png: contours_png,
-            },
-            DebugFile {
-                name: "shapes.png",
-                description: "Detected polygons",
-                png: shapes_png,
-            },
-            DebugFile {
-                name: "all-features.png",
-                description: "All detected features",
-                png: all_features_png,
-            },
-        ];
+        let analysis = phonedriver_vision::analyze(image, &config).map_err(|e| e.to_string())?;
+        let marks = scale_marks(&marks_of(&analysis.regions), scale_x, scale_y);
+        let raw = encode_rgba(small.w, small.h, &small.rgb)?;
+        let contours_png = draw_contours(&small, &analysis.contours)?;
+        let shapes_png = draw_polygons(&small, &analysis.polygons, &analysis.features)?;
+        let all_features_png = draw_annotated(small, &marks_of(&analysis.all_regions))?;
+        let canvas = decode(png).map_err(|_| {
+            "Error when capturing screen: unable to decode the screenshot as a PNG".to_string()
+        })?;
+        let png = draw_regions(canvas, &marks, scale)?;
         return Ok(Annotated {
             png,
-            debug: debug_files,
+            debug: vec![
+                DebugFile {
+                    name: "screenshot.png",
+                    description: "Raw screenshot",
+                    png: raw,
+                },
+                DebugFile {
+                    name: "contours.png",
+                    description: "Contours",
+                    png: contours_png,
+                },
+                DebugFile {
+                    name: "shapes.png",
+                    description: "Detected polygons",
+                    png: shapes_png,
+                },
+                DebugFile {
+                    name: "all-features.png",
+                    description: "All detected features",
+                    png: all_features_png,
+                },
+            ],
         });
     }
-    let _ = debug_files;
+    let regions = phonedriver_vision::detect(image, &config).map_err(|e| e.to_string())?;
+    let marks = scale_marks(&marks_of(&regions), scale_x, scale_y);
+    drop(small);
+    let canvas = decode(png).map_err(|_| {
+        "Error when capturing screen: unable to decode the screenshot as a PNG".to_string()
+    })?;
     Ok(Annotated {
-        png: draw_regions(&canvas, &marks, scale_x.max(scale_y))?,
-        debug: debug_files,
+        png: draw_regions(canvas, &marks, scale)?,
+        debug: Vec::new(),
     })
 }
 
@@ -470,16 +460,15 @@ fn marks_of(regions: &[phonedriver_vision::VisualRegion]) -> Vec<Mark> {
         .collect()
 }
 
-fn draw_annotated(canvas: &Canvas, marks: &[Mark]) -> Result<Vec<u8>, String> {
+fn draw_annotated(canvas: Canvas, marks: &[Mark]) -> Result<Vec<u8>, String> {
     draw_annotated_scaled(canvas, marks, 1.0)
 }
 
-fn draw_annotated_scaled(canvas: &Canvas, marks: &[Mark], scale: f64) -> Result<Vec<u8>, String> {
-    let mut canvas = Canvas {
-        w: canvas.w,
-        h: canvas.h,
-        rgb: canvas.rgb.clone(),
-    };
+fn draw_annotated_scaled(
+    mut canvas: Canvas,
+    marks: &[Mark],
+    scale: f64,
+) -> Result<Vec<u8>, String> {
     let lift = (LABEL_LIFT as f64 * scale).round() as i64;
     let digits = ((DIGIT_SCALE as f64 * scale).round() as usize).max(1);
     for m in marks {
@@ -489,7 +478,7 @@ fn draw_annotated_scaled(canvas: &Canvas, marks: &[Mark], scale: f64) -> Result<
     encode_rgba(canvas.w, canvas.h, &canvas.rgb)
 }
 
-fn draw_regions(canvas: &Canvas, marks: &[Mark], scale: f64) -> Result<Vec<u8>, String> {
+fn draw_regions(canvas: Canvas, marks: &[Mark], scale: f64) -> Result<Vec<u8>, String> {
     let mut out = draw_annotated_scaled(canvas, marks, scale)?;
     out.extend_from_slice(
         serde_json::to_string(&feature_json(marks))
@@ -621,7 +610,7 @@ mod tests {
                 b: 5,
             },
         ];
-        let annotated = draw_regions(&canvas, &marks, 1.0).unwrap();
+        let annotated = draw_regions(canvas.clone(), &marks, 1.0).unwrap();
         let features = feature_data(&annotated).unwrap();
         assert_eq!(features, vec![(0, 13, 6), (12, 2, 2)]);
         assert_eq!(

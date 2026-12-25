@@ -96,6 +96,16 @@ impl Frame {
         self
     }
 
+    /// Whether the two frames show the same pixels, even when one is a later repeat.
+    pub fn same_picture(&self, other: &Frame) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.turns == other.turns
+            && self.y == other.y
+            && self.u == other.u
+            && self.v == other.v
+    }
+
     /// Width and height as shown, after any pending turns.
     pub fn display_size(&self) -> (u32, u32) {
         match self.turns % 2 {

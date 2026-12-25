@@ -1831,9 +1831,19 @@ impl Daemon {
                 }
                 Err(e) => (Value::Null, Err(e)),
             };
-            let out = format!("{}\n", rpc::reply(&id, result));
-            if write.write_all(out.as_bytes()).await.is_err() {
-                break;
+            if let Some((head, png, tail)) = rpc::screen_response(&id, &result) {
+                if write.write_all(head.as_bytes()).await.is_err()
+                    || write.write_all(png.as_bytes()).await.is_err()
+                    || write.write_all(tail.as_bytes()).await.is_err()
+                {
+                    break;
+                }
+            } else {
+                let mut out = rpc::reply(&id, result);
+                out.push('\n');
+                if write.write_all(out.as_bytes()).await.is_err() {
+                    break;
+                }
             }
             if let Some((local, early)) = frames {
                 self.binary_video(&mut lines, &mut write, local, &mut legs, early)

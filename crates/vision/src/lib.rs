@@ -277,7 +277,13 @@ pub fn detect(
     let dilated = binary::dilate8(&edges, image.width, image.height);
     let contours = binary::external_contours(&dilated, image.width, image.height);
     let polygons = polygon::contours_to_polygons(&contours);
+    Ok(regions_from_polygons(&polygons, config))
+}
 
+fn regions_from_polygons(
+    polygons: &[polygon::Polygon],
+    config: &DetectionConfig,
+) -> Vec<VisualRegion> {
     let density_scale = config.density_dpi / 160.0;
     let area_scale = density_scale * density_scale;
     let min_shape_area_px = config.min_shape_area_dp * area_scale;
@@ -285,13 +291,14 @@ pub fn detect(
     let cluster_threshold_px = config.cluster_threshold_dp * density_scale;
 
     let shapes: Vec<polygon::Polygon> = polygons
-        .into_iter()
+        .iter()
         .filter(|p| {
             let is_rectangular = p.rectangularity > config.min_rectangularity;
             let is_circular = p.circularity > config.min_circularity;
             let is_large_enough = p.area >= min_shape_area_px;
             is_large_enough && (is_rectangular || is_circular)
         })
+        .cloned()
         .collect();
 
     let groups = cluster::segment_shapes(
@@ -311,7 +318,7 @@ pub fn detect(
         })
         .collect();
 
-    let filtered: Vec<VisualRegion> = features
+    features
         .iter()
         .enumerate()
         .filter(|(index, feature)| {
@@ -345,7 +352,75 @@ pub fn detect(
             label,
             bounds: feature.bounds,
         })
-        .collect();
+        .collect()
+}
 
-    Ok(filtered)
+/// One edge analysis with all regions and, with `diagnostics`, the intermediate shapes.
+#[cfg(feature = "diagnostics")]
+pub struct Analysis {
+    pub regions: Vec<VisualRegion>,
+    /// All features with nested children kept (`parent_area_dp = 0`).
+    pub all_regions: Vec<VisualRegion>,
+    pub contours: Vec<Vec<(i32, i32)>>,
+    pub polygons: Vec<Vec<(i32, i32)>>,
+    pub features: Vec<diagnostics::PolygonFeature>,
+}
+
+/// Runs the detector and the debug diagnostics from one edge stage; `config` supplies the thresholds.
+#[cfg(feature = "diagnostics")]
+pub fn analyze(image: ImageView<'_>, config: &DetectionConfig) -> Result<Analysis, DetectionError> {
+    image.validate()?;
+    config.validate()?;
+
+    let gray = gray::to_gray_u8(image);
+    let edges = canny::detect_edges(
+        &gray,
+        image.width,
+        image.height,
+        config.canny_blur_radius,
+        config.canny_thresh_low,
+        config.canny_thresh_high,
+    );
+    let dilated = binary::dilate8(&edges, image.width, image.height);
+    let raw_contours = binary::external_contours(&dilated, image.width, image.height);
+    let polygons = polygon::contours_to_polygons(&raw_contours);
+    let contour_points: Vec<Vec<(i32, i32)>> = raw_contours
+        .iter()
+        .map(|c| c.iter().map(|p| (p.x, p.y)).collect())
+        .collect();
+    let polygon_points: Vec<Vec<(i32, i32)>> = polygons
+        .iter()
+        .map(|p| {
+            p.vertices
+                .iter()
+                .map(|v| (v.x as i32, v.y as i32))
+                .collect()
+        })
+        .collect();
+    let features: Vec<diagnostics::PolygonFeature> = polygons
+        .iter()
+        .map(|p| {
+            (
+                p.bounding_box.min_x,
+                p.bounding_box.min_y,
+                p.bounding_box.max_x,
+                p.bounding_box.max_y,
+                p.area,
+                p.perimeter,
+                p.circularity,
+                p.rectangularity,
+            )
+        })
+        .collect();
+    let regions = regions_from_polygons(&polygons, config);
+    let mut all = config.clone();
+    all.parent_area_dp = 0.0;
+    let all_regions = regions_from_polygons(&polygons, &all);
+    Ok(Analysis {
+        regions,
+        all_regions,
+        contours: contour_points,
+        polygons: polygon_points,
+        features,
+    })
 }

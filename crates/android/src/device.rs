@@ -2421,10 +2421,10 @@ async fn newest_png(
     };
     let early = latest()?;
     let seq = early.seq;
-    let (passed, encoded) = tokio::join!(barrier, encode(early));
+    let (passed, encoded) = tokio::join!(barrier, encode(early.clone()));
     passed?;
     let now = latest()?;
-    if now.seq == seq {
+    if now.seq == seq || early.same_picture(&now) {
         encoded
     } else {
         encode(now).await

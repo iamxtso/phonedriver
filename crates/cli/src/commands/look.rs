@@ -69,14 +69,41 @@ pub(super) async fn look_verb(
                 "threshold": capture.threshold,
                 "debug": capture.debug,
             });
-            let result = client.call("screen", with(params)).await?;
-            let shot: crate::wire::ScreenResult = decode(&result)?;
+            if g.json {
+                let result = client.call("screen", with(params)).await?;
+                let png = result["png"]
+                    .as_str()
+                    .ok_or_else(|| Failure::Local("the daemon sent no picture".into()))?;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(png)
+                    .map_err(|e| Failure::Local(format!("the daemon sent bad image data: {e}")))?;
+                let debug_dir = path.parent().map(|p| p.join("debug"));
+                for file in result["debug"].as_array().into_iter().flatten() {
+                    let Some(dir) = &debug_dir else {
+                        return Err(Failure::Local(
+                            "the output path has no parent directory".into(),
+                        ));
+                    };
+                    let (Some(name), Some(encoded)) = (file["name"].as_str(), file["png"].as_str())
+                    else {
+                        return Err(Failure::Local(
+                            "the daemon sent an incomplete debug picture".into(),
+                        ));
+                    };
+                    let data = base64::engine::general_purpose::STANDARD
+                        .decode(encoded)
+                        .map_err(|e| {
+                            Failure::Local(format!("the daemon sent bad debug image data: {e}"))
+                        })?;
+                    crate::output::write(&dir.join(name), &data).map_err(Failure::Local)?;
+                }
+                crate::output::write(&path, &bytes).map_err(Failure::Local)?;
+                return Ok(result.to_string());
+            }
+            let shot = client.screen_capture(with(params)).await?;
             for warning in &shot.warnings {
                 eprintln!("{warning}");
             }
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(&shot.png)
-                .map_err(|e| Failure::Local(format!("the daemon sent bad image data: {e}")))?;
             let debug_dir = path.parent().map(|p| p.join("debug"));
             let mut said = Vec::new();
             for file in &shot.debug {
@@ -86,23 +113,15 @@ pub(super) async fn look_verb(
                     ));
                 };
                 let debug_path = dir.join(&file.name);
-                let data = base64::engine::general_purpose::STANDARD
-                    .decode(&file.png)
-                    .map_err(|e| {
-                        Failure::Local(format!("the daemon sent bad debug image data: {e}"))
-                    })?;
-                crate::output::write(&debug_path, &data).map_err(Failure::Local)?;
+                crate::output::write(&debug_path, &file.png).map_err(Failure::Local)?;
                 said.push(format!(
                     "{} written to {}",
                     file.description,
                     debug_path.display()
                 ));
             }
-            crate::output::write(&path, &bytes).map_err(Failure::Local)?;
+            crate::output::write(&path, &shot.png).map_err(Failure::Local)?;
             said.push(format!("Screenshot written to {}", path.display()));
-            if g.json {
-                return Ok(result.to_string());
-            }
             Ok(said.join("\n"))
         }
         Verb::Logs(LogsVerb {
