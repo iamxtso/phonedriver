@@ -577,7 +577,6 @@ impl DiffOrFull {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Scale;
     use crate::prune::prune;
     use crate::raw::RawTree;
     use crate::refs::RefTable;
@@ -588,10 +587,10 @@ mod tests {
             r#"{{"windows":[{{"id":1,"type":"application","bounds":[0,0,400,2000]}}],"nodes":[{}]}}"#,
             nodes.join(",")
         );
-        let tree = RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(&json, 1.0).unwrap();
         let pruned = prune(&tree);
         let refs = table.assign(&tree, &pruned);
-        Rendered::build(pruned, &refs, Header::default())
+        Rendered::build(pruned, &refs, Header::default(), tree.dp)
     }
 
     fn node(slot: usize, id: &str, cls: &str, extra: &str) -> String {

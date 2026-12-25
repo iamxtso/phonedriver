@@ -103,11 +103,7 @@ fn field_tree(value: &str, web: bool) -> phonedriver_core::raw::RawTree {
     let json = format!(
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},{web_view}{field}]}}"#
     );
-    phonedriver_core::raw::RawTree::from_android_json(
-        &json,
-        phonedriver_core::geometry::Scale { density: 1.0 },
-    )
-    .unwrap()
+    phonedriver_core::raw::RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 async fn typed_with(

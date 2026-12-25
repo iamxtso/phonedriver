@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{AppId, Capabilities, Device, DeviceCore, LogReply};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -33,7 +32,7 @@ fn screen(package: &str, label: &str) -> RawTree {
         {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},
         {{"p":0,"w":1,"cls":"android.widget.Button","text":"{label}","b":[0,100,360,160],"f":"vVe","a":["tap"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 const CRASH: &str = "java.lang.IllegalStateException: boom at com.example.Main.onClick(Main.kt:12)";

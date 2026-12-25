@@ -4,7 +4,6 @@ use crate::fakes::OneDevice;
 use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::{AppId, Device, Image, ImageFormat};
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::storage::{File, Snapshot};
 use phonedriver_core::testing::{Call, FakeDevice};
@@ -19,7 +18,7 @@ fn screen_of(package: &str, nodes: &str) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"{package}","bounds":[0,0,360,800]}}],"bar":24,"nodes":[
         {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},{nodes}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn cart() -> RawTree {

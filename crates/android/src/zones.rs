@@ -52,7 +52,7 @@ impl Zones {
 
     /// The kept reading while `key` is what it was read with, or `dumpsys` as `read` gives it, parsed. A failed read
     /// is no areas, as before D264, and with no key nothing is kept.
-    pub async fn get<F>(&self, key: Option<String>, read: F, density: f32) -> Vec<Rect>
+    pub async fn get<F>(&self, key: Option<String>, read: F) -> Vec<Rect>
     where
         F: Future<Output = Option<String>>,
     {
@@ -62,10 +62,7 @@ impl Zones {
         {
             return zones.clone();
         }
-        let zones = read
-            .await
-            .map(|out| parse(&out, density))
-            .unwrap_or_default();
+        let zones = read.await.map(|out| parse(&out)).unwrap_or_default();
         if let Some(key) = key
             && (!gestural(&key) || zones.iter().any(|z| z.h > z.w))
         {
@@ -96,9 +93,9 @@ pub fn hidden(status_bar: Option<f32>, width: f32) -> Vec<Rect> {
         .collect()
 }
 
-/// The `systemGestures` and `mandatorySystemGestures` frames of display 0 in `dumpsys window displays`, in points.
+/// The `systemGestures` and `mandatorySystemGestures` frames of display 0 in `dumpsys window displays`, in physical pixels.
 /// Android lists each twice (the source and its control); empty frames are left out.
-pub fn parse(dumpsys: &str, density: f32) -> Vec<Rect> {
+pub fn parse(dumpsys: &str) -> Vec<Rect> {
     let mut zones: Vec<Rect> = Vec::new();
     let mut display = None;
     for line in dumpsys.lines() {
@@ -131,10 +128,10 @@ pub fn parse(dumpsys: &str, density: f32) -> Vec<Rect> {
             && b > t
         {
             let zone = Rect {
-                x: l / density,
-                y: t / density,
-                w: (r - l) / density,
-                h: (b - t) / density,
+                x: l,
+                y: t,
+                w: r - l,
+                h: b - t,
             };
             if !zones.contains(&zone) {
                 zones.push(zone);

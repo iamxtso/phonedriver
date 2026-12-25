@@ -19,7 +19,7 @@ use phonedriver_core::notice::Notices;
 use phonedriver_core::raw::{NodeFlags, RawNode, RawTree};
 use phonedriver_core::settings::{SettingOp, SettingReply, SettingsIndex};
 use phonedriver_video::frame_store::FrameStore;
-use phonedriver_video::image::{encode_png, scaled_size};
+use phonedriver_video::image::encode_png;
 use phonedriver_video::stream::VideoStream;
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, watch};
@@ -449,8 +449,8 @@ impl AndroidDevice {
         } = Agent::start_timed(adb, serial, named, display, lane, boot, timing.as_mut()).await?;
         let density = hello.density;
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
-        let screen_long_pt = hello.display.w.max(hello.display.h) as f32 / density;
-        let video = VideoStream::spawn(video, FrameStore::fitted(screen_long_pt));
+        let screen_long = hello.display.w.max(hello.display.h) as f32;
+        let video = VideoStream::spawn(video, FrameStore::fitted(screen_long, density));
         let has = match lane {
             Some(lane) => profile::of_lane(&shell_of(adb, serial), lane).await?,
             None => None,
@@ -468,8 +468,8 @@ impl AndroidDevice {
                 model: hello.model,
                 os: format!("Android API {}", hello.api),
                 screen: Size {
-                    w: hello.display.w as f32 / density,
-                    h: hello.display.h as f32 / density,
+                    w: hello.display.w as f32,
+                    h: hello.display.h as f32,
                 },
                 density,
                 capabilities: CAPABILITIES,
@@ -686,7 +686,7 @@ impl AndroidDevice {
             .map(|p| p.t_ms)
             .max()
             .unwrap_or(0);
-        let mut request = map::gesture_request(&g, self.density, rest);
+        let mut request = map::gesture_request(&g, rest);
         if rested {
             request["rested"] = true.into();
         }
@@ -1055,6 +1055,11 @@ impl DeviceScreen for AndroidDevice {
             }
             return Err(e);
         }
+        let long = store.latest().map(|f| f.width.max(f.height)).unwrap_or(0);
+        let display_long = self.display.w.max(self.display.h);
+        if self.hidden_display.is_none() && long > 0 && long < display_long {
+            return self.screenshot_pixels().await;
+        }
         let barrier = self.video_caught_up(Op::Screenshot);
         let (width, height, bytes) = newest_png(store, barrier).await?;
         Ok(Image {
@@ -1109,7 +1114,7 @@ impl DeviceScreen for AndroidDevice {
                 .ok()?;
             Some(out.stdout_text())
         };
-        self.zones.get(key, read, self.density).await
+        self.zones.get(key, read).await
     }
     async fn overlays(&self) -> Vec<(&'static str, Rect)> {
         let mut found = match &self.hidden_display {
@@ -1210,7 +1215,8 @@ impl DeviceInput for AndroidDevice {
         fill_reply(&reply)
     }
     async fn scroll(&self, g: Gesture) -> Result<()> {
-        self.play(gesture::brisk(g, REST_MS), true, true).await
+        self.play(gesture::brisk(g, REST_MS, self.density), true, true)
+            .await
     }
     async fn drag(&self, g: Gesture) -> Result<()> {
         self.play(g, true, false).await
@@ -1306,7 +1312,6 @@ impl DeviceInput for AndroidDevice {
             .rev()
             .filter_map(|l| l.split_once("size: ")?.1.trim().split_once('x'))
             .find_map(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))
-            .map(|(w, h)| (w / self.density, h / self.density))
             .ok_or_else(|| Error::Transport {
                 detail: format!("`wm size` gave no size: {}", sizes.trim()),
             })?;
@@ -2401,10 +2406,9 @@ async fn newest_png(
         })
     };
     let encode = |frame: std::sync::Arc<phonedriver_video::frame_store::Frame>| {
-        let scale = 1.0 / store.pixels_per_point(&frame);
-        let (width, height) = scaled_size(frame.width, frame.height, scale);
+        let (width, height) = (frame.width, frame.height);
         async move {
-            let bytes = tokio::task::spawn_blocking(move || encode_png(&frame, scale))
+            let bytes = tokio::task::spawn_blocking(move || encode_png(&frame, 1.0))
                 .await
                 .map_err(|e| Error::Transport {
                     detail: format!("the screenshot task failed: {e}"),
@@ -2585,7 +2589,7 @@ mod barrier_tests {
 
     #[tokio::test]
     async fn a_frame_that_arrives_while_the_barrier_travels_is_the_one_served() {
-        let store = std::sync::Arc::new(FrameStore::new(1.0));
+        let store = std::sync::Arc::new(FrameStore::new(1.0, 1.0));
         store.publish(frame(0));
         let later = store.clone();
         let (_, _, served) = newest_png(&store, async move {
@@ -2675,7 +2679,10 @@ mod tests {
         let nodes = prune(tree);
         let mut table = RefTable::default();
         let refs = table.assign(tree, &nodes);
-        (table, Rendered::build(nodes, &refs, Header::default()))
+        (
+            table,
+            Rendered::build(nodes, &refs, Header::default(), tree.dp),
+        )
     }
 
     fn at(screen: &Rendered, label: &str) -> Ref {
@@ -2706,7 +2713,7 @@ mod tests {
         assert_eq!(request["window"], named.window);
         assert_eq!(request["package"], "dev.phonedriver.testbed");
         assert_eq!(request["class"], "android.widget.Button");
-        assert_eq!(request["area"], json!([0.0, 134.0, 540.0, 193.0]));
+        assert_eq!(request["area"], json!([0.0, 268.0, 1080.0, 386.0]));
         assert!(
             request.get("pointers").is_none(),
             "a node action sends no finger: {request}"

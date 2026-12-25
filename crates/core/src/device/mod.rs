@@ -62,11 +62,22 @@ pub struct DeviceInfo {
     pub id: DeviceId,
     pub model: String,
     pub os: String,
-    /// Screen size in points, current orientation.
+    /// Screen size in canonical units (Android physical pixels, iOS points), current orientation.
     pub screen: Size,
-    /// Device pixels per point.
+    /// Android density (pixels per dp); iOS display scale. Not a coordinate conversion factor.
     pub density: f32,
     pub capabilities: Capabilities,
+}
+
+impl DeviceInfo {
+    /// Canonical units per dp for semantic thresholds (Android density; 1.0 on iOS).
+    pub fn dp(&self) -> f32 {
+        if self.id.starts_with("android:") && self.density > 0.0 {
+            self.density
+        } else {
+            1.0
+        }
+    }
 }
 
 /// The latest decoded frame's sequence number, when it was shown, and its change against the previous frame.

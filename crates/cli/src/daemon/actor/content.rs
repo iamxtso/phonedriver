@@ -285,7 +285,9 @@ impl Actor {
                 {
                     break;
                 }
-                let still = |t: &RawTree| t.agrees_within(&tree, |_| if ios { EASES } else { 1.0 });
+                let still = |t: &RawTree| {
+                    t.agrees_within(&tree, |_| if ios { EASES * tree.dp } else { 1.0 })
+                };
                 match held.as_ref().filter(|(t, _)| still(t)) {
                     Some((_, since)) if moved && at.saturating_sub(*since) >= HELD => {
                         let st = State::Done {
@@ -331,6 +333,7 @@ const EASES: f32 = 4.0;
 /// (iPhone 13 Pro Max, iOS 27.0.1, decision D1377).
 pub(super) fn at_rest_or_nearly(a: &RawTree, b: &RawTree) -> bool {
     fn told(tree: &RawTree) -> Vec<(&RawNode, f32)> {
+        let dp = tree.dp;
         let bottom = bottom_of(tree);
         let mut bar = vec![false; tree.nodes.len()];
         let mut told = Vec::new();
@@ -341,9 +344,9 @@ pub(super) fn at_rest_or_nearly(a: &RawTree, b: &RawTree) -> bool {
             if is_bar || !says && n.actions.is_empty() && !n.flags.contains(NodeFlags::FOCUSED) {
                 continue;
             }
-            let by = match bar[i] || n.label.is_none() || n.bounds.y >= bottom - BAR_ZONE {
-                true => BAR_STRETCH,
-                false => EASES,
+            let by = match bar[i] || n.label.is_none() || n.bounds.y >= bottom - BAR_ZONE * dp {
+                true => BAR_STRETCH * dp,
+                false => EASES * dp,
             };
             told.push((n, by));
         }
@@ -369,6 +372,7 @@ const BAR_ZONE: f32 = 100.0;
 /// the reads after. True while a part is as it was, or a bar is empty that has not been seen to go: that may be the
 /// new page's own.
 fn old_bar_stays(before: &RawTree, tree: &mut RawTree, going: &mut bool) -> bool {
+    let dp = tree.dp;
     let bottom = bottom_of(tree);
     let near = |a: &Rect, b: &Rect, by: f32| {
         (a.x - b.x).abs() <= by
@@ -385,7 +389,7 @@ fn old_bar_stays(before: &RawTree, tree: &mut RawTree, going: &mut bool) -> bool
         let Some(label) = n.label.as_ref().filter(|_| !in_tabs[i]) else {
             continue;
         };
-        if n.bounds.y < bottom - BAR_ZONE || n.class.ends_with("Toolbar") {
+        if n.bounds.y < bottom - BAR_ZONE * dp || n.class.ends_with("Toolbar") {
             continue;
         }
         let was = |by: f32| {
@@ -395,10 +399,10 @@ fn old_bar_stays(before: &RawTree, tree: &mut RawTree, going: &mut bool) -> bool
                     && near(&n.bounds, &b.bounds, by)
             })
         };
-        if was(0.5) {
+        if was(0.5 * dp) {
             stays = true;
             named[i] = true;
-        } else if was(BAR_STRETCH) {
+        } else if was(BAR_STRETCH * dp) {
             *going = true;
             gone.push(i);
         } else {
@@ -409,7 +413,7 @@ fn old_bar_stays(before: &RawTree, tree: &mut RawTree, going: &mut bool) -> bool
     let floats = |t: &RawTree| {
         t.nodes
             .iter()
-            .any(|n| n.class.ends_with("SearchField") && n.bounds.y >= bottom - BAR_ZONE)
+            .any(|n| n.class.ends_with("SearchField") && n.bounds.y >= bottom - BAR_ZONE * dp)
     };
     *going |= floats(before) && !floats(tree);
     for i in (1..tree.nodes.len()).rev() {
@@ -418,7 +422,7 @@ fn old_bar_stays(before: &RawTree, tree: &mut RawTree, going: &mut bool) -> bool
         }
     }
     for (i, n) in tree.nodes.iter().enumerate() {
-        if n.class.ends_with("Toolbar") && n.bounds.y >= bottom - BAR_ZONE && !named[i] {
+        if n.class.ends_with("Toolbar") && n.bounds.y >= bottom - BAR_ZONE * dp && !named[i] {
             match going {
                 true => gone.push(i),
                 false => stays = true,

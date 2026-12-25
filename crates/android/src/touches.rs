@@ -122,7 +122,7 @@ const UNREAD_AFTER: f64 = 3.0;
 pub const UNREAD: &str =
     "teach could read none of this panel's touches in 3 s (end with Enter, then teach again)";
 
-/// One touchscreen's fingers, followed through its events, turned into `Touch`es in points.
+/// One touchscreen's fingers, followed through its events, turned into `Touch`es in physical pixels.
 pub struct Reader {
     screens: HashMap<String, Screen>,
     single: bool,
@@ -150,7 +150,7 @@ struct Down {
 }
 
 impl Reader {
-    /// `size` is the screen upright, in points.
+    /// `size` is the screen upright, in physical pixels.
     pub fn new(listing: &str, size: (f32, f32)) -> Reader {
         let (screens, single) = screens(listing);
         Reader {

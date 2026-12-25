@@ -121,7 +121,7 @@ pub(crate) struct ScreenResolveVerb {
 #[derive(Args, Clone)]
 #[group(skip)]
 pub(crate) struct TapVerb {
-    /// `@ref` from a snapshot, `#id` (quoted in a shell: `'#share'`), `x,y` in points, or the text of the element.
+    /// `@ref` from a snapshot, `#id` (quoted in a shell: `'#share'`), `x,y` in screen coordinates (Android physical pixels, iOS points), or the text of the element.
     pub(crate) target: String,
     /// With a text target, only an element with this role (`button`, `cell`, `textbox`, ...).
     #[arg(long)]
@@ -875,7 +875,7 @@ pub(crate) struct AssertVerb {
     /// on the action before starts it); an emulator's frame times say little about a phone's. `storage` takes
     /// `clean`, `max-added=N` or `no-secrets`, against the session's `storage --begin`.
     pub(crate) args: Vec<String>,
-    /// With `pixels`: only this part of the screen, `x,y,width,height` in points.
+    /// With `pixels`: only this part of the screen, `x,y,width,height` in screen coordinates (Android physical pixels, iOS points).
     #[arg(long)]
     pub(crate) region: Option<String>,
     /// With `pixels`: the share of the picture, in percent, that may differ (default 0).

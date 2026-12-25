@@ -64,15 +64,20 @@ impl Canvas {
         }
     }
 
-    pub(crate) fn outline(&mut self, x: i64, y: i64, w: usize, h: usize, c: [u8; 3]) {
-        self.fill(x, y, w, 2, c);
-        self.fill(x, y + h as i64 - 2, w, 2, c);
-        self.fill(x, y, 2, h, c);
-        self.fill(x + w as i64 - 2, y, 2, h, c);
-    }
-
-    pub(crate) fn label(&mut self, x: i64, y: i64, text: &str, c: [u8; 3]) {
-        self.label_at(x, y, text, c, SCALE);
+    pub(crate) fn outline(
+        &mut self,
+        x: i64,
+        y: i64,
+        w: usize,
+        h: usize,
+        c: [u8; 3],
+        thickness: usize,
+    ) {
+        let t = thickness.min(w).min(h).max(1);
+        self.fill(x, y, w, t, c);
+        self.fill(x, y + h as i64 - t as i64, w, t, c);
+        self.fill(x, y, t, h, c);
+        self.fill(x + w as i64 - t as i64, y, t, h, c);
     }
 
     pub(crate) fn label_at(&mut self, x: i64, y: i64, text: &str, c: [u8; 3], scale: usize) {
@@ -95,14 +100,19 @@ impl Canvas {
 }
 
 /// Draws each mark's outline and label on the PNG `png` and returns the new PNG. Marks are clipped to the image.
-pub fn draw_marks(png: &[u8], marks: &[Mark]) -> Result<Vec<u8>, String> {
+pub fn draw_marks(png: &[u8], marks: &[Mark], dp: f32) -> Result<Vec<u8>, String> {
     let mut canvas = decode(png)?;
+    let border = ((2.0 * dp).round() as usize).max(2);
+    let scale = ((SCALE as f32 * dp).round() as usize).max(1);
     for (i, m) in marks.iter().enumerate() {
         let c = COLORS[i % COLORS.len()];
         let (x, y) = (m.x.round() as i64, m.y.round() as i64);
-        let (mw, mh) = ((m.w.round() as usize).max(4), (m.h.round() as usize).max(4));
-        canvas.outline(x, y, mw, mh, c);
-        canvas.label(x, y, &m.label, c);
+        let (mw, mh) = (
+            (m.w.round() as usize).max(border),
+            (m.h.round() as usize).max(border),
+        );
+        canvas.outline(x, y, mw, mh, c, border);
+        canvas.label_at(x, y, &m.label, c, scale);
     }
     encode(canvas.w, canvas.h, &canvas.rgb)
 }
@@ -145,25 +155,27 @@ pub struct Tile {
 }
 
 /// The tile for a control with these bounds on an image of `size`, or none when no pixel of it is in the image.
-pub fn tile(label: &str, bounds: (f32, f32, f32, f32), size: (u32, u32)) -> Option<Tile> {
+pub fn tile(label: &str, bounds: (f32, f32, f32, f32), size: (u32, u32), dp: f32) -> Option<Tile> {
+    let margin = TILE_MARGIN * dp;
+    let cap = ((TILE_CAP as f32) * dp).round() as u32;
     let (x, y, w, h) = bounds;
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let left = (x - TILE_MARGIN).max(0.0).floor();
-    let top = (y - TILE_MARGIN).max(0.0).floor();
-    let right = (x + w + TILE_MARGIN).min(size.0 as f32).ceil();
-    let bottom = (y + h + TILE_MARGIN).min(size.1 as f32).ceil();
+    let left = (x - margin).max(0.0).floor();
+    let top = (y - margin).max(0.0).floor();
+    let right = (x + w + margin).min(size.0 as f32).ceil();
+    let bottom = (y + h + margin).min(size.1 as f32).ceil();
     if x >= size.0 as f32 || y >= size.1 as f32 || x + w <= 0.0 || y + h <= 0.0 {
         return None;
     }
     let side = |from: f32, to: f32| {
         let len = to - from;
-        let cap = TILE_CAP as f32;
-        if len <= cap {
+        let limit = cap as f32;
+        if len <= limit {
             (from as u32, len as u32)
         } else {
-            ((from + (len - cap) / 2.0).floor() as u32, TILE_CAP)
+            ((from + (len - limit) / 2.0).floor() as u32, cap)
         }
     };
     let (tx, tw) = side(left, right);
@@ -272,7 +284,11 @@ pub struct Strip {
     pub refs: Vec<Ref>,
 }
 
-pub fn unlabeled_strip(png: &[u8], controls: &[&Element]) -> Result<Option<Strip>, String> {
+pub fn unlabeled_strip(
+    png: &[u8],
+    controls: &[&Element],
+    dp: f32,
+) -> Result<Option<Strip>, String> {
     let info = png::Decoder::new(std::io::Cursor::new(png))
         .read_info()
         .map_err(|e| e.to_string())?
@@ -283,7 +299,7 @@ pub fn unlabeled_strip(png: &[u8], controls: &[&Element]) -> Result<Option<Strip
         .iter()
         .filter_map(|e| {
             let b = e.bounds;
-            tile(&e.r#ref.to_string(), (b.x, b.y, b.w, b.h), size).map(|t| (e.r#ref, t))
+            tile(&e.r#ref.to_string(), (b.x, b.y, b.w, b.h), size, dp).map(|t| (e.r#ref, t))
         })
         .unzip();
     if tiles.is_empty() {
@@ -318,9 +334,12 @@ const PART_MARGIN: u32 = 4;
 pub fn unexplained(
     png: &[u8],
     explained: &[(f32, f32, f32, f32)],
+    dp: f32,
 ) -> Result<Vec<(u32, u32, u32, u32)>, String> {
     let canvas = decode(png)?;
-    let s = DETAIL_SAMPLE;
+    let s = ((DETAIL_SAMPLE as f32 * dp).round() as usize).max(1);
+    let part_margin = ((PART_MARGIN as f32) * dp).round() as u32;
+    let part_min = ((PART_MIN as f32) * dp).round() as u32;
     let (cols, rows) = (canvas.w / s, canvas.h / s);
     if cols < 2 || rows < 2 {
         return Ok(Vec::new());
@@ -384,13 +403,13 @@ pub fn unexplained(
             let (x0, y0) = ((c0 * s) as u32, (r0 * s) as u32);
             let (x1, y1) = (((c1 + 1) * s) as u32, ((r1 + 1) * s) as u32);
             let (x0, y0) = (
-                x0.saturating_sub(PART_MARGIN),
-                y0.saturating_sub(PART_MARGIN),
+                x0.saturating_sub(part_margin),
+                y0.saturating_sub(part_margin),
             );
-            let (x1, y1) = ((x1 + PART_MARGIN).min(w), (y1 + PART_MARGIN).min(h));
+            let (x1, y1) = ((x1 + part_margin).min(w), (y1 + part_margin).min(h));
             (x0, y0, x1 - x0, y1 - y0)
         })
-        .filter(|&(_, _, pw, ph)| pw >= PART_MIN && ph >= PART_MIN)
+        .filter(|&(_, _, pw, ph)| pw >= part_min && ph >= part_min)
         .collect();
     out.sort_by_key(|&(_, _, pw, ph)| std::cmp::Reverse(pw * ph));
     out.truncate(PARTS_MAX);
@@ -448,7 +467,7 @@ pub fn side_by_side(old: &[u8], new: &[u8], bar: u32, regions: &[Rect]) -> Resul
         for r in regions {
             let to = |v: f32| (v / by as f32).round() as i64;
             let (w, h) = (to(r.w) as usize + 4, to(r.h) as usize + 4);
-            screen.outline(to(r.x) - 2, to(r.y) - 2, w, h, COLORS[0]);
+            screen.outline(to(r.x) - 2, to(r.y) - 2, w, h, COLORS[0], 2);
         }
     }
     let (w, h) = (old.w + SIDE_GAP + new.w, old.h.max(new.h));

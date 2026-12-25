@@ -4,7 +4,6 @@ use std::time::Duration;
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::{Capabilities, LogReply};
 use phonedriver_core::fault::Kind;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -31,7 +30,7 @@ fn screen(package: &str, labels: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"{package}","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn setup(first: RawTree) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {

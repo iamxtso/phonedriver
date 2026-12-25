@@ -348,7 +348,12 @@ pub(super) fn told(e: &Element) -> String {
 
 /// How far the rows of a list went between two reads of it: the way that brings most of them onto a row of the same
 /// words and, where rows alike leave a choice, the one nearest to how far they were meant to go.
-fn moved(before: &[(Ref, String, Rect)], after: &[(Ref, String, Rect)], meant: f32) -> Option<f32> {
+fn moved(
+    before: &[(Ref, String, Rect)],
+    after: &[(Ref, String, Rect)],
+    meant: f32,
+    dp: f32,
+) -> Option<f32> {
     let ways = before.iter().flat_map(|(_, name, at)| {
         after
             .iter()
@@ -361,7 +366,7 @@ fn moved(before: &[(Ref, String, Rect)], after: &[(Ref, String, Rect)], meant: f
             .filter(|(_, name, at)| {
                 after
                     .iter()
-                    .any(|(_, n, to)| n == name && (to.y - at.y - by).abs() < 2.0)
+                    .any(|(_, n, to)| n == name && (to.y - at.y - by).abs() < 2.0 * dp)
             })
             .count()
     };
@@ -374,8 +379,9 @@ fn moved(before: &[(Ref, String, Rect)], after: &[(Ref, String, Rect)], meant: f
 
 /// How far a page went between two reads of it, told by the edges of the rows that each read has once: a row whole in
 /// both has two that agree. What did not move at all is a bar over the page and tells nothing.
-fn shifted(before: &[(Ref, String, Rect)], after: &[(Ref, String, Rect)]) -> Option<f32> {
-    let near = |a: f32, b: f32| (a - b).abs() < NUDGE;
+fn shifted(before: &[(Ref, String, Rect)], after: &[(Ref, String, Rect)], dp: f32) -> Option<f32> {
+    let nudge = NUDGE * dp;
+    let near = |a: f32, b: f32| (a - b).abs() < nudge;
     let once = |all: &[(Ref, String, Rect)], row: &str| -> Option<Rect> {
         let mut same = all.iter().filter(|(_, r, _)| r == row);
         same.next().filter(|_| same.next().is_none()).map(|r| r.2)
@@ -656,6 +662,7 @@ pub(super) struct Sentence {
 
 /// The one such choice that says `value`, as `3 times a week` or `every 10 days` does.
 pub(super) fn sentence(now: &Rendered, value: &str) -> Option<Sentence> {
+    let dp = now.dp;
     let number = |w: &str| w.chars().all(|c| c.is_ascii_digit());
     let little =
         |w: &String| ["a", "an", "per", "each", "every", "in", "the"].contains(&w.as_str());
@@ -674,7 +681,9 @@ pub(super) fn sentence(now: &Rendered, value: &str) -> Option<Sentence> {
         let mut row: Vec<&Element> = now
             .elements
             .iter()
-            .filter(|e| (e.bounds.y..=e.bounds.y + e.bounds.h).contains(&y) && e.bounds.h < TITLES)
+            .filter(|e| {
+                (e.bounds.y..=e.bounds.y + e.bounds.h).contains(&y) && e.bounds.h < TITLES * dp
+            })
             .collect();
         row.sort_by(|a, b| a.bounds.x.total_cmp(&b.bounds.x));
         let blanks: Vec<&&Element> = row.iter().filter(|e| e.role.is_text_entry()).collect();
@@ -699,7 +708,7 @@ pub(super) fn sentence(now: &Rendered, value: &str) -> Option<Sentence> {
         .iter()
         .filter(|e| e.role.is_text_entry())
         .collect();
-    entries.dedup_by(|a, b| (a.bounds.center().y - b.bounds.center().y).abs() < NUDGE);
+    entries.dedup_by(|a, b| (a.bounds.center().y - b.bounds.center().y).abs() < NUDGE * dp);
     let mut all = entries.into_iter().filter_map(fits);
     all.next().filter(|_| all.next().is_none())
 }
@@ -708,7 +717,11 @@ pub(super) fn sentence(now: &Rendered, value: &str) -> Option<Sentence> {
 fn holding(now: &Rendered, want: &str) -> Option<Element> {
     let want = words(want);
     let long = want.iter().map(String::len).sum::<usize>() >= 5;
-    if want.is_empty() || !long || of_settings(now) || now.elements.iter().any(is_settings_title) {
+    if want.is_empty()
+        || !long
+        || of_settings(now)
+        || now.elements.iter().any(|e| is_settings_title(e, now.dp))
+    {
         return None;
     }
     only(now, false, &|has| want.iter().all(|w| has.contains(w))).filter(|e| !switches(now, e))
@@ -716,6 +729,7 @@ fn holding(now: &Rendered, want: &str) -> Option<Element> {
 
 /// Every element of this text is a title or a line of text, so the job is where the step would take it.
 fn only_names_the_page(s: &Session, target: &Target, now: &Rendered) -> bool {
+    let title = TITLES * now.dp;
     let Target::Text { text, .. } = target else {
         return false;
     };
@@ -725,7 +739,7 @@ fn only_names_the_page(s: &Session, target: &Target, now: &Rendered) -> bool {
         .peekable();
     named.peek().is_some()
         && match s.resolve(target, now) {
-            Ok(one) => one.at.y < TITLES,
+            Ok(one) => one.at.y < title,
             Err(e) => matches!(e, Error::Ambiguous { .. }),
         }
         && named.all(|i| {
@@ -818,9 +832,10 @@ fn first_alike(now: &Rendered, want: &str) -> Option<Ref> {
         tall(a).total_cmp(&tall(b))
     })?;
     // The edge of the list cuts a row and takes some of its words with it.
+    let nudge = NUDGE * now.dp;
     let cut = |e: &Element| {
         let all = &now.elements[whole];
-        e.bounds.h < all.bounds.h - NUDGE && told(all).contains(&told(e))
+        e.bounds.h < all.bounds.h - nudge && told(all).contains(&told(e))
     };
     let same = rows.iter().all(|&i| {
         let e = &now.elements[i];
@@ -860,11 +875,12 @@ fn foremost(s: &Session, now: &Rendered, want: &str, action: &Action) -> Option<
     }
     // A person among the favorites and again in the list under them: opening either is the same.
     let rows: Vec<&Element> = named.iter().map(|&i| &now.elements[i]).collect();
+    let nudge = NUDGE * now.dp;
     let one_thing = rows.iter().all(|e| {
         e.role == rows[0].role
             && e.hint == rows[0].hint
             && e.value == rows[0].value
-            && (e.bounds.h - rows[0].bounds.h).abs() < NUDGE
+            && (e.bounds.h - rows[0].bounds.h).abs() < nudge
             && !switches(now, e)
             && now.parents[now.index_of(e.r#ref).unwrap_or(0)] == now.parents[named[0]]
     });
@@ -956,6 +972,7 @@ fn by_value(now: &Rendered, want: &str, value: &str, tapped: &str) -> Option<Ref
 
 /// The control now where a field was whose text was drawn anew, as a form does with an end date when its start moves.
 fn in_its_place(s: &Session, now: &Rendered, field: Ref) -> Option<Ref> {
+    let nudge = NUDGE * now.dp;
     let was = s.pages.iter().rev().find_map(|p| {
         let i = p.index_of(field)?;
         same_page(p, now).then(|| &p.elements[i])
@@ -963,9 +980,9 @@ fn in_its_place(s: &Session, now: &Rendered, field: Ref) -> Option<Ref> {
     let mut there = now.elements.iter().filter(|e| {
         let (a, b) = (e.bounds.center(), was.bounds.center());
         e.role == was.role
-            && (a.y - b.y).abs() < NUDGE
-            && ((e.bounds.x - was.bounds.x).abs() < NUDGE
-                || (e.bounds.x + e.bounds.w - was.bounds.x - was.bounds.w).abs() < NUDGE)
+            && (a.y - b.y).abs() < nudge
+            && ((e.bounds.x - was.bounds.x).abs() < nudge
+                || (e.bounds.x + e.bounds.w - was.bounds.x - was.bounds.w).abs() < nudge)
     });
     there
         .next()
@@ -1184,7 +1201,7 @@ fn row_control(now: &Rendered, row: usize) -> Option<Element> {
             && answers(c)
             && folded(c).is_empty()
             && (e.bounds.y..e.bounds.y + e.bounds.h).contains(&mid)
-            && c.bounds.h <= e.bounds.h.max(CORNER) + 1.0
+            && c.bounds.h <= e.bounds.h.max(CORNER * now.dp) + 1.0
     };
     let mut found = now.elements.iter().filter(|c| on_it(c));
     found.next().filter(|_| found.next().is_none()).cloned()
@@ -1323,6 +1340,7 @@ pub(super) fn unsaved(now: &Rendered) -> bool {
 
 /// Rows are being picked: the page's bar counts them, and leaving it lets go of them.
 fn counted(now: &Rendered) -> bool {
+    let title = TITLES * now.dp;
     let marked = now.elements.iter().any(|e| {
         e.role != Role::Tab
             && e.state
@@ -1332,7 +1350,7 @@ fn counted(now: &Rendered) -> bool {
         && now.elements.iter().any(|e| {
             let label = folded(e);
             let mut said = label.split(' ');
-            e.bounds.y < TITLES
+            e.bounds.y < title
                 && said.next().is_some_and(|n| n.parse::<u32>().is_ok())
                 && said
                     .next()
@@ -1454,9 +1472,10 @@ pub(super) fn another_row(
         let mut all = r.elements.iter().filter_map(|e| e.label.as_deref());
         all.any(|l| l == label)
     };
+    let titles = TITLES * now.dp;
     let in_the_list = added_on.is_none_or(|list| {
         let title = now.elements.iter().find(|e| {
-            e.bounds.center().y < TITLES
+            e.bounds.center().y < titles
                 && !e.actions.contains(Actions::TAP)
                 && matches!(e.role, Role::Text | Role::Heading)
         });
@@ -1492,8 +1511,10 @@ fn doors(now: &Rendered, pages: &[Rendered], want: &str, within: bool, tapped: &
     let choosing = choosing(now);
     let settings = within || of_settings(now);
     // A page of Settings that holds one row and no word more leads on: the languages of the personal dictionary.
+    let titles = TITLES * now.dp;
+    let corner = CORNER * now.dp;
     let mut said = now.elements.iter().filter(|e| {
-        e.role != Role::Other && e.bounds.center().y >= TITLES && !told(e).trim().is_empty()
+        e.role != Role::Other && e.bounds.center().y >= titles && !told(e).trim().is_empty()
     });
     let only = match (said.next(), said.next()) {
         (Some(one), None) if of_settings(now) => Some(one.r#ref),
@@ -1516,8 +1537,8 @@ fn doors(now: &Rendered, pages: &[Rendered], want: &str, within: bool, tapped: &
                 label if !label.is_empty() => label,
                 _ if !counted(now)
                     && e.role == Role::Button
-                    && e.bounds.center().x < CORNER
-                    && e.bounds.center().y < TITLES =>
+                    && e.bounds.center().x < corner
+                    && e.bounds.center().y < titles =>
                 {
                     MENUS[0].to_string()
                 }
@@ -1571,8 +1592,8 @@ fn doors(now: &Rendered, pages: &[Rendered], want: &str, within: bool, tapped: &
     doors
 }
 
-fn is_settings_title(e: &Element) -> bool {
-    !answers(e) && e.bounds.center().y < TITLES && SETTINGS.contains(&folded(e).as_str())
+fn is_settings_title(e: &Element, dp: f32) -> bool {
+    !answers(e) && e.bounds.center().y < TITLES * dp && SETTINGS.contains(&folded(e).as_str())
 }
 
 /// A touch on this row turns something on or off.
@@ -1718,8 +1739,9 @@ fn holds(now: &Rendered, i: usize) -> Vec<Point> {
     if let Some(e) = handle {
         return vec![e.bounds.center()];
     }
+    let handle = HANDLE * now.dp;
     let end = |x: f32| Point { x, y: mid.y };
-    vec![mid, end(row.x + row.w - HANDLE), end(row.x + HANDLE)]
+    vec![mid, end(row.x + row.w - handle), end(row.x + handle)]
 }
 
 fn missing(what: &str, now: &Rendered) -> Error {
@@ -1862,7 +1884,7 @@ fn of_row(s: &Session, now: &Rendered, raw: &RawTree, what: &str, row: &str) -> 
             false => exact,
         }
     };
-    let own = &raw.nodes[super::rows::control_in_row(&raw.nodes, &named, row)?];
+    let own = &raw.nodes[super::rows::control_in_row(&raw.nodes, &named, row, raw.dp)?];
     found.into_iter().find(|r| {
         let node = s.refs.checked_node(now, raw, *r);
         node.is_ok_and(|n| std::ptr::eq(n, own))
@@ -1882,13 +1904,14 @@ fn rest_of<'a>(lines: impl Iterator<Item = &'a str>, had: &HashSet<String>) -> V
 
 /// Each small picture without a name that stands in a row with words, and that row.
 fn row_icons(page: &Rendered, raw: &[phonedriver_core::raw::RawNode]) -> Vec<(Ref, Rect)> {
-    let says = |e: &&Element| e.label.is_some() && e.bounds.h <= ROW_HIGH;
+    let dp = page.dp;
+    let says = |e: &&Element| e.label.is_some() && e.bounds.h <= ROW_HIGH * dp;
     let small = |n: &&phonedriver_core::raw::RawNode| {
         n.role == Role::Image
             && n.label.is_none()
             && n.value.is_none()
-            && n.bounds.w <= ICON
-            && n.bounds.h <= ICON
+            && n.bounds.w <= ICON * dp
+            && n.bounds.h <= ICON * dp
     };
     let area = |e: &Element| e.bounds.w * e.bounds.h;
     let row = |at: Rect| {
@@ -2416,7 +2439,7 @@ impl Actor {
                         let title = now.elements.iter().find(|e| {
                             matches!(e.role, Role::Other | Role::Text)
                                 && e.label.is_some()
-                                && e.bounds.y < TITLES
+                                && e.bounds.y < TITLES * now.dp
                         })?;
                         title.label.clone()
                     });
@@ -2786,6 +2809,7 @@ impl Actor {
             let from = cell(&now, what).ok_or_else(|| missing(what, &now))?;
             let list = beside(&now, from);
             let at = list.iter().position(|&i| i == from).unwrap_or_default();
+            let nudge = NUDGE * now.dp;
             let goal = match cell(&now, other) {
                 Some(by) => {
                     let Some(by) = list.iter().position(|&i| i == by) else {
@@ -2805,7 +2829,7 @@ impl Actor {
                     }
                 }
                 None => {
-                    let tall = now.elements[from].bounds.h - NUDGE;
+                    let tall = now.elements[from].bounds.h - nudge;
                     let mut whole = (0..list.len())
                         .filter(|&i| i == at || now.elements[list[i]].bounds.h >= tall);
                     match way {
@@ -2867,11 +2891,11 @@ impl Actor {
             }
             let own = now.elements[from].bounds;
             let mut to = now.elements[list[goal]].bounds;
-            if goal < at && to.h < own.h - NUDGE {
+            if goal < at && to.h < own.h - nudge {
                 to.y -= own.h - to.h;
                 to.h = own.h;
             }
-            let past = |a: f32, b: f32, size: f32| match (b - a).abs() < NUDGE {
+            let past = |a: f32, b: f32, size: f32| match (b - a).abs() < nudge {
                 true => 0.0,
                 false => b - a + (b - a).signum() * size * PAST,
             };
@@ -3456,7 +3480,7 @@ impl Actor {
         let wide = now.header.device.as_ref().map_or(0.0, |d| d.screen.w);
         let unnamed = now.elements.iter().any(|e| {
             let at = e.bounds.center();
-            answers(e) && folded(e).is_empty() && at.y < TITLES && at.x > wide / 2.0
+            answers(e) && folded(e).is_empty() && at.y < TITLES * now.dp && at.x > wide / 2.0
         });
         if unnamed || now.dialog_over() {
             return Ok(None);
@@ -4638,7 +4662,7 @@ impl Actor {
                         None => break,
                     }
                 } else if let Some((x, y)) = last {
-                    let Some(by) = moved(&here, &after, meant) else {
+                    let Some(by) = moved(&here, &after, meant, further.dp) else {
                         why = Some("the list went further than the rows in sight".into());
                         break;
                     };
@@ -4762,7 +4786,7 @@ impl Actor {
                 ));
                 break;
             }
-            let Some(by) = moved(&here, &after, 0.0) else {
+            let Some(by) = moved(&here, &after, 0.0, now.dp) else {
                 why = Some("the list moved when a row was closed".into());
                 break;
             };
@@ -5137,12 +5161,14 @@ impl Actor {
                 all.map(|e| (e.r#ref, line(p, e), e.bounds)).collect()
             };
             let high = self.screen_size().h * TITLE_PART;
+            let dp = ends.dp;
+            let nudge = NUDGE * dp;
             let mut tops = vec![0.0];
             let mut top = 0.0;
             let mut floats: HashSet<String> = HashSet::new();
             for two in pages.iter().chain([&ends]).collect::<Vec<_>>().windows(2) {
                 let (above, under) = (placed(two[0]), placed(two[1]));
-                let by = shifted(&above, &under);
+                let by = shifted(&above, &under, dp);
                 sure &= by.is_some();
                 let by = by.unwrap_or_default();
                 top -= by;
@@ -5151,8 +5177,8 @@ impl Actor {
                 let stay = under.iter().filter(|(now, row, to)| {
                     above.iter().any(|(was, r, at)| {
                         let by = match to.y < high {
-                            true => (by.abs() / 2.0).max(NUDGE),
-                            false => NUDGE,
+                            true => (by.abs() / 2.0).max(nudge),
+                            false => nudge,
                         };
                         r == row && (to.y < high || was == now) && (to.y - at.y).abs() < by
                     })
@@ -5181,7 +5207,7 @@ impl Actor {
                 let said = told(e);
                 full.iter().any(|(role, all, tall)| {
                     *role == e.role
-                        && *tall > e.bounds.h + NUDGE
+                        && *tall > e.bounds.h + nudge
                         && *all != said
                         && all.contains(&said)
                 })
@@ -5197,7 +5223,7 @@ impl Actor {
                         continue;
                     }
                     let at = e.bounds;
-                    let near = |a: f32, b: f32| (a - b).abs() < NUDGE;
+                    let near = |a: f32, b: f32| (a - b).abs() < nudge;
                     let nth = here.entry(row.clone()).or_default();
                     *nth += 1;
                     let had_all = had.iter().filter(|(_, r, ..)| *r == row).count() >= *nth;

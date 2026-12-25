@@ -9,7 +9,7 @@ use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Device, DeviceCore, DeviceEvent, FrameRef};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::{Rect, Scale};
+use phonedriver_core::geometry::Rect;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::FakeDevice;
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ fn tree(labels: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn big_frame(seq: u64) -> FrameRef {

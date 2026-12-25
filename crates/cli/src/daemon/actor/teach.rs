@@ -595,11 +595,12 @@ fn typed_into(s: &Session, before: &Screen, after: &Screen) -> Vec<Typing> {
 
 /// What a touch from `from` to `to` that lasted `ms` was, on the screen `now` it began on.
 fn read(s: &Session, now: &Rendered, screen: Size, from: Point, to: Point, ms: u32) -> Reading {
+    let dp = now.dp;
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     if on_keyboard(now, from) {
         return Reading::Typing;
     }
-    if dx.hypot(dy) < SLOP {
+    if dx.hypot(dy) < SLOP * dp {
         let Some(e) = receiver(now, from) else {
             return Reading::Nothing;
         };
@@ -620,10 +621,10 @@ fn read(s: &Session, now: &Rendered, screen: Size, from: Point, to: Point, ms: u
     let across = dx.abs() > dy.abs();
     let press =
         |key: &str| Reading::Step(Action::Press { key: key.into() }, format!("press {key}"));
-    if across && (from.x < EDGE || from.x > screen.w - EDGE) {
+    if across && (from.x < EDGE * dp || from.x > screen.w - EDGE * dp) {
         return press("back");
     }
-    if !across && dy < 0.0 && from.y > screen.h - EDGE {
+    if !across && dy < 0.0 && from.y > screen.h - EDGE * dp {
         return press("home");
     }
     let finger = match (across, dx < 0.0, dy < 0.0) {

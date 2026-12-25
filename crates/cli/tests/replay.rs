@@ -9,7 +9,6 @@ use fakes::tree;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore, Image, ImageFormat, TextInput};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -38,7 +37,7 @@ fn field(value: &str) -> RawTree {
         {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"{value}","desc":"Field","b":[0,100,360,160],"f":"vVeEF","a":["tap","set_text"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn setup(trees: Vec<RawTree>) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
@@ -280,7 +279,7 @@ fn dialog_over(labels: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":2,"type":"application","package":"com.example","bounds":[20,300,340,500]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -374,7 +373,7 @@ impl Login {
             "windows": [{"id": 1, "type": "application", "package": "com.example", "bounds": [0, 0, 360, 800]}],
             "nodes": nodes,
         });
-        RawTree::from_android_json(&whole.to_string(), Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(&whole.to_string(), 1.0).unwrap()
     }
 }
 
@@ -949,7 +948,7 @@ async fn the_markdown_report_of_diff_builds_masks_a_secret_a_build_shows_back() 
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"{value}","desc":"Field","b":[0,100,360,160],"f":"vVeEF","a":["tap","set_text"]}},
         {{"p":0,"w":1,"cls":"android.widget.TextView","text":"{label}","b":[0,200,360,260],"f":"vVe"}}]}}"#
         );
-        RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(&json, 1.0).unwrap()
     };
     let fake = Arc::new(FakeDevice::new(vec![screen("", "Hello")]).lacking(Capabilities::FRAMES));
     fake.install(&[("dev.x", "Shop")]);
@@ -1034,7 +1033,7 @@ fn named(package: &str, cells: &[(&str, &str)]) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.LinearLayout","b":[0,100,360,160],"f":"vV"}},{}]}}"#,
         buttons.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 /// The place `b7` sat in, with the name the app gave it and the labels of its row (D1330).

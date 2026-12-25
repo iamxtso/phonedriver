@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::storage::{File, Snapshot, Table, parse_preferences};
 use phonedriver_core::testing::FakeDevice;
@@ -32,7 +31,7 @@ fn screen() -> RawTree {
     let json = r#"{"windows":[{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}],"nodes":[
         {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"},
         {"p":0,"w":1,"cls":"android.widget.EditText","text":"","desc":"Note","b":[0,200,360,260],"f":"vVeEFP","a":["tap","set_text"]}]}"#;
-    RawTree::from_android_json(json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(json, 1.0).unwrap()
 }
 
 fn setup(reads: bool) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {

@@ -190,7 +190,7 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 #[tokio::test]
 async fn a_recording_starts_at_the_first_keyframe_after_its_start_and_holds_nothing_from_before() {
     let (mut agent, host) = tokio::io::duplex(1 << 22);
-    let video = VideoStream::spawn(host, FrameStore::new(2.0));
+    let video = VideoStream::spawn(host, FrameStore::new(2.0, 1.0));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fresh.mp4");
     agent.write_all(&FIXTURE[..offset_after(30)]).await.unwrap();

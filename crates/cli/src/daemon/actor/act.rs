@@ -208,7 +208,7 @@ fn under_a_message(now: &Rendered, i: usize, at: Point, screen: f32) -> bool {
         e.role == Role::Text
             && !e.takes_touch()
             && e.bounds.w * 2.0 > screen
-            && e.bounds.h < MESSAGE_HIGH
+            && e.bounds.h < MESSAGE_HIGH * now.dp
             && e.bounds.contains_point(at)
             && !own.contains(e.bounds)
             && now.above(j, i) == Some(true)
@@ -273,7 +273,8 @@ impl Actor {
     /// The screen while what is at `at` is held up: a launcher shows Remove and Uninstall only then.
     async fn while_held(&mut self, s: &mut Session, at: Point) -> Result<Rendered, Error> {
         let device = self.device()?;
-        let holding = tokio::spawn(async move { device.drag(gesture::held_up(at)).await });
+        let dp = self.dp();
+        let holding = tokio::spawn(async move { device.drag(gesture::held_up(at, dp)).await });
         tokio::time::sleep(HELD).await;
         let now = self.fresh(s).await;
         s.unsure = true;
@@ -1344,7 +1345,7 @@ impl Actor {
                 if semantic.is_none()
                     && let Some(m) = self.motion()
                 {
-                    m.yield_around(at, TOUCH_RADIUS);
+                    m.yield_around(at, TOUCH_RADIUS * self.dp());
                 }
                 let t = Instant::now();
                 let sent = match &semantic {
@@ -1525,7 +1526,8 @@ impl Actor {
                     None => (screen.center(), None, None),
                 };
                 let out = direction == PinchDirection::Out;
-                let g = gesture::pinch(center, screen, out, distance.unwrap_or(0.5));
+                let dp = self.dp();
+                let g = gesture::pinch(center, screen, out, distance.unwrap_or(0.5), dp);
                 let started = self.begin_action();
                 device.gesture(g).await?;
                 let on = line
@@ -2713,8 +2715,9 @@ impl Actor {
                         x: screen.center().x,
                         y: above,
                     };
+                    let dp = self.dp();
                     device
-                        .gesture(gesture::pinch(center, screen, false, 0.5))
+                        .gesture(gesture::pinch(center, screen, false, 0.5, dp))
                         .await?;
                 }
                 if submit {
@@ -3252,6 +3255,10 @@ impl Actor {
             .map_or(Size { w: 0.0, h: 0.0 }, Live::screen)
     }
 
+    pub(super) fn dp(&self) -> f32 {
+        self.device().map_or(1.0, |d| d.info().dp())
+    }
+
     /// The refusal for an element the system's gesture area covers whole: a tap there can be taken as Home, Back or
     /// the notification shade, so it says which way to scroll it clear, or, in a strip along a side that no scroll
     /// leaves, the point to tap.
@@ -3417,7 +3424,8 @@ impl Actor {
         margin: f32,
     ) -> Result<Rect, Error> {
         let zones = self.zones().await?;
-        gesture::clear_of(area, direction, &zones, margin).ok_or(Error::Unsupported {
+        let dp = self.dp();
+        gesture::clear_of(area, direction, &zones, margin, dp).ok_or(Error::Unsupported {
             op: Op::Gesture,
             reason: "the system's gesture area covers it: a drag that went down there would be Back, Home or the notification shade",
         })
@@ -3465,7 +3473,7 @@ impl Actor {
                 };
                 return Ok((s.resolve(&Target::Ref { r#ref: r }, &now)?, said));
             }
-            let view = above_keyboard(self.screen_rect(), now.header.keyboard);
+            let view = above_keyboard(self.screen_rect(), now.header.keyboard, now.dp);
             direction = if gone.bounds.center().y > view.y + view.h / 2.0 {
                 Direction::Down
             } else {
@@ -3475,7 +3483,7 @@ impl Actor {
             else {
                 return Err(stale);
             };
-            let area = above_keyboard(list.bounds, now.header.keyboard);
+            let area = above_keyboard(list.bounds, now.header.keyboard, now.dp);
             let area = self.drag_room(area, direction, SCROLL_MARGIN).await?;
             let drag = gesture::scroll(area, direction);
             drags += 1;
@@ -3562,7 +3570,7 @@ impl Actor {
                 );
             }
             let area = above_foot(&now, holder, now.elements[holder].bounds);
-            let area = above_keyboard(area, now.header.keyboard);
+            let area = above_keyboard(area, now.header.keyboard, now.dp);
             let area = self
                 .drag_room(area, direction, (1.0 - gesture::FLING_DISTANCE) / 2.0)
                 .await?;
@@ -3654,7 +3662,7 @@ impl Actor {
                 None => e.bounds,
             },
         );
-        let area = above_keyboard(area, now.header.keyboard);
+        let area = above_keyboard(area, now.header.keyboard, now.dp);
         let area = self.drag_room(area, direction, SCROLL_MARGIN).await?;
         let area = super::pick::beside_wheels(
             &now,
@@ -3852,7 +3860,9 @@ impl Actor {
             cut_short = holder
                 .and_then(|h| super::look::shifted(&now, &next, h, dir))
                 .zip(finger)
-                .is_some_and(|(by, finger)| by.abs() < finger - 2.0 * gesture::PULL_LEAD);
+                .is_some_and(|(by, finger)| {
+                    by.abs() < finger - 2.0 * gesture::PULL_LEAD * self.dp()
+                });
             idle = match (moved, done.at_the_end) {
                 (true, _) => 0,
                 (false, true) => idle.max(1) + 1,

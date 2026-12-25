@@ -29,10 +29,22 @@ pub struct DeviceLine {
     pub id: String,
     pub model: String,
     pub os: String,
+    /// Screen size in canonical units (Android physical pixels, iOS points).
     pub screen: Size,
+    /// Canonical units per dp for semantic thresholds (Android density; 1.0 on iOS).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub dp: f32,
     pub orientation: Orientation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn is_one(v: &f32) -> bool {
+    (*v - 1.0).abs() < 1e-6
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -90,6 +102,8 @@ pub struct Rendered {
     pub parents: Vec<Option<usize>>,
     /// Each element's place in the drawing order, by index; empty or `None` where the platform reports none.
     pub drawn: Vec<Option<crate::aim::Drawn>>,
+    /// Canonical units per dp (Android density; 1.0 on iOS).
+    pub dp: f32,
 }
 
 /// The ids that name one element of a screen and no other, which are the only ones a line can name a control by
@@ -174,7 +188,7 @@ impl Rendered {
         self.header.partial
     }
 
-    pub fn build(nodes: Vec<Node>, refs: &[Ref], header: Header) -> Rendered {
+    pub fn build(nodes: Vec<Node>, refs: &[Ref], header: Header, dp: f32) -> Rendered {
         let parents: Vec<Option<usize>> = nodes.iter().map(|n| n.parent).collect();
         let mut elements: Vec<Element> = nodes
             .into_iter()
@@ -205,6 +219,7 @@ impl Rendered {
             elements,
             parents,
             drawn: Vec::new(),
+            dp,
         };
         // Safari on iOS: with no field being typed into, WebKit calls every field on the page focused.
         let claims: Vec<usize> = (0..rendered.elements.len())
@@ -253,7 +268,7 @@ impl Rendered {
             b.y + b.h > k.y
                 && b.x < k.x + k.w
                 && b.x + b.w > k.x
-                && k.y - b.y < KEYBOARD_EDGE
+                && k.y - b.y < KEYBOARD_EDGE * self.dp
                 && !self.in_keyboard(e)
         })
     }
@@ -312,7 +327,7 @@ impl Rendered {
                     && !b.children.is_empty()
                     && web.is_some_and(|w| {
                         self.ancestors(j).any(|a| a == w)
-                            && crate::prune::page_bar(b.bounds, self.elements[w].bounds)
+                            && crate::prune::page_bar(b.bounds, self.elements[w].bounds, self.dp)
                     })))
     }
 
@@ -321,7 +336,11 @@ impl Rendered {
         web.is_some_and(|w| {
             self.elements[j].label.is_none()
                 && self.is_bar(j, web)
-                && crate::prune::page_head(self.elements[j].bounds, self.elements[w].bounds)
+                && crate::prune::page_head(
+                    self.elements[j].bounds,
+                    self.elements[w].bounds,
+                    self.dp,
+                )
         })
     }
 
@@ -402,7 +421,7 @@ impl Rendered {
             })
             .map(|(_, e)| e.bounds.y)
             .reduce(f32::min)?;
-        let y = top - REACH;
+        let y = top - REACH * self.dp;
         Some(Rect {
             y,
             h: bar.y + bar.h - y,
@@ -426,16 +445,17 @@ impl Rendered {
     /// banner that moves. `None` when the region is part of something much larger (a list that scrolls).
     pub fn covering(&self, region: Rect) -> Option<&Element> {
         const SLACK: f32 = 8.0;
-        let slack = |b: Rect| Rect {
-            x: b.x - SLACK,
-            y: b.y - SLACK,
-            w: b.w + 2.0 * SLACK,
-            h: b.h + 2.0 * SLACK,
+        let slack = self.dp * SLACK;
+        let grow = |b: Rect| Rect {
+            x: b.x - slack,
+            y: b.y - slack,
+            w: b.w + 2.0 * slack,
+            h: b.h + 2.0 * slack,
         };
         let names = Names::of(self);
         self.elements
             .iter()
-            .filter(|e| self.listed_in(e, &names) && slack(e.bounds).contains(region))
+            .filter(|e| self.listed_in(e, &names) && grow(e.bounds).contains(region))
             .min_by(|a, b| a.bounds.area().total_cmp(&b.bounds.area()))
             .filter(|e| region.area() * 4.0 >= e.bounds.area())
     }
@@ -663,8 +683,13 @@ impl Rendered {
                 Orientation::Portrait => "portrait",
                 Orientation::Landscape => "landscape",
             };
+            let unit = if d.id.starts_with("android:") {
+                "px"
+            } else {
+                "pt"
+            };
             lines.push(format!(
-                "device {} · {} · {} · {:.0}x{:.0}pt · {orientation}",
+                "device {} · {} · {} · {:.0}x{:.0}{unit} · {orientation}",
                 one_line(&d.id),
                 one_line(&d.model),
                 one_line(&d.os),
@@ -1233,7 +1258,7 @@ mod tests {
         );
     }
 
-    use crate::geometry::{Scale, Size};
+    use crate::geometry::Size;
     use crate::prune::prune;
     use crate::raw::RawTree;
     use crate::refs::RefTable;
@@ -1245,6 +1270,7 @@ mod tests {
                 model: "Pixel 9".into(),
                 os: "Android 17".into(),
                 screen: Size { w: 360.0, h: 800.0 },
+                dp: 1.0,
                 orientation: Orientation::Portrait,
                 notice: None,
             }),
@@ -1268,10 +1294,10 @@ mod tests {
     }
 
     fn build_json(json: &str, density: f32) -> Rendered {
-        let tree = RawTree::from_android_json(json, Scale { density }).unwrap();
+        let tree = RawTree::from_android_json(json, density).unwrap();
         let nodes = prune(&tree);
         let refs = RefTable::default().assign(&tree, &nodes);
-        Rendered::build(nodes, &refs, header())
+        Rendered::build(nodes, &refs, header(), tree.dp)
     }
 
     fn one(json_nodes: &str) -> Rendered {

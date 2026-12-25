@@ -6,7 +6,7 @@ use fakes::OneDevice;
 use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::{Filled, TextInput};
-use phonedriver_core::geometry::{Point, Scale};
+use phonedriver_core::geometry::Point;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -162,7 +162,7 @@ fn drawn(nodes: &[N]) -> RawTree {
         "windows": windows,
         "nodes": all,
     });
-    RawTree::from_android_json(&whole.to_string(), Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&whole.to_string(), 1.0).unwrap()
 }
 
 const PLANS: [&str; 3] = ["Free", "Pro", "Team"];
@@ -955,7 +955,7 @@ impl SignUp {
             "windows": [{"id": 1, "type": "application", "package": "com.example", "bounds": [0, 0, 360, 800]}],
             "nodes": nodes,
         });
-        RawTree::from_android_json(&whole.to_string(), Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(&whole.to_string(), 1.0).unwrap()
     }
 
     fn holds(&self, label: &str) -> &str {

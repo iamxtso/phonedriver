@@ -17,6 +17,7 @@ fn header() -> Header {
             model: "iPhone18,3".into(),
             os: "iOS 26.5".into(),
             screen: Size { w: 402.0, h: 874.0 },
+            dp: 1.0,
             orientation: Orientation::Portrait,
             notice: None,
         }),
@@ -40,7 +41,7 @@ fn rendered() -> Rendered {
     let tree = tree();
     let nodes = prune(&tree);
     let refs = RefTable::default().assign(&tree, &nodes);
-    Rendered::build(nodes, &refs, header())
+    Rendered::build(nodes, &refs, header(), tree.dp)
 }
 
 #[test]
@@ -66,7 +67,7 @@ fn golden_safari_and_testbed_forms() {
         let tree = RawTree::from_ios_json(json).unwrap();
         let nodes = prune(&tree);
         let refs = RefTable::default().assign(&tree, &nodes);
-        let text = Rendered::build(nodes, &refs, header())
+        let text = Rendered::build(nodes, &refs, header(), tree.dp)
             .text(&Filters::default())
             .unwrap();
         insta::assert_snapshot!(name, text);

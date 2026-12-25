@@ -2,14 +2,16 @@ use bitflags::bitflags;
 use serde::{Deserialize, Serialize};
 
 use crate::element::{Actions, ItemPos, Role};
-use crate::geometry::{Rect, Scale, Size};
+use crate::geometry::{Rect, Size};
 
-/// A platform-neutral UI tree: nodes in preorder, roles mapped, bounds in points.
+/// A platform-neutral UI tree: nodes in preorder, roles mapped, bounds in canonical units (Android pixels, iOS points).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RawTree {
     pub windows: Vec<RawWindow>,
     pub nodes: Vec<RawNode>,
-    /// How far down the system's status bar reaches, in points, when the agent or runner saw one.
+    /// Canonical units per dp (Android density; 1.0 on iOS), for thresholds expressed in dp.
+    pub dp: f32,
+    /// How far down the system's status bar reaches, in canonical units, when the agent or runner saw one.
     pub status_bar: Option<f32>,
     /// The device could not read the whole screen, so elements are missing (decisions D4, D243).
     pub cut: bool,
@@ -505,19 +507,19 @@ impl RawTree {
         })
     }
 
-    /// Parses an Android agent `tree` reply. Bounds arrive in pixels and leave in points.
-    pub fn from_android_json(json: &str, scale: Scale) -> Result<RawTree, ParseError> {
+    /// Parses an Android agent `tree` reply. Bounds are physical pixels and stay in pixels; `density` is the dp factor.
+    pub fn from_android_json(json: &str, density: f32) -> Result<RawTree, ParseError> {
         let wire: WireTree = serde_json::from_str(json)?;
-        Self::from_wire(wire, scale, Platform::Android)
+        Self::from_wire(wire, density, Platform::Android)
     }
 
     /// `from_android_json` of a reply already read as JSON, without writing it out and reading it again.
     pub fn from_android_value(
         value: &serde_json::Value,
-        scale: Scale,
+        density: f32,
     ) -> Result<RawTree, ParseError> {
         let wire = WireTree::deserialize(value)?;
-        Self::from_wire(wire, scale, Platform::Android)
+        Self::from_wire(wire, density, Platform::Android)
     }
 
     /// A line per window, for the trace: package, kind, layer, bounds, how many nodes were read in it, and its title
@@ -546,16 +548,16 @@ impl RawTree {
     /// Parses a runner `snapshot` reply. Bounds are already points.
     pub fn from_ios_json(json: &str) -> Result<RawTree, ParseError> {
         let wire: WireTree = serde_json::from_str(json)?;
-        Self::from_wire(wire, Scale { density: 1.0 }, Platform::Ios)
+        Self::from_wire(wire, 1.0, Platform::Ios)
     }
 
     /// [`RawTree::from_ios_json`] for a reply already parsed, whose strings move into the tree.
     pub fn from_ios_value(value: serde_json::Value) -> Result<RawTree, ParseError> {
         let wire = WireTree::deserialize(value)?;
-        Self::from_wire(wire, Scale { density: 1.0 }, Platform::Ios)
+        Self::from_wire(wire, 1.0, Platform::Ios)
     }
 
-    fn from_wire(wire: WireTree, scale: Scale, platform: Platform) -> Result<RawTree, ParseError> {
+    fn from_wire(wire: WireTree, density: f32, platform: Platform) -> Result<RawTree, ParseError> {
         let arriving = wire.windows.iter().any(|w| w.arriving);
         let windows = wire
             .windows
@@ -566,7 +568,7 @@ impl RawTree {
                 package: w.package,
                 title: w.title,
                 layer: w.layer,
-                bounds: ltrb(w.bounds, scale),
+                bounds: ltrb(w.bounds),
             })
             .collect();
         let over = wire.nodes.over;
@@ -587,7 +589,7 @@ impl RawTree {
         let mut nodes: Vec<RawNode> = wire_nodes
             .into_iter()
             .enumerate()
-            .map(|(i, n)| node(i, n, scale, platform))
+            .map(|(i, n)| node(i, n, platform))
             .collect::<Result<_, _>>()?;
         // RecyclerView attaches collection item info only to rows bound while an accessibility service was
         // connected, so rows created before the agent connected carry none: a text row of a list is a cell either way.
@@ -604,7 +606,12 @@ impl RawTree {
         Ok(RawTree {
             windows,
             nodes,
-            status_bar: wire.bar.map(|b| b / scale.density),
+            dp: if platform == Platform::Android {
+                density
+            } else {
+                1.0
+            },
+            status_bar: wire.bar,
             cut: wire.cut || over,
             unread: None,
             screen_off: false,
@@ -640,13 +647,12 @@ impl RawTree {
     }
 }
 
-fn ltrb(b: [f32; 4], scale: Scale) -> Rect {
-    let d = scale.density;
+fn ltrb(b: [f32; 4]) -> Rect {
     Rect {
-        x: b[0] / d,
-        y: b[1] / d,
-        w: (b[2] - b[0]) / d,
-        h: (b[3] - b[1]) / d,
+        x: b[0],
+        y: b[1],
+        w: b[2] - b[0],
+        h: b[3] - b[1],
     }
 }
 
@@ -684,12 +690,7 @@ fn one_line(s: String) -> String {
         .join(" · ")
 }
 
-fn node(
-    index: usize,
-    n: WireNode,
-    scale: Scale,
-    platform: Platform,
-) -> Result<RawNode, ParseError> {
+fn node(index: usize, n: WireNode, platform: Platform) -> Result<RawNode, ParseError> {
     let parent = match n.p {
         -1 => None,
         p if p >= 0 && (p as usize) < index => Some(p as usize),
@@ -792,8 +793,8 @@ fn node(
         label,
         value,
         hint: non_empty(n.hint).map(one_line).filter(|s| !s.is_empty()),
-        bounds: ltrb(n.b, scale),
-        own_width: n.ow.map(|w| w / scale.density),
+        bounds: ltrb(n.b),
+        own_width: n.ow,
         flags,
         actions,
         range: n.range,

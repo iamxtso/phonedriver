@@ -119,7 +119,13 @@ pub fn scroll(area: Rect, direction: Direction) -> Gesture {
 /// on, holds one end of `area`, and reaches past `margin`, the share of `area`'s length the drag keeps from each end
 /// (0.1 for a search's pull, 0.2 for `scroll`): a drag whose ends are already clear is left as it was. `area` comes
 /// back as it was when no zone counts, and `None` when what is left is shorter than three times `PULL_LEAD`.
-pub fn clear_of(area: Rect, direction: Direction, zones: &[Rect], margin: f32) -> Option<Rect> {
+pub fn clear_of(
+    area: Rect,
+    direction: Direction,
+    zones: &[Rect],
+    margin: f32,
+    dp: f32,
+) -> Option<Rect> {
     let across = matches!(direction, Direction::Left | Direction::Right);
     let (line, start, end) = if across {
         (area.y + area.h / 2.0, area.x, area.x + area.w)
@@ -146,7 +152,7 @@ pub fn clear_of(area: Rect, direction: Direction, zones: &[Rect], margin: f32) -
     if (lo, hi) == (start, end) {
         return Some(area);
     }
-    if hi - lo < 3.0 * PULL_LEAD {
+    if hi - lo < 3.0 * PULL_LEAD * dp {
         return None;
     }
     Some(if across {
@@ -174,7 +180,7 @@ pub const PULL_LEAD: f32 = 16.0;
 /// 369.2 and 553.8). With a first move of one length every pull loses that length, so pulls of other lengths can
 /// take back what some moved. It moves at a scroll's pace: at 120 ms a pull back left Settings 58.7 points from
 /// where it began, and one along the testbed's row of tabs changed the page (API 37 emulator).
-pub fn pull(area: Rect, direction: Direction, travel: f32) -> Gesture {
+pub fn pull(area: Rect, direction: Direction, travel: f32, dp: f32) -> Gesture {
     let (dx, dy) = along(direction);
     let c = area.center();
     let at = |d: f32| Point {
@@ -183,7 +189,7 @@ pub fn pull(area: Rect, direction: Direction, travel: f32) -> Gesture {
     };
     let step = MOVE_MS / STEPS;
     let mut gesture = drag(
-        at(PULL_LEAD.min(travel)),
+        at((PULL_LEAD * dp).min(travel)),
         at(travel),
         STEPS - 1,
         MOVE_MS - step,
@@ -212,7 +218,7 @@ const BRISK_STEPS: u32 = 4;
 /// `g`, a one-finger drag that rests before it lifts, over the same line in less time (decision D1369): a first move of
 /// `PULL_LEAD`, one frame for the list to take the drag, the rest of the way in 60 ms, and a rest of `rest_ms`. Any
 /// other gesture, and a drag too short to divide, comes back as it was.
-pub fn brisk(g: Gesture, rest_ms: u32) -> Gesture {
+pub fn brisk(g: Gesture, rest_ms: u32, dp: f32) -> Gesture {
     let [path] = g.fingers.as_slice() else {
         return g;
     };
@@ -222,10 +228,10 @@ pub fn brisk(g: Gesture, rest_ms: u32) -> Gesture {
     let (from, to) = (from.at, to.at);
     let rests = path.iter().filter(|p| p.at == to).count() > 1;
     let travel = (to.x - from.x).hypot(to.y - from.y);
-    if !rests || travel < 3.0 * PULL_LEAD {
+    if !rests || travel < 3.0 * PULL_LEAD * dp {
         return g;
     }
-    let share = PULL_LEAD / travel;
+    let share = (PULL_LEAD * dp) / travel;
     let lead = Point {
         x: from.x + (to.x - from.x) * share,
         y: from.y + (to.y - from.y) * share,
@@ -283,10 +289,10 @@ pub fn press_drag(from: Point, to: Point) -> Gesture {
 
 /// Picks up what is at `at`, keeps it a little beside its place for a while, and puts it back: a screen shows some of
 /// the places a thing can be dropped on only while it is held.
-pub fn held_up(at: Point) -> Gesture {
+pub fn held_up(at: Point, dp: f32) -> Gesture {
     let beside = Point {
         x: at.x,
-        y: at.y - HELD_UP_BY,
+        y: at.y - HELD_UP_BY * dp,
     };
     let mut path = press_drag(at, beside).fingers.remove(0);
     let from = path.last().map_or(0, |p| p.t_ms);
@@ -311,14 +317,14 @@ pub fn pan(from: Point, to: Point) -> Gesture {
 
 /// Two fingers on a horizontal line through `center`. `out` spreads them from close together to `distance` (0 to 1)
 /// of the screen's shorter side apart, zooming in; otherwise they pinch from there to close together.
-pub fn pinch(center: Point, screen: Rect, out: bool, distance: f32) -> Gesture {
+pub fn pinch(center: Point, screen: Rect, out: bool, distance: f32, dp: f32) -> Gesture {
     let side = screen.w.min(screen.h);
     let room = (center.x - screen.x)
         .min(screen.x + screen.w - center.x)
         .max(0.0);
     let near = side * PINCH_NEAR;
     let far = (side * distance.clamp(0.1, 0.9) / 2.0)
-        .min((room - 4.0).max(near))
+        .min((room - 4.0 * dp).max(near))
         .max(near);
     let (r0, r1) = if out { (near, far) } else { (far, near) };
     let finger = |sign: f32| -> Vec<TimedPoint> {

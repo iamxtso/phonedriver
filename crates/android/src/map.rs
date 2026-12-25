@@ -2,7 +2,7 @@
 
 use phonedriver_core::device::{Button, DeviceEvent, Gesture, Key, TextInput};
 use phonedriver_core::error::{Error, Op};
-use phonedriver_core::geometry::{Scale, Size};
+use phonedriver_core::geometry::Size;
 use phonedriver_core::raw::RawTree;
 use serde_json::{Value, json};
 
@@ -26,7 +26,7 @@ const KEYCODE_APP_SWITCH: i32 = 187;
 const KEYCODE_SLEEP: i32 = 223;
 
 pub fn raw_tree(reply: &Value, density: f32) -> Result<RawTree, Error> {
-    RawTree::from_android_value(reply, Scale { density }).map_err(|e| Error::Transport {
+    RawTree::from_android_value(reply, density).map_err(|e| Error::Transport {
         detail: format!("the agent sent a tree that does not parse: {e}"),
     })
 }
@@ -62,7 +62,7 @@ pub fn button_keycode(b: Button) -> Option<i32> {
     }
 }
 
-/// Points become device pixels here and nowhere else.
+/// Canonical coordinates are physical pixels.
 ///
 /// With `rest`, each point held where the one before it was, once the finger has moved, is sent half a pixel off it,
 /// back and forth, until the last move before the lift, which is back on the held point, as is the lift. A hold before
@@ -70,7 +70,7 @@ pub fn button_keycode(b: Button) -> Option<i32> {
 /// tracker dropped the held samples once the app had resampled one, kept the speed of the last real move, and a React
 /// Native list flung 522 dp on after a scroll held still before its lift (API 37 emulator, decision D310). The
 /// Simulator's scroll does the same (D300).
-pub fn gesture_request(g: &Gesture, density: f32, rest: bool) -> Value {
+pub fn gesture_request(g: &Gesture, rest: bool) -> Value {
     let pointers: Vec<Value> = g
         .fingers
         .iter()
@@ -81,8 +81,8 @@ pub fn gesture_request(g: &Gesture, density: f32, rest: bool) -> Value {
                 .iter()
                 .enumerate()
                 .map(|(i, p)| {
-                    let x = (p.at.x * density).round() as i64;
-                    let y = (p.at.y * density).round() as i64;
+                    let x = p.at.x.round() as i64;
+                    let y = p.at.y.round() as i64;
                     moved |= i > 0 && path[i - 1].at != p.at;
                     if rest && moved && i + 2 < path.len() && path[i - 1].at == p.at {
                         held += 1;
@@ -129,8 +129,8 @@ pub fn event(v: &Value, density: f32) -> Option<DeviceEvent> {
         }
         "display_changed" => Some(DeviceEvent::DisplayChanged {
             screen: Size {
-                w: v["w"].as_f64()? as f32 / density,
-                h: v["h"].as_f64()? as f32 / density,
+                w: v["w"].as_f64()? as f32,
+                h: v["h"].as_f64()? as f32,
             },
             rotation: v["rotation"].as_u64()? as u8,
         }),
@@ -216,7 +216,7 @@ mod tests {
         include_str!("../../core/tests/fixtures/android/real_settings_main.json");
 
     #[test]
-    fn raw_tree_converts_pixels_to_points_and_keeps_roles_and_flags() {
+    fn raw_tree_keeps_physical_pixels_and_roles_and_flags() {
         let reply: Value = serde_json::from_str(SETTINGS).unwrap();
         let tree = raw_tree(&reply, 2.625).unwrap();
         let nodes = prune(&tree);
@@ -235,14 +235,10 @@ mod tests {
             px[1].as_f64().unwrap() as f32,
             px[2].as_f64().unwrap() as f32,
         );
-        assert!((net.bounds.x - l / 2.625).abs() < 0.01, "{:?}", net.bounds);
-        assert!((net.bounds.y - t / 2.625).abs() < 0.01, "{:?}", net.bounds);
-        assert!(
-            (net.bounds.w - (r - l) / 2.625).abs() < 0.01,
-            "{:?}",
-            net.bounds
-        );
-        assert!(net.bounds.w < 500.0, "points, not pixels: {:?}", net.bounds);
+        assert!((net.bounds.x - l).abs() < 0.01, "{:?}", net.bounds);
+        assert!((net.bounds.y - t).abs() < 0.01, "{:?}", net.bounds);
+        assert!((net.bounds.w - (r - l)).abs() < 0.01, "{:?}", net.bounds);
+        assert!(net.bounds.w > 500.0, "physical pixels: {:?}", net.bounds);
     }
 
     #[test]

@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use phonedriver_core::device::{Device, DeviceCore};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -52,7 +51,7 @@ fn hold_tab(package: &str) -> RawTree {
             {{"p":0,"w":41,"cls":"android.widget.Button","text":"Quiet row","b":[48,180,1032,312],"f":"vVe","a":["tap"],"n":"3"}},
             {{"p":0,"w":41,"cls":"android.widget.TextView","text":"state: none","b":[48,312,1032,380],"f":"vV"}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn daemon(trees: Vec<RawTree>) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {

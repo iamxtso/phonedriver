@@ -4,7 +4,6 @@ use crate::fakes::OneDevice;
 use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::Device;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -34,7 +33,7 @@ fn screen(texts: &[&str], buttons: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"{APP}","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn button_at(y: f32, buttons: &[&str]) -> Option<String> {

@@ -4,7 +4,6 @@ use crate::fakes::OneDevice;
 use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::Device;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -27,7 +26,7 @@ fn grid(row: &[(&str, &str)]) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.LinearLayout","b":[0,100,360,160],"f":"vV"}},{}]}}"#,
         buttons.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn row(texts: &[&str]) -> RawTree {

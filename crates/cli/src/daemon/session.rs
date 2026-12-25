@@ -772,11 +772,12 @@ impl Session {
 
 fn element_at(now: &Rendered, i: usize) -> Resolved {
     let e = &now.elements[i];
+    let dp = now.dp;
     let mut at = free_point(now, i);
     // Safari on iOS, page zoomed after a field took focus: WebKit reports an element that runs past the left edge with
     // x = 0 and its whole width, so the middle of that frame can be empty page while its visible part hugs the edge.
     if e.bounds.x <= 0.0 && now.in_web_view(e.r#ref) {
-        at.x = at.x.min(e.bounds.x + WEB_LEFT_EDGE_TAP);
+        at.x = at.x.min(e.bounds.x + WEB_LEFT_EDGE_TAP * dp);
     }
     // iOS Contacts: the "add phone" row sat half under the keyboard, and taps at its center typed letters into the
     // focused field.
@@ -803,7 +804,7 @@ fn element_at(now: &Rendered, i: usize) -> Resolved {
         Direction::Down => (e.y, e.y.max(b.y).min(e.y + e.h)),
         _ => (e.y.max(b.y + b.h).min(e.y + e.h), e.y + e.h),
     };
-    if bottom - top >= MIN_BAND {
+    if bottom - top >= MIN_BAND * dp {
         resolved.at.y = (top + bottom) / 2.0;
         resolved.beside_bar = true;
     }
@@ -872,21 +873,23 @@ fn free_point(now: &Rendered, i: usize) -> Point {
     if inner.is_empty() {
         return center;
     }
-    const STEP: f32 = 4.0;
+    let dp = now.dp;
+    let min_band = MIN_BAND * dp;
+    let step = 4.0 * dp;
     let mut run: Option<(f32, f32)> = None;
-    let mut y = b.y + STEP / 2.0;
+    let mut y = b.y + step / 2.0;
     while y < b.y + b.h {
         let open = free(Point { x: center.x, y });
         match (open, run) {
             (true, None) => run = Some((y, y)),
             (true, Some((top, _))) => run = Some((top, y)),
-            (false, Some((top, bottom))) if bottom - top >= MIN_BAND => break,
+            (false, Some((top, bottom))) if bottom - top >= min_band => break,
             (false, _) => run = None,
         }
-        y += STEP;
+        y += step;
     }
     if let Some((top, bottom)) = run
-        && bottom - top >= MIN_BAND
+        && bottom - top >= min_band
     {
         return Point {
             x: center.x,
@@ -894,18 +897,18 @@ fn free_point(now: &Rendered, i: usize) -> Point {
         };
     }
     let mut best: Option<(f32, Point)> = None;
-    let mut y = b.y + STEP / 2.0;
+    let mut y = b.y + step / 2.0;
     while y < b.y + b.h {
-        let mut x = b.x + STEP / 2.0;
+        let mut x = b.x + step / 2.0;
         while x < b.x + b.w {
             let p = Point { x, y };
             let d = (x - center.x).powi(2) + (y - center.y).powi(2);
             if free(p) && best.is_none_or(|(bd, _)| d < bd) {
                 best = Some((d, p));
             }
-            x += STEP;
+            x += step;
         }
-        y += STEP;
+        y += step;
     }
     best.map_or(center, |(_, p)| p)
 }
@@ -1364,7 +1367,6 @@ fn holds_as_words(label: &str, query: &str, extra_words: Option<usize>) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use phonedriver_core::geometry::Scale;
     use phonedriver_core::prune::prune;
     use phonedriver_core::raw::RawTree;
     use phonedriver_core::render::Header;
@@ -1386,10 +1388,10 @@ mod tests {
             r#"{{"windows":[{{"id":1,"type":"application","bounds":[0,0,400,800]}}],"nodes":[{}]}}"#,
             nodes.join(",")
         );
-        let tree = RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(&json, 1.0).unwrap();
         let nodes = prune(&tree);
         let refs = RefTable::default().assign(&tree, &nodes);
-        Rendered::build(nodes, &refs, Header::default())
+        Rendered::build(nodes, &refs, Header::default(), tree.dp)
     }
 
     fn text(t: &str) -> Target {
@@ -1412,10 +1414,10 @@ mod tests {
             {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,400,800],"f":"vVe"},
             {"p":0,"w":1,"cls":"android.widget.EditText","text":"hello from CI","hint":"plain","b":[0,100,400,160],"f":"vVeE","a":["tap","set_text"]},
             {"p":0,"w":1,"cls":"android.widget.EditText","text":"hunter2","hint":"password","b":[0,200,400,260],"f":"vVeEP","a":["tap","set_text"]}]}"#;
-        let tree = RawTree::from_android_json(json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(json, 1.0).unwrap();
         let nodes = prune(&tree);
         let refs = RefTable::default().assign(&tree, &nodes);
-        let now = Rendered::build(nodes, &refs, Header::default());
+        let now = Rendered::build(nodes, &refs, Header::default(), tree.dp);
         let seek = |t: &str| Session::default().seek(&text(t), &now, None, true);
         let line = seek("hello from CI").map(|r| r.line.unwrap_or_default());
         assert!(
@@ -1437,10 +1439,10 @@ mod tests {
                 {{"p":-1,"w":1,"cls":"android.widget.EditText","desc":"Search","b":[0,100,400,160],"f":"vVeE","a":["tap","set_text"]}},
                 {{"p":-1,"w":1,"cls":"{second}","desc":"Search","b":[0,200,400,260],"f":"vVeE","a":["tap"]}}]}}"#
             );
-            let tree = RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap();
+            let tree = RawTree::from_android_json(&json, 1.0).unwrap();
             let nodes = prune(&tree);
             let refs = RefTable::default().assign(&tree, &nodes);
-            Rendered::build(nodes, &refs, Header::default())
+            Rendered::build(nodes, &refs, Header::default(), tree.dp)
         };
         let now = scene("android.widget.ImageView");
         let s = Session::default();
@@ -1505,7 +1507,7 @@ mod tests {
             r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,400,800]}}],"nodes":[{}]}}"#,
             nodes.join(",")
         );
-        let tree = RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(&json, 1.0).unwrap();
         let nodes = prune(&tree);
         let refs = s.refs.assign(&tree, &nodes);
         let header = Header {
@@ -1515,7 +1517,7 @@ mod tests {
             }),
             ..Header::default()
         };
-        Rendered::build(nodes, &refs, header)
+        Rendered::build(nodes, &refs, header, tree.dp)
     }
 
     const ROWS: [&str; 10] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];

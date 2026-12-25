@@ -20,12 +20,13 @@ impl Rendered {
     /// `EXPLAINS_HEIGHT` that shows words, or whose role says what it looks like, and is not a picture, a web view, a
     /// list or a container; the band of `EDGE_BAND` around every listed element's edges; and the keyboard.
     pub fn explained(&self) -> Vec<Rect> {
+        let dp = self.dp;
         let mut out: Vec<Rect> = self
             .elements
             .iter()
             .filter(|e| {
                 self.listed(e)
-                    && (e.bounds.h <= EXPLAINS_HEIGHT || e.role == Role::Text)
+                    && (e.bounds.h <= EXPLAINS_HEIGHT * dp || e.role == Role::Text)
                     && !matches!(
                         e.role,
                         Role::Image | Role::WebView | Role::List | Role::Other
@@ -49,8 +50,9 @@ impl Rendered {
             .collect();
         for e in self.elements.iter().filter(|e| self.listed(e)) {
             let b = e.bounds;
-            let band = 2.0 * EDGE_BAND;
-            let (left, top) = (b.x - EDGE_BAND, b.y - EDGE_BAND);
+            let edge = EDGE_BAND * dp;
+            let band = 2.0 * edge;
+            let (left, top) = (b.x - edge, b.y - edge);
             out.extend([
                 Rect {
                     x: left,
@@ -60,7 +62,7 @@ impl Rendered {
                 },
                 Rect {
                     x: left,
-                    y: b.y + b.h - EDGE_BAND,
+                    y: b.y + b.h - edge,
                     w: b.w + band,
                     h: band,
                 },
@@ -71,7 +73,7 @@ impl Rendered {
                     h: b.h + band,
                 },
                 Rect {
-                    x: b.x + b.w - EDGE_BAND,
+                    x: b.x + b.w - edge,
                     y: top,
                     w: band,
                     h: b.h + band,

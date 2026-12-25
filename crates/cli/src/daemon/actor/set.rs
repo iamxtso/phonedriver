@@ -1564,6 +1564,9 @@ impl Actor {
                 )
             }
         };
+        let dp = seen.dp;
+        let dead_zone = DEAD_ZONE * dp;
+        let slide_max = SLIDE_MAX * dp;
         let mut to = target;
         let mut got = (shown, percent);
         let (low, high) = ends.unwrap_or((0.0, 100.0));
@@ -1584,13 +1587,13 @@ impl Actor {
         };
         for tries in 0..8 {
             let mut to_now =
-                (at + (to - at).clamp(-SLIDE_MAX, SLIDE_MAX)).clamp(left + 1.0, left + width - 1.0);
+                (at + (to - at).clamp(-slide_max, slide_max)).clamp(left + 1.0, left + width - 1.0);
             // The iOS 26 slider ignores a drag shorter than about 12 pt (73% stayed 73% under a 10 pt drag and went
             // to 68% under 20 pt, iPhone 17 Simulator), so a short correction backs the thumb off first.
             let short = to_now - at;
-            if short != 0.0 && short.abs() < DEAD_ZONE {
+            if short != 0.0 && short.abs() < dead_zone {
                 let back =
-                    (at - 2.0 * DEAD_ZONE * short.signum()).clamp(left + 1.0, left + width - 1.0);
+                    (at - 2.0 * dead_zone * short.signum()).clamp(left + 1.0, left + width - 1.0);
                 let (_, read) = slide(self, s, back, &mut at, &mut end).await?;
                 got = read;
                 to_now = toward(at, want - got.0, gain, zone).clamp(left + 1.0, left + width - 1.0);
@@ -1634,12 +1637,12 @@ impl Actor {
                 (to_now - from).abs(),
                 (got.0 - before) * (to_now - from).signum(),
             );
-            if finger > 1.0 && slid > 0.0 {
-                match seen.filter(|(f, _)| (finger - f).abs() > 8.0) {
+            if finger > 1.0 * dp && slid > 0.0 {
+                match seen.filter(|(f, _)| (finger - f).abs() > 8.0 * dp) {
                     Some((f, v)) if (slid - v) / (finger - f) > 0.0 => {
                         let rate = (slid - v) / (finger - f);
                         let dead = finger - slid / rate;
-                        if (0.0..=2.0 * DEAD_ZONE).contains(&dead) {
+                        if (0.0..=2.0 * dead_zone).contains(&dead) {
                             (gain, zone) = (rate, dead);
                         }
                     }

@@ -964,8 +964,9 @@ impl Actor {
             return Ok(());
         };
         let image = self.device()?.screenshot(Quality(100)).await?;
+        let dp = rendered.dp;
         let boxes =
-            tokio::task::spawn_blocking(move || crate::ocr::recognize(&image.bytes, screen))
+            tokio::task::spawn_blocking(move || crate::ocr::recognize(&image.bytes, screen, dp))
                 .await
                 .map_err(|e| Error::Transport {
                     detail: format!("OCR task failed: {e}"),

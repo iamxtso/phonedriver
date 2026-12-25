@@ -10,7 +10,6 @@ use phonedriver_core::device::{
     DeviceScreen, FrameRef, Gesture, Image, ImageFormat, Key, Quality, TextInput, Url,
 };
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::FakeDevice;
 
@@ -38,7 +37,7 @@ pub fn tree(labels: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 pub fn field_tree(value: &str, password: bool) -> RawTree {
@@ -48,7 +47,7 @@ pub fn field_tree(value: &str, password: bool) -> RawTree {
         {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"{value}","desc":"Field","b":[0,100,360,160],"f":"{flags}","a":["tap","set_text"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 pub struct Pixels(pub Arc<FakeDevice>, pub DeviceInfo);

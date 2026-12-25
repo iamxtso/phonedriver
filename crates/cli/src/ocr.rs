@@ -14,21 +14,21 @@ use phonedriver_core::geometry::Size;
 use phonedriver_core::ocr::TextBox;
 
 /// How many times larger each side of a screenshot `pixels` large is handed to Vision or Tesseract: about three pixels
-/// a point, and a screenshot that has that many already as it came. The time a read takes grows with the pixels it is given, so
+/// a dp, and a screenshot that has that many already as it came. The time a read takes grows with the pixels it is given, so
 /// this is what a frame costs (`phonedriver-bench ocr` measures it).
 #[cfg(not(windows))]
-pub fn engine_scale(pixels: (u32, u32), screen: Size) -> u32 {
-    ((3.0 * screen.w / pixels.0.max(1) as f32).round() as u32).clamp(1, 3)
+pub fn engine_scale(pixels: (u32, u32), screen: Size, dp: f32) -> u32 {
+    ((3.0 * screen.w / (dp * pixels.0.max(1) as f32)).round() as u32).clamp(1, 3)
 }
 
-/// Recognizes text in `png`, a screenshot of a screen `screen` points large, at Vision's Fast level.
+/// Recognizes text in `png`, a screenshot of a screen `screen` canonical units large, at Vision's Fast level.
 ///
-/// With the picture enlarged to about three pixels a point, the Fast level reads all 30 strings of the testbed's taps
+/// With the picture enlarged to about three pixels a dp, the Fast level reads all 30 strings of the testbed's taps
 /// tab, 23 of its 24 two-character labels exact (the Accurate level: 24), in about 20 ms on an M4 Pro. The Accurate
 /// level needs a model that macOS 27.0.1 compiles on a process's first call: 28 s on an M4 Pro, and on a Mac mini
 /// whose compiled models are never cached it failed every process's first call after 12 to 17 s (decision D88).
 #[cfg(target_os = "macos")]
-pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
+pub fn recognize(png: &[u8], screen: Size, dp: f32) -> Result<Vec<TextBox>, Error> {
     use objc2::AnyThread;
     use objc2::rc::{Retained, autoreleasepool};
     use objc2::runtime::AnyObject;
@@ -54,6 +54,7 @@ pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
         let enlarge = f64::from(engine_scale(
             (size.width as u32, size.height as u32),
             screen,
+            dp,
         ));
         let image = unsafe {
             image.imageByApplyingTransform(CGAffineTransform {
@@ -107,16 +108,16 @@ pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
 /// times, in 37 ms and 71 ms a frame. The time a read takes grows with the pixels it is given, so this is what a
 /// frame costs (`phonedriver-bench ocr` measures it).
 #[cfg(windows)]
-pub fn engine_scale(pixels: (u32, u32), _screen: Size) -> u32 {
+pub fn engine_scale(pixels: (u32, u32), _screen: Size, _dp: f32) -> u32 {
     const ENLARGE: u32 = 2;
     let largest = windows::Media::Ocr::OcrEngine::MaxImageDimension().unwrap_or(0);
     (largest / pixels.0.max(pixels.1).max(1)).clamp(1, ENLARGE)
 }
 
-/// Recognizes text in `png`, a screenshot of a screen `screen` points large, one box for each line Windows finds.
+/// Recognizes text in `png`, a screenshot of a screen `screen` canonical units large, one box for each line Windows finds.
 /// The engine reads the languages of the user's Windows profile and gives no confidence, so every box says 1.
 #[cfg(windows)]
-pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
+pub fn recognize(png: &[u8], screen: Size, dp: f32) -> Result<Vec<TextBox>, Error> {
     use phonedriver_core::geometry::Rect;
     use windows::Graphics::Imaging::{
         BitmapAlphaMode, BitmapDecoder, BitmapInterpolationMode, BitmapPixelFormat,
@@ -138,7 +139,7 @@ pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
         stream.Seek(0)?;
         let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
         let (w, h) = (decoder.PixelWidth()?, decoder.PixelHeight()?);
-        let enlarge = engine_scale((w, h), screen);
+        let enlarge = engine_scale((w, h), screen, dp);
         let transform = BitmapTransform::new()?;
         transform.SetScaledWidth(w * enlarge)?;
         transform.SetScaledHeight(h * enlarge)?;
@@ -188,16 +189,16 @@ pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
     })
 }
 
-/// Recognizes text in `png`, a screenshot of a screen `screen` points large, with the `tesseract` program when it is
+/// Recognizes text in `png`, a screenshot of a screen `screen` canonical units large, with the `tesseract` program when it is
 /// installed. Linux ships no engine; this one is a package away and runs on this machine.
 ///
 /// Tesseract reads pages, not screens. On the testbed's taps tab (24 grey buttons and 6 words) it read 1 of the 30
 /// strings as the picture comes, at every page mode and size tried, and none with the colours inverted. So the
-/// picture is enlarged to three pixels a point and then each pixel is replaced by how far it is from the average
+/// picture is enlarged to three pixels a dp and then each pixel is replaced by how far it is from the average
 /// of the 16 points around it ([`text_on_white`]): text comes out dark on white whatever the theme, and fills and
 /// soft edges vanish. After that Tesseract read 29 of the 30, light and dark.
 #[cfg(not(any(target_os = "macos", windows)))]
-pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
+pub fn recognize(png: &[u8], screen: Size, dp: f32) -> Result<Vec<TextBox>, Error> {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
@@ -210,7 +211,7 @@ pub fn recognize(png: &[u8], screen: Size) -> Result<Vec<TextBox>, Error> {
         width: w,
         height: h,
     } = crate::compare::decode(png).map_err(|_| UNREADABLE)?;
-    let enlarge = engine_scale((w as u32, h as u32), screen) as usize;
+    let enlarge = engine_scale((w as u32, h as u32), screen, dp) as usize;
     let (page, w, h) = (enlarged(&gray, w, h, enlarge), w * enlarge, h * enlarge);
     let per_point = w as f32 / screen.w;
     let page = text_on_white(&page, w, h, (16.0 * per_point) as usize);

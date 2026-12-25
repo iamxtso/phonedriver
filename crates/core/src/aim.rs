@@ -115,6 +115,7 @@ impl Rendered {
     /// nor a hit test says where the popup ends. The point is at the far left edge, above or below everything else
     /// listed, on the side with more room (decision D953). `None` when there is room on neither.
     pub fn beside_popup(&self, i: usize) -> Option<Point> {
+        let dp = self.dp;
         let own = self.on_screen(self.elements[i].bounds)?;
         let (top, bottom) = self
             .elements
@@ -132,8 +133,8 @@ impl Rendered {
         // pressed a tab bar, and the status bar closed nothing.
         let (high, low) = (own.y + own.h * 0.2, own.y + own.h * 0.8);
         let (above, below) = (top - high, low - bottom);
-        (above.max(below) > CLEAR_OF).then_some(Point {
-            x: own.x + 4.0,
+        (above.max(below) > CLEAR_OF * dp).then_some(Point {
+            x: own.x + 4.0 * dp,
             y: if above >= below { high } else { low },
         })
     }
@@ -207,6 +208,7 @@ impl Rendered {
         }
         let own = self.elements[i].bounds;
         let within = self.on_screen(own);
+        let dp = self.dp;
         let open = |keep: &dyn Fn(&&Rival) -> bool| {
             let blocked: Vec<Rect> = rivals
                 .iter()
@@ -214,7 +216,7 @@ impl Rendered {
                 .map(|r| r.bounds)
                 .chain(kept_out.iter().copied())
                 .collect();
-            open_point(within?, at, &blocked)
+            open_point(within?, at, &blocked, dp)
         };
         if let Some(p) = open(&|r| avoid(r)) {
             return Aim::There(p);
@@ -241,32 +243,33 @@ fn same(a: Rect, b: Rect) -> bool {
 const CLEAR_OF: f32 = 4.0;
 
 /// The point of `within` nearest to `from` that is clear of every one of `blocked`.
-fn open_point(within: Rect, from: Point, blocked: &[Rect]) -> Option<Point> {
-    const STEP: f32 = 4.0;
+fn open_point(within: Rect, from: Point, blocked: &[Rect], dp: f32) -> Option<Point> {
+    let step = 4.0 * dp;
+    let clear = CLEAR_OF * dp;
     let free = |p: Point| {
         !blocked.iter().any(|r| {
             Rect {
-                x: r.x - CLEAR_OF,
-                y: r.y - CLEAR_OF,
-                w: r.w + 2.0 * CLEAR_OF,
-                h: r.h + 2.0 * CLEAR_OF,
+                x: r.x - clear,
+                y: r.y - clear,
+                w: r.w + 2.0 * clear,
+                h: r.h + 2.0 * clear,
             }
             .contains_point(p)
         })
     };
     let mut best: Option<(f32, Point)> = None;
-    let mut y = within.y + STEP / 2.0;
+    let mut y = within.y + step / 2.0;
     while y < within.y + within.h {
-        let mut x = within.x + STEP / 2.0;
+        let mut x = within.x + step / 2.0;
         while x < within.x + within.w {
             let p = Point { x, y };
             let d = p.distance(from);
             if free(p) && best.is_none_or(|(near, _)| d < near) {
                 best = Some((d, p));
             }
-            x += STEP;
+            x += step;
         }
-        y += STEP;
+        y += step;
     }
     best.map(|(_, p)| p)
 }
@@ -274,7 +277,6 @@ fn open_point(within: Rect, from: Point, blocked: &[Rect]) -> Option<Point> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Scale;
     use crate::prune::prune;
     use crate::raw::RawTree;
     use crate::refs::RefTable;
@@ -286,11 +288,11 @@ mod tests {
             {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},{}]}}"#,
             nodes.join(",")
         );
-        let tree = RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(&json, 1.0).unwrap();
         let nodes = prune(&tree);
         let drawn = nodes.iter().map(|n| tree.drawn(n.raw)).collect();
         let refs = RefTable::default().assign(&tree, &nodes);
-        let mut r = Rendered::build(nodes, &refs, Header::default());
+        let mut r = Rendered::build(nodes, &refs, Header::default(), tree.dp);
         r.drawn = drawn;
         r
     }

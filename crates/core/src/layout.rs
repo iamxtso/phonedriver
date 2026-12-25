@@ -294,17 +294,18 @@ fn grown(r: Rect, by: f32) -> Rect {
     }
 }
 
-fn nested(a: Rect, b: Rect) -> bool {
-    grown(a, NESTED_PT).contains(b) || grown(b, NESTED_PT).contains(a)
+fn nested(a: Rect, b: Rect, dp: f32) -> bool {
+    let by = NESTED_PT * dp;
+    grown(a, by).contains(b) || grown(b, by).contains(a)
 }
 
 /// The Pixel launcher's search widget lays unnamed 56dp touch targets over its 48dp pill, a tappable image they reach
 /// 4pt above and below (API 37 emulator).
-fn touch_target_on(target: &Element, t: Rect, image: &Element, i: Rect) -> bool {
+fn touch_target_on(target: &Element, t: Rect, image: &Element, i: Rect, dp: f32) -> bool {
     target.label.is_none()
         && image.role == Role::Image
         && image.actions.intersects(Actions::TAP)
-        && grown(i, OVERLAP_PT).contains(t)
+        && grown(i, OVERLAP_PT * dp).contains(t)
 }
 
 fn overlaps(
@@ -314,6 +315,8 @@ fn overlaps(
     found: &mut Vec<(usize, Finding)>,
 ) {
     let r = look.rendered;
+    let dp = r.dp;
+    let overlap_pt = OVERLAP_PT * dp;
     let placed: Vec<(usize, usize)> = (0..r.elements.len())
         .filter(|&i| placed(&r.elements[i]) && !skipped[i])
         .filter_map(|i| Some((i, raws[i]?)))
@@ -329,12 +332,12 @@ fn overlaps(
                 continue;
             };
             let smaller = one.area().min(other.area());
-            if shared.w <= OVERLAP_PT
-                || shared.h <= OVERLAP_PT
+            if shared.w <= overlap_pt
+                || shared.h <= overlap_pt
                 || shared.area() < OVERLAP_PART * smaller
-                || nested(one, other)
-                || touch_target_on(first, one, second, other)
-                || touch_target_on(second, other, first, one)
+                || nested(one, other, dp)
+                || touch_target_on(first, one, second, other, dp)
+                || touch_target_on(second, other, first, one, dp)
                 || around(r, j, i)
                 || look.raw.nodes[a].window != look.raw.nodes[b].window
                 || scroller(look.raw, a, Actions::SCROLL) != scroller(look.raw, b, Actions::SCROLL)
@@ -347,11 +350,11 @@ fn overlaps(
                     kind: Kind::Overlap,
                     r#ref: first.r#ref,
                     line: format!(
-                        "{}: overlaps {} by {:.0}x{:.0}pt",
+                        "{}: overlaps {} by {:.0}x{:.0}dp",
                         r.line(first),
                         r.line(second),
-                        shared.w,
-                        shared.h
+                        shared.w / dp,
+                        shared.h / dp
                     ),
                     fix: None,
                     stock_ratio: None,
@@ -399,8 +402,9 @@ fn past_edge(look: &Look, raw: Option<usize>, e: &Element, screen: Rect) -> Opti
             (left, "the left edge")
         }
     });
-    if past <= PAST_EDGE_PT
-        || e.bounds.w <= PAST_EDGE_PT
+    let edge = PAST_EDGE_PT * look.rendered.dp;
+    if past <= edge
+        || e.bounds.w <= edge
         || scroller(look.raw, i, Actions::SCROLL_LEFT | Actions::SCROLL_RIGHT).is_some()
     {
         return None;
@@ -409,7 +413,10 @@ fn past_edge(look: &Look, raw: Option<usize>, e: &Element, screen: Rect) -> Opti
         look,
         Kind::OffScreen,
         e,
-        format!("{past:.0}pt of it is past {side} of the screen"),
+        format!(
+            "{:.0}dp of it is past {side} of the screen",
+            past / look.rendered.dp
+        ),
         None,
     ))
 }
@@ -634,7 +641,6 @@ fn frozen(look: &Look, e: &Element) -> Option<Finding> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Scale;
     use crate::prune::prune;
     use crate::refs::RefTable;
     use crate::render::{DeviceLine, Header, Orientation};
@@ -653,7 +659,7 @@ mod tests {
     }
 
     fn made(json: &str) -> (Rendered, RawTree) {
-        let tree = RawTree::from_android_json(json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(json, 1.0).unwrap();
         let pruned = prune(&tree);
         let refs = RefTable::default().assign(&tree, &pruned);
         let header = Header {
@@ -662,12 +668,13 @@ mod tests {
                 model: "Fake".into(),
                 os: "Fake 1".into(),
                 screen: Size { w: W, h: H },
+                dp: 1.0,
                 orientation: Orientation::Portrait,
                 notice: None,
             }),
             ..Header::default()
         };
-        (Rendered::build(pruned, &refs, header), tree)
+        (Rendered::build(pruned, &refs, header, tree.dp), tree)
     }
 
     fn node(

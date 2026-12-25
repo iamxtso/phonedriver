@@ -16,7 +16,14 @@ const SAME: f32 = 1.5;
 
 /// Whichever of `controls` stands in the row with the text `row`, all as indices of `nodes`. `None` also when the
 /// page does not tell for certain: another row's control is worse than none.
-pub(super) fn control_in_row(nodes: &[RawNode], controls: &[usize], row: &str) -> Option<usize> {
+pub(super) fn control_in_row(
+    nodes: &[RawNode],
+    controls: &[usize],
+    row: &str,
+    dp: f32,
+) -> Option<usize> {
+    let same = SAME * dp;
+    let apart = APART * dp;
     let row = fold(row);
     let says = |i: usize| nodes[i].label.as_deref().or(nodes[i].value.as_deref());
     let mut holds = vec![false; nodes.len()];
@@ -55,7 +62,7 @@ pub(super) fn control_in_row(nodes: &[RawNode], controls: &[usize], row: &str) -
         let box_of = |i: usize| nodes[i].bounds;
         let beside = (0..nodes.len()).filter(|&i| {
             let (a, b) = (box_of(i), box_of(top));
-            let row = (a.x - b.x).abs() < SAME && (a.w - b.w).abs() < SAME;
+            let row = (a.x - b.x).abs() < same && (a.w - b.w).abs() < same;
             i != top && nodes[i].parent == nodes[top].parent && row && b.h < 2.0 * a.h
         });
         let boxed = inside.len() == 1 && beside.count() > 1;
@@ -95,10 +102,10 @@ pub(super) fn control_in_row(nodes: &[RawNode], controls: &[usize], row: &str) -
         let (least, most) = (inner.clone().reduce(f32::min), inner.reduce(f32::max));
         let alike = |i: usize| {
             let (a, b) = (nodes[at].bounds, bounds(i));
-            (a.x - b.x).abs() < SAME && (a.h - b.h).abs() < SAME
+            (a.x - b.x).abs() < same && (a.h - b.h).abs() < same
         };
         let fits = match (between, least, most) {
-            (Some(rows), Some(least), Some(most)) if rows - least >= APART => {
+            (Some(rows), Some(least), Some(most)) if rows - least >= apart => {
                 most < (rows + least) / 2.0
             }
             // The gaps tell nothing: a second line drawn as the row's own text can be the next row's.
@@ -432,7 +439,7 @@ mod tests {
             let (nodes, own) = page(kind, &rows, lines);
             let buttons: Vec<usize> = own.iter().flatten().copied().collect();
             for (n, own) in own.iter().enumerate() {
-                let found = control_in_row(&nodes, &buttons, &format!("Person {n}"));
+                let found = control_in_row(&nodes, &buttons, &format!("Person {n}"), 1.0);
                 prop_assert!(found.is_none() || found == *own, "row {n}: {found:?}, not {own:?}");
                 if rows.iter().all(|has| *has) && rows.len() > 1 {
                     prop_assert_eq!(found, *own);

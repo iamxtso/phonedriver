@@ -2,7 +2,7 @@
 source: crates/core/src/render.rs
 expression: text
 ---
-device android:emulator-5554 · Pixel 9 · Android 17 · 360x800pt · portrait
+device android:emulator-5554 · Pixel 9 · Android 17 · 360x800px · portrait
 app com.android.settings (Settings)
 @e1 heading "List"
 @e2 group scrollable↓

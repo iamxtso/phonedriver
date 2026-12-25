@@ -84,13 +84,14 @@ impl Actor {
             }
             shot => shot?,
         };
-        let screen_w = self.device()?.info().screen.w;
+        let info = self.device()?.info().clone();
+        let screen = info.screen;
+        let dp = info.dp();
         let mut png = image.bytes;
         let mut debug = Vec::new();
         if p.annotate {
-            let density_dpi = 160.0 * (f64::from(image.width) / f64::from(screen_w));
             let tuning = crate::screen::Params::from_json(&Value::Object(p.tuning.clone()));
-            let annotated = crate::screen::annotate(&png, &tuning, density_dpi, p.debug)
+            let annotated = crate::screen::annotate(&png, &tuning, screen, dp, p.debug)
                 .map_err(|detail| Error::Refused { detail })?;
             png = annotated.png;
             debug = annotated

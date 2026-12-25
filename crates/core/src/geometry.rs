@@ -1,20 +1,20 @@
 use serde::{Deserialize, Serialize};
 
-/// A position in logical points (iOS points, Android dp), origin top-left.
+/// A position in the device's canonical coordinate space (Android physical pixels, iOS points), origin top-left.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub x: f32,
     pub y: f32,
 }
 
-/// A width and height in logical points.
+/// A width and height in the device's canonical coordinate space.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Size {
     pub w: f32,
     pub h: f32,
 }
 
-/// An axis-aligned rectangle in logical points.
+/// An axis-aligned rectangle in the device's canonical coordinate space.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     pub x: f32,
@@ -81,34 +81,5 @@ impl Rect {
 impl Point {
     pub fn distance(&self, other: Point) -> f32 {
         ((self.x - other.x).powi(2) + (self.y - other.y).powi(2)).sqrt()
-    }
-}
-
-/// Conversion between logical points and device units.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Scale {
-    /// Device pixels per logical point.
-    pub density: f32,
-}
-
-impl Scale {
-    pub fn to_device(&self, p: Point) -> Point {
-        Point {
-            x: p.x * self.density,
-            y: p.y * self.density,
-        }
-    }
-
-    pub fn to_points(&self, p: Point) -> Point {
-        Point {
-            x: p.x / self.density,
-            y: p.y / self.density,
-        }
-    }
-
-    /// iOS HID digitizer coordinates: 0..=65535 across the screen on each axis.
-    pub fn to_hid(&self, p: Point, screen: Size) -> (u16, u16) {
-        let axis = |v: f32, max: f32| ((v / max).clamp(0.0, 1.0) * 65535.0).round() as u16;
-        (axis(p.x, screen.w), axis(p.y, screen.h))
     }
 }

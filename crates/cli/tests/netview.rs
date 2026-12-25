@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::FakeDevice;
 use serde_json::{Value, json};
@@ -32,7 +31,7 @@ fn screen() -> RawTree {
         r#"{"windows":[{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}],"nodes":[
         {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"},
         {"p":0,"w":1,"cls":"android.widget.Button","text":"Connect","b":[0,100,360,160],"f":"vVe","a":["tap"]}]}"#,
-        Scale { density: 1.0 },
+        1.0,
     )
     .unwrap()
 }

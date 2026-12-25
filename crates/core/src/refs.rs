@@ -36,7 +36,7 @@ struct Seen {
 }
 
 /// The center or a corner stayed: a text as wide as its words grows or shrinks from the edge it is anchored to.
-fn stayed(before: Rect, now: Rect) -> bool {
+fn stayed(before: Rect, now: Rect, dp: f32) -> bool {
     let corners = |b: Rect| {
         [
             b.center(),
@@ -58,7 +58,7 @@ fn stayed(before: Rect, now: Rect) -> bool {
     corners(before)
         .iter()
         .zip(corners(now))
-        .any(|(a, b)| a.distance(b) < SAME_PLACE_PT)
+        .any(|(a, b)| a.distance(b) < SAME_PLACE_PT * dp)
 }
 
 fn in_list(nodes: &[Node], i: usize) -> bool {
@@ -176,8 +176,8 @@ fn nearest(
 }
 
 /// The first element of `retired` at `center` that no ref of this read took.
-fn within(retired: &[Seen], taken: &HashSet<Ref>, j: usize, center: Point) -> bool {
-    retired[j].center.distance(center) < SAME_PLACE_PT && !taken.contains(&retired[j].r)
+fn within(retired: &[Seen], taken: &HashSet<Ref>, j: usize, center: Point, dp: f32) -> bool {
+    retired[j].center.distance(center) < SAME_PLACE_PT * dp && !taken.contains(&retired[j].r)
 }
 
 /// Assigns session-stable refs to pruned nodes (architecture 4.3).
@@ -223,6 +223,7 @@ impl RefTable {
 
     /// One ref per node, matched against the previous call's nodes.
     pub fn assign(&mut self, tree: &RawTree, nodes: &[Node]) -> Vec<Ref> {
+        let dp = tree.dp;
         let keys: Vec<StructuralKey> = nodes
             .iter()
             .map(|n| StructuralKey {
@@ -269,7 +270,7 @@ impl RefTable {
                 continue;
             };
             let prev = &self.last[j];
-            let same_place = stayed(prev.bounds, n.bounds);
+            let same_place = stayed(prev.bounds, n.bounds, dp);
             // A list recycles one view for many items, so an item at the old place with another label is another
             // item; elsewhere a new label at the old place is the same element changing (a counter, a clock).
             let continuous = prev.key.label == n.label || (same_place && !in_list(nodes, i));
@@ -378,13 +379,13 @@ impl RefTable {
                 let q = (n.role, n.label.as_deref(), n.id.is_some());
                 let found = match slots.under(indexed, q, |s| labeled_of(s)) {
                     Some(bucket) => bucket.iter().map(|j| *j as usize).find(|&j| {
-                        !claimed[j] && self.last[j].center.distance(center) < SAME_PLACE_PT
+                        !claimed[j] && self.last[j].center.distance(center) < SAME_PLACE_PT * dp
                     }),
                     None => (0..self.last.len()).find(|&j| {
                         let s = &self.last[j];
                         !claimed[j]
                             && labeled_of(s) == q
-                            && s.center.distance(center) < SAME_PLACE_PT
+                            && s.center.distance(center) < SAME_PLACE_PT * dp
                     }),
                 };
                 if let Some(j) = found {
@@ -408,9 +409,10 @@ impl RefTable {
                     Some(bucket) => bucket
                         .iter()
                         .map(|j| *j as usize)
-                        .find(|&j| within(&self.retired, &taken, j, center)),
+                        .find(|&j| within(&self.retired, &taken, j, center, dp)),
                     None => (0..self.retired.len()).find(|&j| {
-                        self.retired[j].key == keys[i] && within(&self.retired, &taken, j, center)
+                        self.retired[j].key == keys[i]
+                            && within(&self.retired, &taken, j, center, dp)
                     }),
                 };
                 if let Some(j) = found {
@@ -432,10 +434,10 @@ impl RefTable {
                     Some(bucket) => bucket
                         .iter()
                         .map(|j| *j as usize)
-                        .find(|&j| within(&self.retired, &taken, j, center)),
+                        .find(|&j| within(&self.retired, &taken, j, center, dp)),
                     None => (0..self.retired.len()).find(|&j| {
                         flat_of(&self.retired[j].key) == q
-                            && within(&self.retired, &taken, j, center)
+                            && within(&self.retired, &taken, j, center, dp)
                     }),
                 };
                 if let Some(j) = found {
@@ -629,7 +631,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::geometry::Scale;
     use crate::prune::prune;
     use crate::raw::RawTree;
     use crate::render::Header;
@@ -650,7 +651,7 @@ mod tests {
             ));
         }
         let json = format!(r#"{{"windows":[],"nodes":[{}]}}"#, nodes.join(","));
-        RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(&json, 1.0).unwrap()
     }
 
     fn refs(table: &mut RefTable, tree: &RawTree) -> Vec<String> {
@@ -664,7 +665,7 @@ mod tests {
     fn screen_of(table: &mut RefTable, tree: &RawTree) -> Rendered {
         let nodes = prune(tree);
         let refs = table.assign(tree, &nodes);
-        Rendered::build(nodes, &refs, Header::default())
+        Rendered::build(nodes, &refs, Header::default(), tree.dp)
     }
 
     /// A read and the screen drawn from it, the way the daemon draws them (`actor::ops::rendered`), with the table
@@ -673,7 +674,7 @@ mod tests {
         let density = serde_json::from_str::<serde_json::Value>(json).unwrap()["density"]
             .as_f64()
             .unwrap() as f32;
-        let tree = RawTree::from_android_json(json, Scale { density }).unwrap();
+        let tree = RawTree::from_android_json(json, density).unwrap();
         let mut table = RefTable::default();
         let screen = screen_of(&mut table, &tree);
         (table, screen, tree)
@@ -702,7 +703,7 @@ mod tests {
             id(hold),
             id(quiet)
         );
-        RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(&json, 1.0).unwrap()
     }
 
     #[test]
@@ -737,7 +738,7 @@ mod tests {
         }
         RawTree::from_android_json(
             &format!(r#"{{"windows":[],"nodes":[{}]}}"#, nodes.join(",")),
-            Scale { density: 1.0 },
+            1.0,
         )
         .unwrap()
     }

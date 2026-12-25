@@ -71,15 +71,15 @@ fn apart(a: &Item, b: &Item) -> f32 {
 }
 
 /// Which element of the other build an element is taken to be, from the surest sign to the weakest.
-const PAIRS: [fn(&Item, &Item) -> bool; 4] = [
-    |a, b| a.role == b.role && a.text == b.text && a.id == b.id,
-    |a, b| a.role == b.role && a.text == b.text,
-    |a, b| a.id.is_some() && a.id == b.id,
-    |a, b| a.role == b.role && apart(a, b) <= SAME_PLACE,
+const PAIRS: [fn(&Item, &Item, f32) -> bool; 4] = [
+    |a, b, _| a.role == b.role && a.text == b.text && a.id == b.id,
+    |a, b, _| a.role == b.role && a.text == b.text,
+    |a, b, _| a.id.is_some() && a.id == b.id,
+    |a, b, dp| a.role == b.role && apart(a, b) <= SAME_PLACE * dp,
 ];
 
 /// What the new screen says differently from the old one.
-pub fn wording(old: &[Item], new: &[Item]) -> Vec<Wording> {
+pub fn wording(old: &[Item], new: &[Item], dp: f32) -> Vec<Wording> {
     let mut alone = (vec![true; old.len()], vec![true; new.len()]);
     let mut changed = Vec::new();
     for fits in PAIRS {
@@ -90,7 +90,7 @@ pub fn wording(old: &[Item], new: &[Item]) -> Vec<Wording> {
             let Some((j, b)) = new
                 .iter()
                 .enumerate()
-                .filter(|(j, b)| alone.1[*j] && fits(a, b))
+                .filter(|(j, b)| alone.1[*j] && fits(a, b, dp))
                 .min_by(|x, y| apart(a, x.1).total_cmp(&apart(a, y.1)))
             else {
                 continue;

@@ -199,13 +199,13 @@ pub fn parse_region(r: &str) -> Result<[f32; 4], Failure> {
         .collect::<Result<_, _>>()
         .map_err(|_| {
             local(format!(
-                "--region is `x,y,width,height` in points, not {r:?}"
+                "--region is `x,y,width,height` in screen coordinates (Android physical pixels, iOS points), not {r:?}"
             ))
         })?;
     match parts.as_slice() {
         [x, y, w, h] if *w > 0.0 && *h > 0.0 => Ok([*x, *y, *w, *h]),
         _ => Err(local(format!(
-            "--region is `x,y,width,height` in points, not {r:?}"
+            "--region is `x,y,width,height` in screen coordinates (Android physical pixels, iOS points), not {r:?}"
         ))),
     }
 }

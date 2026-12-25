@@ -38,9 +38,15 @@ impl Finding {
 /// One finding for each problem on the screen, in screen order.
 pub fn audit(r: &Rendered) -> Vec<Finding> {
     let device = r.header.device.as_ref();
+    let android = device.is_some_and(|d| d.id.starts_with("android:"));
     let target = match device {
-        Some(d) if d.id.starts_with("android:") => ANDROID_TARGET,
-        _ => IOS_TARGET,
+        Some(_) if android => ANDROID_TARGET * r.dp,
+        _ => IOS_TARGET * r.dp,
+    };
+    let (scale, unit) = if android {
+        (r.dp.max(1.0), "dp")
+    } else {
+        (1.0, "pt")
     };
     let screen = device.map(|d| Rect {
         x: 0.0,
@@ -64,10 +70,12 @@ pub fn audit(r: &Rendered) -> Vec<Finding> {
         {
             out.push(Finding::SmallTarget(
                 format!(
-                    "{}: {:.0}x{:.0}pt, under {target:.0}x{target:.0}pt",
+                    "{}: {:.0}x{:.0}{unit}, under {:.0}x{:.0}{unit}",
                     r.line(e),
-                    e.bounds.w,
-                    e.bounds.h
+                    e.bounds.w / scale,
+                    e.bounds.h / scale,
+                    target / scale,
+                    target / scale
                 ),
                 i,
             ));

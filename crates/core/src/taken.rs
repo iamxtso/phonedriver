@@ -192,7 +192,7 @@ pub fn over_front(tree: &RawTree, screen: Size) -> Option<Cover> {
 fn is_caret_handle(tree: &RawTree, w: &RawWindow) -> bool {
     w.package.is_none()
         && w.kind == "application"
-        && w.bounds.w.max(w.bounds.h) <= 48.0
+        && w.bounds.w.max(w.bounds.h) <= 48.0 * tree.dp
         && !tree.nodes.iter().any(|n| n.window == w.id)
 }
 
@@ -360,12 +360,11 @@ fn empty_side_strip(tree: &RawTree, w: &RawWindow, screen: Size) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Scale;
 
     const PHONE: Size = Size { w: 360.0, h: 800.0 };
 
     fn android(json: &str) -> RawTree {
-        RawTree::from_android_json(json, Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(json, 1.0).unwrap()
     }
 
     fn call_buttons(window: i32, parent: i32) -> String {

@@ -6,7 +6,6 @@ use phonedriver::daemon::trace::TraceOptions;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::sight::{Made, Sight};
 use phonedriver_core::testing::{Call, FakeDevice, FakeSight};
@@ -45,7 +44,7 @@ fn screen(package: &str) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.Button","desc":"Open","b":[0,360,100,408],"f":"vVe","a":["tap"]}},
         {{"p":0,"w":1,"cls":"android.widget.Button","desc":"Pay","b":[0,420,360,468],"f":"vVe","a":["tap"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn made(widget: &str, line: u32, parent: Option<usize>) -> Made {

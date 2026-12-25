@@ -28,7 +28,7 @@ fn rendered(wire: &Value) -> (String, Vec<String>, bool) {
     let refs = RefTable::default().assign(&tree, &nodes);
     let windows = tree.windows.iter().map(|w| w.kind.clone()).collect();
     let keyboard = tree.nodes.iter().any(|n| n.role == Role::Keyboard);
-    let text = Rendered::build(nodes, &refs, Header::default())
+    let text = Rendered::build(nodes, &refs, Header::default(), tree.dp)
         .text(&Filters::default())
         .unwrap();
     (without_refs(&text), windows, keyboard)

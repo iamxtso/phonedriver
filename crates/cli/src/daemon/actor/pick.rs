@@ -58,12 +58,14 @@ struct Column {
     reach: u32,
     /// The bottom of the screen.
     bottom: f32,
+    dp: f32,
 }
 
 fn wheel_column(now: &Rendered, e: &Element) -> Column {
+    let dp = now.dp;
     let reach = ROWS
         .iter()
-        .take_while(|r| **r + ROWS[0] / 2.0 <= e.bounds.h / 2.0)
+        .take_while(|r| (**r + ROWS[0] / 2.0) * dp <= e.bounds.h / 2.0)
         .count()
         .max(1) as u32;
     Column {
@@ -76,18 +78,22 @@ fn wheel_column(now: &Rendered, e: &Element) -> Column {
             .device
             .as_ref()
             .map_or(e.bounds.y + e.bounds.h, |d| d.screen.h),
+        dp,
     }
 }
 
 /// A drag that turns the wheel `rows` the way `forward` says, as far as the screen leaves room for.
 fn wheel_drag(c: Column, forward: bool, rows: u32) -> Action {
-    let from = c.middle.y + if forward { DRAG_START } else { -DRAG_START };
+    let dp = c.dp;
+    let start = DRAG_START * dp;
+    let edge = DRAG_EDGE * dp;
+    let from = c.middle.y + if forward { start } else { -start };
     let room = if forward {
-        from - DRAG_EDGE
+        from - edge
     } else {
-        c.bottom - DRAG_EDGE - from
+        c.bottom - edge - from
     };
-    let length = (rows as f32 * ROW_DRAG).min(room.max(0.0));
+    let length = (rows as f32 * ROW_DRAG * dp).min(room.max(0.0));
     let to = if forward {
         from - length
     } else {

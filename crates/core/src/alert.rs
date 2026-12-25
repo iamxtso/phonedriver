@@ -48,7 +48,7 @@ pub struct AlertLine {
     pub crash: bool,
 }
 
-/// The alerts of `tree`, topmost first. `screen` is the display size in points. A window of kind `alert` is one
+/// The alerts of `tree`, topmost first. `screen` is the display size in canonical units. A window of kind `alert` is one
 /// already (the iOS runner marks SpringBoard's alerts so).
 pub fn find(tree: &RawTree, screen: Size) -> Vec<(i32, AlertLine)> {
     tree.windows
@@ -126,12 +126,14 @@ fn title(tree: &RawTree, window: i32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Scale;
 
-    const PHONE: Size = Size { w: 411.4, h: 923.4 };
+    const PHONE: Size = Size {
+        w: 1080.0,
+        h: 2400.0,
+    };
 
     fn android(json: &str) -> RawTree {
-        RawTree::from_android_json(json, Scale { density: 2.625 }).unwrap()
+        RawTree::from_android_json(json, 2.625).unwrap()
     }
 
     #[test]

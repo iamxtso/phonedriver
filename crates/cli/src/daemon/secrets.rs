@@ -450,7 +450,7 @@ mod tests {
             &format!(
                 r#"{{"windows":[],"nodes":[{{"p":-1,"w":1,"cls":"android.widget.EditText","text":"{whole}","b":[0,0,100,40],"f":"vVeE"}}]}}"#
             ),
-            phonedriver_core::geometry::Scale { density: 1.0 },
+            1.0,
         )
         .unwrap();
         assert_eq!(

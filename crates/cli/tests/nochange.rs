@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::FrameRef;
-use phonedriver_core::geometry::{Rect, Scale};
+use phonedriver_core::geometry::Rect;
 use phonedriver_core::motion::{Cells, Picture};
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::FakeDevice;
@@ -78,7 +78,7 @@ fn screen(extra: &[String], system: Option<&str>) -> RawTree {
         windows.join(","),
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn setup_on(first: RawTree, id: String) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {

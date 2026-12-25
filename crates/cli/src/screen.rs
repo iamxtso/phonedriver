@@ -1,6 +1,7 @@
 //! `android screen capture --annotate` / `screen resolve`: the same visual detection (`phonedriver-vision`), numbered
 //! boxes, metadata and substitution the Android CLI uses.
 
+use phonedriver_core::geometry::Size;
 use phonedriver_vision::{
     DetectionConfig, DistanceMetric, FeatureAlgorithm, ImageView, PixelFormat,
 };
@@ -239,6 +240,7 @@ fn encode_rgba(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
     let mut encoder = png::Encoder::new(&mut out, w as u32, h as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
     encoder
         .write_header()
         .and_then(|mut wr| wr.write_image_data(&rgba))
@@ -251,6 +253,7 @@ fn encode_rgb(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
     let mut encoder = png::Encoder::new(&mut out, w as u32, h as u32);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
     encoder
         .write_header()
         .and_then(|mut wr| wr.write_image_data(rgb))
@@ -284,23 +287,81 @@ fn feature_json(marks: &[Mark]) -> Value {
     )
 }
 
+fn downscale(canvas: &Canvas, w: usize, h: usize) -> Canvas {
+    if w == canvas.w && h == canvas.h {
+        return Canvas {
+            w,
+            h,
+            rgb: canvas.rgb.clone(),
+        };
+    }
+    let span = |src: usize, out: usize| -> Vec<(usize, usize)> {
+        (0..out)
+            .map(|o| {
+                let a = o * src / out;
+                (a, ((o + 1) * src).div_ceil(out).max(a + 1).min(src))
+            })
+            .collect()
+    };
+    let columns = span(canvas.w, w);
+    let rows = span(canvas.h, h);
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for (y0, y1) in rows {
+        for &(x0, x1) in &columns {
+            let mut sum = [0u32; 3];
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = (y * canvas.w + x) * 3;
+                    for (c, total) in sum.iter_mut().enumerate() {
+                        *total += u32::from(canvas.rgb[i + c]);
+                    }
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u32;
+            for total in sum {
+                rgb.push((total / n) as u8);
+            }
+        }
+    }
+    Canvas { w, h, rgb }
+}
+
+fn scale_marks(marks: &[Mark], sx: f64, sy: f64) -> Vec<Mark> {
+    marks
+        .iter()
+        .map(|m| Mark {
+            label: m.label,
+            l: (m.l as f64 * sx).round() as i64,
+            t: (m.t as f64 * sy).round() as i64,
+            r: ((m.r as f64 * sx).round() as i64).max((m.l as f64 * sx).round() as i64 + 1),
+            b: ((m.b as f64 * sy).round() as i64).max((m.t as f64 * sy).round() as i64 + 1),
+        })
+        .collect()
+}
+
 /// Detects the UI features of the screenshot `png` the way `android screen capture --annotate` does (the
 /// `phonedriver-vision` port of its detection pipeline), draws their numbered boxes in magenta and appends the box
 /// metadata after the PNG's `IEND`. With `debug`, also returns the intermediate images `--debug` writes.
 pub fn annotate(
     png: &[u8],
     params: &Params,
-    density_dpi: f64,
+    screen: Size,
+    dp: f32,
     debug: bool,
 ) -> Result<Annotated, String> {
     let canvas = decode(png).map_err(|_| {
         "Error when capturing screen: unable to decode the screenshot as a PNG".to_string()
     })?;
+    let point_w = ((screen.w / dp).round() as usize).max(1);
+    let point_h = ((screen.h / dp).round() as usize).max(1);
+    let small = downscale(&canvas, point_w, point_h);
+    let scale_x = canvas.w as f64 / small.w as f64;
+    let scale_y = canvas.h as f64 / small.h as f64;
     let config = DetectionConfig {
         canny_blur_radius: 1,
         canny_thresh_low: params.canny_thresh_low,
         canny_thresh_high: params.canny_thresh_high,
-        density_dpi,
+        density_dpi: 160.0,
         min_shape_area_dp: params.min_shape_area_dp,
         min_rectangularity: params.min_rectangularity,
         min_circularity: params.min_circularity,
@@ -310,33 +371,58 @@ pub fn annotate(
         parent_area_dp: params.parent_area_dp,
     };
     let image = ImageView {
-        width: canvas.w,
-        height: canvas.h,
-        stride: canvas.w * 3,
+        width: small.w,
+        height: small.h,
+        stride: small.w * 3,
         format: PixelFormat::Rgb8,
-        data: &canvas.rgb,
+        data: &small.rgb,
     };
     let regions = phonedriver_vision::detect(image, &config).map_err(|e| e.to_string())?;
-    let marks = marks_of(&regions);
+    let marks = scale_marks(&marks_of(&regions), scale_x, scale_y);
     let mut debug_files = Vec::new();
     if debug {
-        let raw = encode_rgba(canvas.w, canvas.h, &canvas.rgb)?;
-        let contours =
-            phonedriver_vision::diagnostics::contours(image, &config).map_err(|e| e.to_string())?;
-        let contours_png = draw_contours(&canvas, &contours)?;
-        let polygons = phonedriver_vision::diagnostics::polygon_stage(image, &config)
-            .map_err(|e| e.to_string())?;
-        let features = phonedriver_vision::diagnostics::polygon_features(image, &config)
-            .map_err(|e| e.to_string())?;
-        let shapes_png = draw_polygons(&canvas, &polygons, &features)?;
-        let all_config = DetectionConfig {
-            parent_area_dp: 0.0,
-            ..config.clone()
-        };
-        let all_regions =
-            phonedriver_vision::detect(image, &all_config).map_err(|e| e.to_string())?;
-        let all_marks = marks_of(&all_regions);
-        let all_features_png = draw_annotated(&canvas, &all_marks)?;
+        let scale = scale_x.max(scale_y);
+        let (png, raw, contours_png, shapes_png, all_features_png) = std::thread::scope(|scope| {
+            let final_png = scope.spawn(|| draw_regions(&canvas, &marks, scale));
+            let raw = scope.spawn(|| encode_rgba(small.w, small.h, &small.rgb));
+            let contours_png = scope.spawn(|| {
+                let contours = phonedriver_vision::diagnostics::contours(image, &config)
+                    .map_err(|e| e.to_string())?;
+                draw_contours(&small, &contours)
+            });
+            let shapes_png = scope.spawn(|| {
+                let polygons = phonedriver_vision::diagnostics::polygon_stage(image, &config)
+                    .map_err(|e| e.to_string())?;
+                let features = phonedriver_vision::diagnostics::polygon_features(image, &config)
+                    .map_err(|e| e.to_string())?;
+                draw_polygons(&small, &polygons, &features)
+            });
+            let all_features_png = scope.spawn(|| {
+                let all_config = DetectionConfig {
+                    parent_area_dp: 0.0,
+                    ..config.clone()
+                };
+                let all_regions =
+                    phonedriver_vision::detect(image, &all_config).map_err(|e| e.to_string())?;
+                draw_annotated(&small, &marks_of(&all_regions))
+            });
+            let joined = |r: std::thread::ScopedJoinHandle<'_, Result<Vec<u8>, String>>| {
+                r.join()
+                    .unwrap_or_else(|_| Err("the debug task failed".into()))
+            };
+            (
+                joined(final_png),
+                joined(raw),
+                joined(contours_png),
+                joined(shapes_png),
+                joined(all_features_png),
+            )
+        });
+        let png = png?;
+        let raw = raw?;
+        let contours_png = contours_png?;
+        let shapes_png = shapes_png?;
+        let all_features_png = all_features_png?;
         debug_files = vec![
             DebugFile {
                 name: "screenshot.png",
@@ -359,9 +445,14 @@ pub fn annotate(
                 png: all_features_png,
             },
         ];
+        return Ok(Annotated {
+            png,
+            debug: debug_files,
+        });
     }
+    let _ = debug_files;
     Ok(Annotated {
-        png: draw_regions(&canvas, &marks)?,
+        png: draw_regions(&canvas, &marks, scale_x.max(scale_y))?,
         debug: debug_files,
     })
 }
@@ -380,26 +471,26 @@ fn marks_of(regions: &[phonedriver_vision::VisualRegion]) -> Vec<Mark> {
 }
 
 fn draw_annotated(canvas: &Canvas, marks: &[Mark]) -> Result<Vec<u8>, String> {
+    draw_annotated_scaled(canvas, marks, 1.0)
+}
+
+fn draw_annotated_scaled(canvas: &Canvas, marks: &[Mark], scale: f64) -> Result<Vec<u8>, String> {
     let mut canvas = Canvas {
         w: canvas.w,
         h: canvas.h,
         rgb: canvas.rgb.clone(),
     };
+    let lift = (LABEL_LIFT as f64 * scale).round() as i64;
+    let digits = ((DIGIT_SCALE as f64 * scale).round() as usize).max(1);
     for m in marks {
         canvas.draw_rect(m.l, m.t, m.r, m.b, ANNOTATION);
-        canvas.draw_number(
-            m.l,
-            (m.t - LABEL_LIFT).max(0),
-            m.label,
-            ANNOTATION,
-            DIGIT_SCALE,
-        );
+        canvas.draw_number(m.l, (m.t - lift).max(0), m.label, ANNOTATION, digits);
     }
     encode_rgba(canvas.w, canvas.h, &canvas.rgb)
 }
 
-fn draw_regions(canvas: &Canvas, marks: &[Mark]) -> Result<Vec<u8>, String> {
-    let mut out = draw_annotated(canvas, marks)?;
+fn draw_regions(canvas: &Canvas, marks: &[Mark], scale: f64) -> Result<Vec<u8>, String> {
+    let mut out = draw_annotated_scaled(canvas, marks, scale)?;
     out.extend_from_slice(
         serde_json::to_string(&feature_json(marks))
             .unwrap()
@@ -530,7 +621,7 @@ mod tests {
                 b: 5,
             },
         ];
-        let annotated = draw_regions(&canvas, &marks).unwrap();
+        let annotated = draw_regions(&canvas, &marks, 1.0).unwrap();
         let features = feature_data(&annotated).unwrap();
         assert_eq!(features, vec![(0, 13, 6), (12, 2, 2)]);
         assert_eq!(

@@ -500,7 +500,7 @@ impl CoreDevice {
             stream_error("display info", "the device named no display of its own")
         })?;
         let turn = Arc::new(AtomicU8::new(shown.turn));
-        let store = Arc::new(FrameStore::new(shown.scale));
+        let store = Arc::new(FrameStore::new(shown.scale, 1.0));
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
         let (ended_tx, ended) = watch::channel(false);
         let (datagrams, queue) = mpsc::channel::<Vec<u8>>(DATAGRAM_QUEUE);

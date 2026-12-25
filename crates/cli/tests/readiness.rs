@@ -9,7 +9,7 @@ use std::time::Duration;
 use fakes::{OneDevice, tree};
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::FrameRef;
-use phonedriver_core::geometry::{Rect, Scale};
+use phonedriver_core::geometry::Rect;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::FakeDevice;
 use serde_json::{Value, json};
@@ -147,7 +147,7 @@ fn screen(nodes: &[String]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn button(label: &str, top: i32) -> String {

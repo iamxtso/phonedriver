@@ -18,6 +18,7 @@ pub struct Pixels {
     pub h: u32,
     pub rgb: Vec<u8>,
     pub per_point: f32,
+    pub dp: f32,
 }
 
 impl Pixels {

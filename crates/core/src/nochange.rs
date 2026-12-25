@@ -136,8 +136,8 @@ pub struct Tap {
 }
 
 /// Change smaller than the settle's first change is noise: a caret is 96 pt².
-fn noise() -> f32 {
-    Config::action().first_change_area
+fn noise(dp: f32) -> f32 {
+    Config::action().first_change_area * dp * dp
 }
 
 /// The reason a tap that changed nothing the tree shows had no effect, from the tree after the tap and what the
@@ -163,7 +163,7 @@ pub fn explain(
         let by = rendered
             .elements
             .iter()
-            .filter(|c| same(c.bounds, cover) && c.r#ref != e.r#ref)
+            .filter(|c| same(c.bounds, cover, rendered.dp) && c.r#ref != e.r#ref)
             .min_by(|a, b| a.bounds.area().total_cmp(&b.bounds.area()))?;
         return Some(NoChange::Covered {
             by: by.r#ref,
@@ -176,10 +176,11 @@ pub fn explain(
             .filter(|&i| line(tree, i).any(|j| j == pane))
             .filter_map(|i| {
                 let n = &tree.nodes[i];
-                rendered
-                    .elements
-                    .iter()
-                    .find(|c| c.r#ref != e.r#ref && same(c.bounds, n.bounds) && c.label == n.label)
+                rendered.elements.iter().find(|c| {
+                    c.r#ref != e.r#ref
+                        && same(c.bounds, n.bounds, rendered.dp)
+                        && c.label == n.label
+                })
             })
             .next()?;
         return Some(NoChange::Covered {
@@ -198,16 +199,16 @@ pub fn explain(
         return Some(NoChange::NoTap { r#ref: e.r#ref });
     }
     let d = drawn(e.bounds)?;
-    if d.outside_ever > noise() || d.inside_quiet < Config::action().quiet {
+    if d.outside_ever > noise(rendered.dp) || d.inside_quiet < Config::action().quiet {
         return None;
     }
-    if d.inside_now > noise() {
+    if d.inside_now > noise(rendered.dp) {
         return (tap.reply == Reply::Undescribed).then_some(NoChange::Drew {
             r#ref: e.r#ref,
             area_pt2: d.inside_now,
         });
     }
-    (d.inside_ever > noise()).then_some(NoChange::Pressed)
+    (d.inside_ever > noise(rendered.dp)).then_some(NoChange::Pressed)
 }
 
 /// Whether a tap went to an element the app made tappable and enabled: its target, or else the smallest element
@@ -237,7 +238,7 @@ pub fn only_the_press(
     };
     found
         .and_then(|i| drawn(rendered.elements[i].bounds))
-        .is_some_and(|d| d.outside_ever <= noise() && d.inside_ever > noise())
+        .is_some_and(|d| d.outside_ever <= noise(rendered.dp) && d.inside_ever > noise(rendered.dp))
 }
 
 /// The smallest element on the screen whose frame holds `at`.
@@ -256,11 +257,11 @@ fn holds(r: Rect, at: Point) -> bool {
     at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h
 }
 
-fn same(a: Rect, b: Rect) -> bool {
-    (a.x - b.x).abs() < 1.0
-        && (a.y - b.y).abs() < 1.0
-        && (a.w - b.w).abs() < 1.0
-        && (a.h - b.h).abs() < 1.0
+fn same(a: Rect, b: Rect, dp: f32) -> bool {
+    (a.x - b.x).abs() < dp
+        && (a.y - b.y).abs() < dp
+        && (a.w - b.w).abs() < dp
+        && (a.h - b.h).abs() < dp
 }
 
 /// Android's dialog for an app that does not answer input: "Testbed isn't responding".
@@ -291,10 +292,10 @@ fn covered(tree: &RawTree, target: Rect, at: Point) -> Option<Rect> {
         .max()?
         .last()?
         .1;
-    let on_target = |i: usize| line(tree, i).any(|j| same(tree.nodes[j].bounds, target));
+    let on_target = |i: usize| line(tree, i).any(|j| same(tree.nodes[j].bounds, target, tree.dp));
     let holds_target = |i: usize| {
         (0..tree.nodes.len())
-            .filter(|&j| same(tree.nodes[j].bounds, target))
+            .filter(|&j| same(tree.nodes[j].bounds, target, tree.dp))
             .any(|j| line(tree, j).any(|k| k == i))
     };
     if on_target(hit) || holds_target(hit) {
@@ -335,7 +336,7 @@ fn panel_over(tree: &RawTree, target: Rect, at: Point) -> Option<usize> {
         .last()?
         .1;
     let framed: Vec<usize> = (0..tree.nodes.len())
-        .filter(|&j| same(tree.nodes[j].bounds, target))
+        .filter(|&j| same(tree.nodes[j].bounds, target, tree.dp))
         .collect();
     let tappable: Vec<usize> = framed
         .iter()
@@ -396,7 +397,7 @@ fn panel_over(tree: &RawTree, target: Rect, at: Point) -> Option<usize> {
     let whole_window = tree
         .windows
         .iter()
-        .any(|w| w.id == p.window && same(w.bounds, p.bounds));
+        .any(|w| w.id == p.window && same(w.bounds, p.bounds, tree.dp));
     (after
         && whole
         && takes

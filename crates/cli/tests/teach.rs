@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::device::{DeviceEvent, Touch};
-use phonedriver_core::geometry::{Point, Scale};
+use phonedriver_core::geometry::Point;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::FakeDevice;
 use serde_json::{Value, json};
@@ -105,7 +105,7 @@ fn form(name: &str, password: &str) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"{password}","desc":"Password","b":[0,200,360,260],"f":"vVeEFP","a":["tap","set_text"]}},
         {{"p":0,"w":1,"cls":"android.widget.Button","text":"Sign in","b":[0,300,360,360],"f":"vVe","a":["tap"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn actions(done: &Value) -> Vec<Value> {

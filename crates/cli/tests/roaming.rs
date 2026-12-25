@@ -9,7 +9,6 @@ use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_android::adb::Adb;
 use phonedriver_core::device::{Device, DeviceCore, DeviceEvent, DisplayMode};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -489,7 +488,7 @@ pub(crate) fn button(text: &str) -> RawTree {
         {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"},
         {"p":0,"w":1,"cls":"android.widget.Button","text":"LABEL","b":[0,100,360,160],"f":"vVe","a":["tap"]}]}"#
             .replace("LABEL", text),
-        Scale { density: 1.0 },
+        1.0,
     )
     .unwrap()
 }
@@ -557,7 +556,7 @@ fn field(value: &str) -> RawTree {
         {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"},
         {"p":0,"w":1,"cls":"android.widget.EditText","text":"VALUE","desc":"Field","b":[0,100,360,160],"f":"vVeEF","a":["tap","set_text"]}]}"#
             .replace("VALUE", value),
-        Scale { density: 1.0 },
+        1.0,
     )
     .unwrap()
 }

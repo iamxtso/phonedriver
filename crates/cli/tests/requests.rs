@@ -6,7 +6,6 @@ use phonedriver::daemon::rpc::RpcError;
 use phonedriver::daemon::{Config, Daemon, DeviceSource, Listed};
 use phonedriver_core::device::{Capabilities, Device, DeviceCore};
 use phonedriver_core::error::Error;
-use phonedriver_core::geometry::Scale;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::requests::Outcome;
 use phonedriver_core::testing::FakeDevice;
@@ -47,7 +46,7 @@ fn with_field(label: &str, field: &str, flags: &str) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.Button","text":"{label}","b":[0,100,360,160],"f":"vVe","a":["tap"]}},
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"","desc":"{field}","b":[0,200,360,260],"f":"{flags}","a":["tap","set_text"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn setup(seen: bool) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {

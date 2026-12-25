@@ -6,7 +6,7 @@ use fakes::OneDevice;
 use phonedriver::daemon::{Config, Daemon};
 use phonedriver_core::calendar::CalendarNames;
 use phonedriver_core::device::TextInput;
-use phonedriver_core::geometry::{Point, Scale};
+use phonedriver_core::geometry::Point;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{FakeDevice, english_names};
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ fn drawn(nodes: &[Node]) -> RawTree {
         "windows": [{"id": 1, "type": "application", "package": "com.example", "bounds": [0, 0, 360, 800]}],
         "nodes": all,
     });
-    RawTree::from_android_json(&whole.to_string(), Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&whole.to_string(), 1.0).unwrap()
 }
 
 trait World: Send + 'static {

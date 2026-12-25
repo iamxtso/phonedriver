@@ -18,7 +18,7 @@ fn read(path: &str) -> Vec<u8> {
 
 #[cfg(not(target_os = "macos"))]
 fn texts(png: &[u8], w: f32, h: f32) -> Vec<String> {
-    recognize(png, Size { w, h })
+    recognize(png, Size { w, h }, 1.0)
         .unwrap()
         .into_iter()
         .map(|b| b.text)
@@ -91,6 +91,7 @@ fn no_engine() -> bool {
     let e = recognize(
         &read(&format!("{ANDROID}testbed_taps.png")),
         Size { w: 411.0, h: 923.0 },
+        1.0,
     )
     .unwrap_err();
     assert!(e.to_string().contains("`tesseract-ocr`"), "{e}");
@@ -130,7 +131,7 @@ fn tesseract_reads_the_taps_tab_light_and_dark_at_one_and_two_pixels_per_point()
 #[test]
 fn vision_reads_the_taps_tab_at_both_sizes_settings_and_the_ios_tab_bar() {
     let quick = |path: String, w: f32, h: f32| -> Vec<phonedriver_core::ocr::TextBox> {
-        recognize(&read(&path), Size { w, h }).unwrap()
+        recognize(&read(&path), Size { w, h }, 1.0).unwrap()
     };
     let words = |boxes: &[phonedriver_core::ocr::TextBox]| -> Vec<String> {
         boxes.iter().map(|b| b.text.clone()).collect()

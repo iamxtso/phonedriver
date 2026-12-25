@@ -1005,7 +1005,7 @@ impl IosDevice {
         } = parts;
         let runner = Arc::new(runner);
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
-        let store = Arc::new(FrameStore::new(POLL_SCALE));
+        let store = Arc::new(FrameStore::new(POLL_SCALE, 1.0));
         let activity = Arc::new(Activity {
             last: Mutex::new(Instant::now()),
             used: Mutex::new(Instant::now()),
@@ -1461,7 +1461,7 @@ impl IosDevice {
             if asked.elapsed() >= BANNER_AGAIN {
                 *self.held.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
             }
-            let brisk = rest.then(|| gesture::brisk(g.clone(), BRISK_REST_MS));
+            let brisk = rest.then(|| gesture::brisk(g.clone(), BRISK_REST_MS, 1.0));
             let path = brisk.as_ref().map_or(path, |g| &g.fingers[0]);
             return match simio.lock().await.touch(path, rest).await {
                 Err(e) => Err(self.gone_if_shut_down(e).await),
@@ -1475,7 +1475,7 @@ impl IosDevice {
                     Host::Simulator => BRISK_REST_MS,
                     _ => PHONE_REST_MS,
                 };
-                map::scroll_request(gesture::brisk(g, still))
+                map::scroll_request(gesture::brisk(g, still, 1.0))
             }
             false => map::gesture_request(&g),
         };

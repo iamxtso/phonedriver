@@ -52,16 +52,30 @@ pub fn encode_png(frame: &Frame, scale: f32) -> Result<Vec<u8>, EncodeError> {
     let (ow, oh) = scaled_size(frame.width, frame.height, scale);
     let (ow, oh) = (ow as usize, oh as usize);
     let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
-    let y = resample(&frame.y, w, h, ow, oh);
-    let u = resample(&frame.u, cw, ch, ow, oh);
-    let v = resample(&frame.v, cw, ch, ow, oh);
     let mut rgb = Vec::with_capacity(ow * oh * 3);
-    for i in 0..ow * oh {
-        let c = 298 * (y[i] as i32 - 16);
-        let (d, e) = (u[i] as i32 - 128, v[i] as i32 - 128);
-        rgb.push(((c + 409 * e + 128) >> 8).clamp(0, 255) as u8);
-        rgb.push(((c - 100 * d - 208 * e + 128) >> 8).clamp(0, 255) as u8);
-        rgb.push(((c + 516 * d + 128) >> 8).clamp(0, 255) as u8);
+    if (ow, oh) == (w, h) {
+        for row in 0..h {
+            for col in 0..w {
+                let i = row * w + col;
+                let ci = (row / 2) * cw + col / 2;
+                let c = 298 * (frame.y[i] as i32 - 16);
+                let (d, e) = (frame.u[ci] as i32 - 128, frame.v[ci] as i32 - 128);
+                rgb.push(((c + 409 * e + 128) >> 8).clamp(0, 255) as u8);
+                rgb.push(((c - 100 * d - 208 * e + 128) >> 8).clamp(0, 255) as u8);
+                rgb.push(((c + 516 * d + 128) >> 8).clamp(0, 255) as u8);
+            }
+        }
+    } else {
+        let y = resample(&frame.y, w, h, ow, oh);
+        let u = resample(&frame.u, cw, ch, ow, oh);
+        let v = resample(&frame.v, cw, ch, ow, oh);
+        for i in 0..ow * oh {
+            let c = 298 * (y[i] as i32 - 16);
+            let (d, e) = (u[i] as i32 - 128, v[i] as i32 - 128);
+            rgb.push(((c + 409 * e + 128) >> 8).clamp(0, 255) as u8);
+            rgb.push(((c - 100 * d - 208 * e + 128) >> 8).clamp(0, 255) as u8);
+            rgb.push(((c + 516 * d + 128) >> 8).clamp(0, 255) as u8);
+        }
     }
     let mut png = Vec::new();
     let mut enc = png::Encoder::new(&mut png, ow as u32, oh as u32);

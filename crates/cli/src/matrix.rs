@@ -203,7 +203,7 @@ impl Probe {
         };
         let png = bytes.clone();
         let Ok(Ok(boxes)) =
-            tokio::task::spawn_blocking(move || crate::ocr::recognize(&png, screen)).await
+            tokio::task::spawn_blocking(move || crate::ocr::recognize(&png, screen, 1.0)).await
         else {
             return Vec::new();
         };

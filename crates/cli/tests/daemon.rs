@@ -9,7 +9,7 @@ use phonedriver_core::device::{
     AppId, Capabilities, Device, DeviceApps, DeviceCore, FieldWindow, FrameRef, TextInput,
 };
 use phonedriver_core::error::{DeviceSummary, Error};
-use phonedriver_core::geometry::{Point, Rect, Scale};
+use phonedriver_core::geometry::{Point, Rect};
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::testing::{Call, FakeDevice};
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ fn tree(labels: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn field_tree(value: &str, password: bool) -> RawTree {
@@ -41,7 +41,7 @@ fn field_tree(value: &str, password: bool) -> RawTree {
         {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"{value}","desc":"Field","b":[0,100,360,160],"f":"{flags}","a":["tap","set_text"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 struct FakeSource {
@@ -451,7 +451,7 @@ fn two_fields_tree(email: &str, email_focused: bool) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"{email}","desc":"Email","b":[0,100,360,160],"f":"{email_flags}","a":["tap","set_text"]}},
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"x","desc":"Confirm","b":[0,200,360,260],"f":"{confirm_flags}","a":["tap","set_text"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 /// The app's window, number 1, with its fields, and over its foot a window of the same app, number `over`, with a
@@ -474,7 +474,7 @@ fn field_and_dialog_tree(over: Option<i32>) -> RawTree {
         {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,400],"f":"vVe"}},
         {{"p":0,"w":1,"cls":"android.widget.EditText","text":"old","desc":"Email","b":[0,100,360,160],"f":"vVeEF","a":["tap","set_text"]}}{nodes}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 /// A field whose window cannot take input focus, because another window of the app that was already up keeps it, gets
@@ -593,7 +593,7 @@ fn another_apps_tree() -> RawTree {
     let json = r#"{"windows":[{"id":1,"type":"application","package":"com.apple.MobileSMS","bounds":[0,0,360,800]}],"nodes":[
         {"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"},
         {"p":0,"w":1,"cls":"android.widget.EditText","text":"","desc":"Message","b":[0,700,360,760],"f":"vVeEF","a":["tap","set_text"]}]}"#;
-    RawTree::from_android_json(json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(json, 1.0).unwrap()
 }
 
 /// On an iPhone or Simulator a tap can land on a notification banner as it arrives: the app that sent it opens over
@@ -826,7 +826,7 @@ fn receipt(total: &str) -> RawTree {
         {{"p":0,"w":1,"cls":"android.widget.Button","text":"One","b":[0,200,360,260],"f":"vVe","a":["tap"]}},
         {{"p":0,"w":1,"cls":"android.widget.Button","text":"Two","b":[0,300,360,360],"f":"vVe","a":["tap"]}}]}}"#
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 #[tokio::test(start_paused = true)]
@@ -954,7 +954,7 @@ fn list_tree(labels: &[&str]) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn list_page(labels: &[&str], more: bool) -> RawTree {
@@ -977,7 +977,7 @@ fn list_page(labels: &[&str], more: bool) -> RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+    RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn rows(r: &Value) -> Vec<&str> {

@@ -13,8 +13,8 @@ use tokio::time::Instant;
 
 /// Architecture 8: with the agent's repeat-frame setting a live stream never goes quiet for longer.
 const STALL_AFTER: Duration = Duration::from_secs(1);
-/// Architecture 4.6: a thumbnail sample covers 4 by 4 points and counts as changed above 12 luma levels.
-const SAMPLE_POINTS: f32 = 4.0;
+/// Architecture 4.6: a thumbnail sample covers 4 by 4 dp and counts as changed above 12 luma levels.
+const SAMPLE_DP: f32 = 4.0;
 /// Limited-range video black is luma 16 (spike A3 measured exactly 16 over a FLAG_SECURE window).
 const BLACK_LEVEL: u8 = 20;
 /// Frames `after` can still give: about 2 s of a 60 Hz mirror, 4 s of the 30 Hz stream.
@@ -159,8 +159,9 @@ struct Inner {
 }
 
 pub struct FrameStore {
-    density: f32,
-    screen_long_pt: Option<f32>,
+    pixels_per_unit: f32,
+    screen_long: Option<f32>,
+    dp: f32,
     inner: Mutex<Inner>,
     recent: Mutex<VecDeque<FrameRef>>,
     tx: watch::Sender<FrameRef>,
@@ -169,21 +170,22 @@ pub struct FrameStore {
 }
 
 impl FrameStore {
-    /// `density` is device pixels per point, from the agent's `hello`.
-    pub fn new(density: f32) -> FrameStore {
-        FrameStore::with_scale(density, None)
+    /// `pixels_per_unit` is frame pixels per canonical coordinate unit; `dp` is canonical units per dp.
+    pub fn new(pixels_per_unit: f32, dp: f32) -> FrameStore {
+        FrameStore::with_scale(pixels_per_unit, None, dp)
     }
 
-    /// For a stream whose frames may be smaller than the screen: an encoder that rejects the display size
-    /// encodes a downscaled picture, so pixels per point come from each frame's long side.
-    pub fn fitted(screen_long_pt: f32) -> FrameStore {
-        FrameStore::with_scale(1.0, Some(screen_long_pt))
+    /// For a stream whose frames may be smaller than the screen: pixels per canonical unit come from each frame's
+    /// long side against the screen's canonical long side.
+    pub fn fitted(screen_long: f32, dp: f32) -> FrameStore {
+        FrameStore::with_scale(1.0, Some(screen_long), dp)
     }
 
-    fn with_scale(density: f32, screen_long_pt: Option<f32>) -> FrameStore {
+    fn with_scale(pixels_per_unit: f32, screen_long: Option<f32>, dp: f32) -> FrameStore {
         FrameStore {
-            density,
-            screen_long_pt,
+            pixels_per_unit,
+            screen_long,
+            dp,
             inner: Mutex::new(Inner {
                 seq: 0,
                 latest: None,
@@ -192,21 +194,21 @@ impl FrameStore {
             }),
             recent: Mutex::new(VecDeque::with_capacity(RECENT)),
             tx: watch::Sender::new(FrameRef::default()),
-            motion: Arc::new(Tracker::new()),
+            motion: Arc::new(Tracker::with_dp(dp)),
             decode_errors: AtomicU64::new(0),
         }
     }
 
-    /// Frame pixels per screen point.
-    pub fn pixels_per_point(&self, frame: &Frame) -> f32 {
-        match self.screen_long_pt {
+    /// Frame pixels per canonical coordinate unit.
+    pub fn pixels_per_unit(&self, frame: &Frame) -> f32 {
+        match self.screen_long {
             Some(long) => frame.width.max(frame.height) as f32 / long,
-            None => self.density,
+            None => self.pixels_per_unit,
         }
     }
 
     fn block(&self, frame: &Frame) -> usize {
-        ((SAMPLE_POINTS * self.pixels_per_point(frame)).round() as usize).max(1)
+        ((SAMPLE_DP * self.dp * self.pixels_per_unit(frame)).round() as usize).max(1)
     }
 
     fn thumb(&self, frame: &Frame) -> Picture {
@@ -221,7 +223,7 @@ impl FrameStore {
             luma,
             cols,
             rows,
-            sample_pt: b as f32 / self.pixels_per_point(frame),
+            sample_pt: b as f32 / self.pixels_per_unit(frame),
         };
         if w == 0 || h == 0 || cols == 0 || rows == 0 {
             return picture(Vec::new());
@@ -232,12 +234,13 @@ impl FrameStore {
     fn change(
         previous: &Picture,
         now: &Picture,
-        shown_pt: (f32, f32),
+        shown_size: (f32, f32),
+        dp: f32,
     ) -> (f32, Option<Rect>, Option<Cells>) {
         if previous.cols != now.cols || previous.rows != now.rows {
-            let (w, h) = shown_pt;
+            let (w, h) = shown_size;
             return (
-                w * h,
+                (w / dp) * (h / dp),
                 Some(Rect {
                     x: 0.0,
                     y: 0.0,
@@ -266,7 +269,7 @@ impl FrameStore {
         }
         let s = now.sample_pt;
         (
-            count as f32 * s * s,
+            count as f32 * (s / dp) * (s / dp),
             Some(Rect {
                 x: min_c as f32 * s,
                 y: min_r as f32 * s,
@@ -292,9 +295,9 @@ impl FrameStore {
         device_us: Option<u64>,
     ) -> FrameRef {
         let thumb = Arc::new(self.thumb(&frame));
-        let ppp = self.pixels_per_point(&frame);
+        let ppp = self.pixels_per_unit(&frame);
         let (shown_w, shown_h) = frame.display_size();
-        let shown_pt = (shown_w as f32 / ppp, shown_h as f32 / ppp);
+        let shown_size = (shown_w as f32 / ppp, shown_h as f32 / ppp);
         let (seq, previous) = {
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner.seq += 1;
@@ -304,7 +307,7 @@ impl FrameStore {
             (inner.seq, inner.thumb.replace(thumb.clone()))
         };
         let (changed_area_pt2, changed_box, cells) = match &previous {
-            Some(previous) => Self::change(previous, &thumb, shown_pt),
+            Some(previous) => Self::change(previous, &thumb, shown_size, self.dp),
             None => (0.0, None, None),
         };
         let r = FrameRef {
@@ -521,7 +524,7 @@ mod tests {
     /// Each sample's mean taken the slow way: the picture turned upright first, then every block summed as a plain
     /// square of pixels, which is what a sample claims to be.
     fn upright_samples(frame: &Frame, ppp: f32) -> Picture {
-        let b = ((SAMPLE_POINTS * ppp).round() as usize).max(1);
+        let b = ((SAMPLE_DP * ppp).round() as usize).max(1);
         let up = frame.upright();
         let (w, h) = (up.width as usize, up.height as usize);
         let (cols, rows) = (w / b, h / b);
@@ -585,8 +588,8 @@ mod tests {
             for density in densities {
                 let fitted = w.max(h) as f32 / 480.0;
                 let stores = [
-                    (FrameStore::new(density), density),
-                    (FrameStore::fitted(480.0), fitted),
+                    (FrameStore::new(density, 1.0), density),
+                    (FrameStore::fitted(480.0, 1.0), fitted),
                 ];
                 for (store, ppp) in stores {
                     for turns in 0..4u8 {
@@ -620,7 +623,7 @@ mod tests {
                 for turns in 0..4u8 {
                     for (which, other) in [("part", &part), ("bright", &bright)] {
                         let at = format!("{w}x{h} at {density} px/pt, {turns} quarters, {which}");
-                        let store = FrameStore::new(density);
+                        let store = FrameStore::new(density, 1.0);
                         let opening = store.publish(first.clone().turned(turns));
                         assert_eq!((opening.seq, opening.changed_area_pt2), (1, 0.0), "{at}");
                         assert_eq!(opening.changed_box, None, "{at}");

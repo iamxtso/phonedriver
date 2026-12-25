@@ -453,7 +453,7 @@ final class Accessibility {
         }
         Rect b = new Rect();
         found.getBoundsInScreen(b);
-        if (!sameArea(b, area, density())) {
+        if (!sameArea(b, area)) {
             return new Named(null, b.width() <= 0 || b.height() <= 0 ? "area" : "moved");
         }
         if (covered(windows, window, b)) {
@@ -525,21 +525,17 @@ final class Accessibility {
         }
     }
 
-    // The host divides pixels by this density to read a tree in points, so multiplying here undoes it: a bound that
-    // round trips within a pixel is the bound it was read at, and one that does not is a screen that moved under the
-    // call. A view that was scrolled into another row keeps its identity and changes its bounds.
-    private static boolean sameArea(Rect b, JSONArray area, float density) throws org.json.JSONException {
+    // The host sends bounds in the same physical pixels the tree carries: a bound that round trips within a pixel is
+    // the bound it was read at, and one that does not is a screen that moved under the call. A view that was scrolled
+    // into another row keeps its identity and changes its bounds.
+    private static boolean sameArea(Rect b, JSONArray area) throws org.json.JSONException {
         float[] have = {b.left, b.top, b.right, b.bottom};
         for (int i = 0; i < 4; i++) {
-            if (Math.abs(have[i] - area.getDouble(i) * density) > 1.0) {
+            if (Math.abs(have[i] - area.getDouble(i)) > 1.0) {
                 return false;
             }
         }
         return true;
-    }
-
-    private static float density() {
-        return ServiceManager.getDisplayManager().getDisplayInfo(Hidden.displayId()).getDpi() / 160f;
     }
 
     // A window drawn over the node takes the action's effect elsewhere: the shade, a dialog of another app, an overlay,

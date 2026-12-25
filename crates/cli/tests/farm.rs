@@ -285,11 +285,7 @@ fn list_tree(labels: &[&str]) -> phonedriver_core::raw::RawTree {
         r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
         nodes.join(",")
     );
-    phonedriver_core::raw::RawTree::from_android_json(
-        &json,
-        phonedriver_core::geometry::Scale { density: 1.0 },
-    )
-    .unwrap()
+    phonedriver_core::raw::RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
 fn drags(device: &FakeDevice) -> usize {

@@ -354,7 +354,7 @@ impl Actor {
             reply["bytes"] = json!(std::fs::metadata(&done.path).map(|m| m.len()).unwrap_or(0));
             return Ok(reply);
         };
-        let taps = taps(&tape.unwrap_or_default(), taping.began);
+        let taps = taps(&tape.unwrap_or_default(), taping.began, self.dp());
         self.copying = Some(Copying::begin(&self.copies, done.path, &copy, taps));
         Ok(reply)
     }
@@ -1295,16 +1295,17 @@ impl Actor {
             if p.unexplained {
                 return self.unexplained(image, explained, inline, keep).await;
             }
-            if !page && !drawn(&image, &explained)? {
+            if !page && !drawn(&image, &explained, self.dp())? {
                 return Ok(no_picture());
             }
         }
         let mut strip_refs = None;
         if let Some(controls) = controls {
             let png = std::mem::take(&mut image.bytes);
+            let dp = self.dp();
             let strip = tokio::task::spawn_blocking(move || {
                 let shown: Vec<&Element> = controls.iter().collect();
-                phonedriver_video::marks::unlabeled_strip(&png, &shown)
+                phonedriver_video::marks::unlabeled_strip(&png, &shown, dp)
             })
             .await
             .map_err(|e| Error::Transport {
@@ -1322,7 +1323,7 @@ impl Actor {
         let mut origin = None;
         let part = match part {
             Some((r, b)) => {
-                let m = crate::wire::CROP_MARGIN;
+                let m = crate::wire::CROP_MARGIN * self.dp();
                 let (x, y) = ((b.x - m).max(0.0).floor(), (b.y - m).max(0.0).floor());
                 let (right, bottom) = (
                     (b.x + b.w + m).min(image.width as f32).ceil(),
@@ -1342,24 +1343,25 @@ impl Actor {
         };
         let mut marked = None;
         if !p.touched.is_empty() {
+            let dp = self.dp();
+            let touched = TOUCHED * dp;
             let marks: Vec<phonedriver_video::marks::Mark> = p
                 .touched
                 .iter()
                 .enumerate()
                 .map(|(i, at)| phonedriver_video::marks::Mark {
                     label: (i + 1).to_string(),
-                    x: at.x - TOUCHED / 2.0,
-                    y: at.y - TOUCHED / 2.0,
-                    w: TOUCHED,
-                    h: TOUCHED,
+                    x: at.x - touched / 2.0,
+                    y: at.y - touched / 2.0,
+                    w: touched,
+                    h: touched,
                 })
                 .collect();
-            image.bytes =
-                phonedriver_video::marks::draw_marks(&image.bytes, &marks).map_err(|detail| {
-                    Error::Transport {
-                        detail: format!("cannot draw marks: {detail}"),
-                    }
-                })?;
+            image.bytes = phonedriver_video::marks::draw_marks(&image.bytes, &marks, dp).map_err(
+                |detail| Error::Transport {
+                    detail: format!("cannot draw marks: {detail}"),
+                },
+            )?;
         }
         if let Some(now) = now.filter(|_| p.marks) {
             let marks: Vec<phonedriver_video::marks::Mark> = now
@@ -1384,8 +1386,9 @@ impl Actor {
                 })
                 .collect();
             let png = std::mem::take(&mut image.bytes);
+            let dp = self.dp();
             let drawn = tokio::task::spawn_blocking(move || {
-                phonedriver_video::marks::draw_marks(&png, &marks).map(|b| (b, marks.len()))
+                phonedriver_video::marks::draw_marks(&png, &marks, dp).map(|b| (b, marks.len()))
             })
             .await
             .map_err(|e| Error::Transport {
@@ -1527,8 +1530,9 @@ impl Actor {
         let rects: Vec<(f32, f32, f32, f32)> =
             explained.iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
         let png = image.bytes;
+        let dp = self.dp();
         let cut = tokio::task::spawn_blocking(move || {
-            phonedriver_video::marks::unexplained(&png, &rects)?
+            phonedriver_video::marks::unexplained(&png, &rects, dp)?
                 .into_iter()
                 .map(|(x, y, w, h)| {
                     phonedriver_video::marks::crop(&png, x, y, w, h).map(|c| ((x, y), c))
@@ -1631,7 +1635,7 @@ impl Actor {
                 !tree.screen_off && l.device.secure_content_hidden(tree),
                 l.device.notice(),
             ),
-            None => return Rendered::build(Vec::new(), &[], Header::default()),
+            None => return Rendered::build(Vec::new(), &[], Header::default(), 1.0),
         };
         let nodes = prune(tree);
         let refs = s.refs.assign(tree, &nodes);
@@ -1658,12 +1662,14 @@ impl Actor {
             .iter()
             .find(|w| w.kind == "input_method")
             .map(|w| w.bounds);
+        let dp = info.dp();
         let header = Header {
             device: Some(DeviceLine {
                 id: info.id,
                 model: info.model,
                 os: info.os,
                 screen,
+                dp,
                 orientation: if screen.w > screen.h {
                     Orientation::Landscape
                 } else {
@@ -1686,7 +1692,7 @@ impl Actor {
             self.claim_hidden(tree);
         }
         let drawn = nodes.iter().map(|n| tree.drawn(n.raw)).collect();
-        let mut built = Rendered::build(nodes, &refs, header);
+        let mut built = Rendered::build(nodes, &refs, header, tree.dp);
         built.drawn = drawn;
         if built
             .elements
@@ -1731,13 +1737,18 @@ const DRAWN: f32 = 0.12;
 /// A screen that lists more than this says enough: what is unexplained there is mostly the dimmed page under a dialog.
 const LISTED: usize = 24;
 
-fn drawn(image: &phonedriver_core::device::Image, explained: &[Rect]) -> Result<bool, Error> {
+fn drawn(
+    image: &phonedriver_core::device::Image,
+    explained: &[Rect],
+    dp: f32,
+) -> Result<bool, Error> {
     let rects: Vec<(f32, f32, f32, f32)> = explained.iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
-    let parts = phonedriver_video::marks::unexplained(&image.bytes, &rects).map_err(|detail| {
-        Error::Transport {
-            detail: format!("cannot read the picture: {detail}"),
-        }
-    })?;
+    let parts =
+        phonedriver_video::marks::unexplained(&image.bytes, &rects, dp).map_err(|detail| {
+            Error::Transport {
+                detail: format!("cannot read the picture: {detail}"),
+            }
+        })?;
     let screen = (image.width * image.height) as f32;
     let sum: u32 = parts.iter().map(|(_, _, w, h)| w * h).sum();
     Ok(sum as f32 > DRAWN * screen)
@@ -1770,13 +1781,13 @@ const DEVICE_FPS: u32 = 30;
 const TAP_STILL: f32 = 10.0;
 
 /// Where and when, in a recording that began at `began`, each finger of `sent` tapped or held.
-fn taps(sent: &[(Instant, Gesture)], began: Instant) -> Vec<compose::Tap> {
+fn taps(sent: &[(Instant, Gesture)], began: Instant, dp: f32) -> Vec<compose::Tap> {
     sent.iter()
         .flat_map(|(at, gesture)| {
             gesture.fingers.iter().filter_map(move |path| {
                 let down = path.first()?;
                 path.iter()
-                    .all(|p| (p.at.x - down.at.x).hypot(p.at.y - down.at.y) <= TAP_STILL)
+                    .all(|p| (p.at.x - down.at.x).hypot(p.at.y - down.at.y) <= TAP_STILL * dp)
                     .then(|| compose::Tap {
                         at_ms: at.saturating_duration_since(began).as_millis() as u64
                             + u64::from(down.t_ms),

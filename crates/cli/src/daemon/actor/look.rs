@@ -158,6 +158,7 @@ fn beside_pickers<'a>(
     area: Rect,
     direction: Direction,
     screens: impl Iterator<Item = &'a Rendered>,
+    dp: f32,
 ) -> Option<f32> {
     if !matches!(direction, Direction::Up | Direction::Down) {
         return None;
@@ -166,9 +167,9 @@ fn beside_pickers<'a>(
     let left = rows.iter().map(|r| r.x).reduce(f32::min)?;
     let right = rows.iter().map(|r| r.x + r.w).reduce(f32::max)?;
     let end = area.x + area.w;
-    if end - right >= 8.0 {
+    if end - right >= 8.0 * dp {
         Some((right + end) / 2.0)
-    } else if left - area.x > 16.0 {
+    } else if left - area.x > 16.0 * dp {
         Some((area.x + left) / 2.0)
     } else {
         None
@@ -194,6 +195,7 @@ impl Leg {
                 screen.above_floating_strip(screen.elements[holder].bounds),
             ),
             screen.header.keyboard,
+            screen.dp,
         ))
     }
 
@@ -230,6 +232,8 @@ impl Leg {
     /// pulled into its start and the tap that followed did nothing while the row gave that back; the least loss
     /// left the list 10.7 short.
     fn lost(&self) -> Option<f32> {
+        let dp = self.screens.first().map_or(1.0, |s| s.dp);
+        let lead = PULL_LEAD * dp;
         let losses: Vec<f32> = self
             .drags
             .windows(2)
@@ -243,9 +247,9 @@ impl Leg {
             .max_by(|a, b| {
                 alike(**a)
                     .cmp(&alike(**b))
-                    .then((*b - PULL_LEAD).abs().total_cmp(&(*a - PULL_LEAD).abs()))
+                    .then((*b - lead).abs().total_cmp(&(*a - lead).abs()))
             })
-            .map(|loss| loss.clamp(0.0, PULL_LEAD))
+            .map(|loss| loss.clamp(0.0, lead))
     }
 }
 
@@ -286,12 +290,13 @@ impl Actor {
                 true => above.map_or(row.h, |e| e.bounds.h.max(row.h)),
                 false => row.h,
             };
-            let finger = row.y + tall - bar.y + PULL_LEAD + BAR_MARGIN;
+            let dp = now.dp;
+            let finger = row.y + tall - bar.y + (PULL_LEAD + BAR_MARGIN) * dp;
             if finger > LOOK_DISTANCE * list.h {
                 return Ok(None);
             }
-            let x = beside_pickers(list, Direction::Down, std::iter::once(&now));
-            let drag = across(gesture::pull(list, Direction::Up, finger), x);
+            let x = beside_pickers(list, Direction::Down, std::iter::once(&now), dp);
+            let drag = across(gesture::pull(list, Direction::Up, finger, dp), x);
             let moved = self.scrolled(s, cfg, drag).await?;
             let Ok(found) = s.resolve(target, &moved.now) else {
                 return Ok(None);
@@ -379,16 +384,17 @@ impl Actor {
                 if idle >= 2 || left <= 0.0 {
                     break None;
                 }
+                let dp = now.dp;
                 let finger = LOOK_DISTANCE * extent(area, way.direction);
                 left -= match area == whole {
                     true => 1.0,
                     false => {
-                        (finger - PULL_LEAD)
-                            / (LOOK_DISTANCE * extent(whole, way.direction) - PULL_LEAD)
+                        (finger - PULL_LEAD * dp)
+                            / (LOOK_DISTANCE * extent(whole, way.direction) - PULL_LEAD * dp)
                     }
                 };
-                let x = beside_pickers(area, way.direction, leg.screens.iter().chain([&now]));
-                let drag = across(gesture::pull(area, way.direction.opposite(), finger), x);
+                let x = beside_pickers(area, way.direction, leg.screens.iter().chain([&now]), dp);
+                let drag = across(gesture::pull(area, way.direction.opposite(), finger, dp), x);
                 let Scrolled {
                     now: next,
                     at_the_end,
@@ -546,13 +552,14 @@ impl Actor {
         if unique_rows(after, holder).is_none_or(|is| was.iter().any(|row| is.contains(row))) {
             return Ok(Skip::No);
         }
-        let whole = above_keyboard(after.elements[at].bounds, after.header.keyboard);
+        let dp = after.dp;
+        let whole = above_keyboard(after.elements[at].bounds, after.header.keyboard, dp);
         let Ok(area) = self.drag_room(whole, direction, 0.25).await else {
             return Ok(Skip::No);
         };
-        let x = beside_pickers(area, direction, [before, after].into_iter());
+        let x = beside_pickers(area, direction, [before, after].into_iter(), dp);
         let pull = across(
-            gesture::pull(area, direction, extent(area, direction) / 2.0),
+            gesture::pull(area, direction, extent(area, direction) / 2.0, dp),
             x,
         );
         let back = self.scrolled(s, cfg, pull).await?.now;
@@ -587,9 +594,10 @@ impl Actor {
             return Ok(false);
         };
         let direction = leg.way.direction;
-        let lost = leg.lost().unwrap_or(PULL_LEAD);
         let device = self.device()?;
         let mut seen = leg.screens[leg.screens.len() - 1].clone();
+        let mut dp = seen.dp;
+        let lost = leg.lost().unwrap_or(PULL_LEAD * dp);
         for _ in 0..BACK_ROUNDS {
             let Some(area) = leg.area(&seen) else {
                 return Ok(false);
@@ -603,29 +611,30 @@ impl Actor {
             let reach = LOOK_DISTANCE * extent(area, direction) - lost;
             let pulls = (off.abs() / reach - 0.01).ceil().max(1.0);
             let each = off.abs() / pulls;
-            if off.abs() < 1.0 || each + lost < 2.0 * TOUCH_SLOP {
+            if off.abs() < 1.0 * dp || each + lost < 2.0 * TOUCH_SLOP * dp {
                 return Ok(true);
             }
             let toward = match off > 0.0 {
                 true => direction,
                 false => direction.opposite(),
             };
-            let x = beside_pickers(area, direction, leg.screens.iter());
+            let x = beside_pickers(area, direction, leg.screens.iter(), dp);
             let before = self.before_the_input(s, true).await;
             let mut started = self.begin_action();
             for _ in 0..pulls as usize {
-                let pull = across(gesture::pull(area, toward, each + lost), x);
+                let pull = across(gesture::pull(area, toward, each + lost, dp), x);
                 started = self.begin_action();
                 self.watching(device.scroll(pull)).await?;
             }
             self.after_the_drag(before.as_ref(), cfg, started).await;
             seen = self.fresh(s).await?;
+            dp = seen.dp;
             let Some(now) = leg.off(&seen) else {
                 return Ok(false);
             };
             off = now;
         }
-        Ok(off.abs() < PULL_LEAD)
+        Ok(off.abs() < PULL_LEAD * dp)
     }
 }
 

@@ -572,7 +572,7 @@ pub fn compare_without(
         h: before.height as f32,
     };
     let read = |png: &[u8]| -> Result<Vec<TextBox>, Error> {
-        crate::ocr::recognize(png, screen).map(|boxes| outside(boxes, skip))
+        crate::ocr::recognize(png, screen, 1.0).map(|boxes| outside(boxes, skip))
     };
     match (read(before_png), read(after_png)) {
         (Ok(b), Ok(a)) => {

@@ -88,7 +88,7 @@ pub(crate) enum Verb {
     Layout(LayoutVerb),
     /// Capture the screen or resolve `#N` labels in an annotated capture.
     Screen(ScreenVerb),
-    /// Tap `@ref`, `#id`, `x,y` in points, or the element with this text.
+    /// Tap `@ref`, `#id`, `x,y` in screen coordinates (Android physical pixels, iOS points), or the element with this text.
     Tap(TapVerb),
     /// Press at `from`, hold, drag to `to` and lift: reorder a list, move an item, drag a handle. Targets are `@ref`, `x,y` or text.
     Drag(DragVerb),

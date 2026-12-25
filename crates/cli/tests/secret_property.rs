@@ -13,7 +13,7 @@ use phonedriver_core::device::{
 };
 use phonedriver_core::error::Error;
 use phonedriver_core::fault::Kind;
-use phonedriver_core::geometry::{Point, Scale};
+use phonedriver_core::geometry::Point;
 use phonedriver_core::raw::RawTree;
 use phonedriver_core::requests::Outcome;
 use phonedriver_core::testing::FakeDevice;
@@ -94,7 +94,7 @@ impl Screen {
         } else {
             json
         };
-        RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap()
+        RawTree::from_android_json(&json, 1.0).unwrap()
     }
 
     /// A value set on a field where it is, whatever has focus (decision D625).

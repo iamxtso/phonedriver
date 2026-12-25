@@ -143,9 +143,11 @@ pub(super) fn numbered_distance(
 
 /// The part of a scroll area above the keyboard: a drag that starts on the keys moves nothing (iOS Contacts' new
 /// contact form, "no element changed"). The whole area when too little of it is left.
-pub(super) fn above_keyboard(area: Rect, keyboard: Option<Rect>) -> Rect {
+pub(super) fn above_keyboard(area: Rect, keyboard: Option<Rect>, dp: f32) -> Rect {
     match keyboard {
-        Some(k) if k.y > area.y && k.y < area.y + area.h && k.y - area.y >= MIN_SCROLL_SPAN => {
+        Some(k)
+            if k.y > area.y && k.y < area.y + area.h && k.y - area.y >= MIN_SCROLL_SPAN * dp =>
+        {
             Rect {
                 h: k.y - area.y,
                 ..area
@@ -181,7 +183,7 @@ pub(super) fn above_foot(now: &Rendered, holder: usize, area: Rect) -> Rect {
         })
         .map(|b| b.y)
         .fold(end, f32::min);
-    match foot - area.y >= MIN_SCROLL_SPAN {
+    match foot - area.y >= MIN_SCROLL_SPAN * now.dp {
         true => Rect {
             h: foot - area.y,
             ..area

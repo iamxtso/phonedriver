@@ -226,7 +226,7 @@ fn ocr(args: &[String]) -> i32 {
     };
     let time = || {
         let t = Instant::now();
-        recognize(&bytes, screen).map(|_| t.elapsed().as_secs_f64() * 1000.0)
+        recognize(&bytes, screen, 1.0).map(|_| t.elapsed().as_secs_f64() * 1000.0)
     };
     let mut ms = Vec::with_capacity(runs);
     for i in 0..runs + 3 {
@@ -246,7 +246,7 @@ fn ocr(args: &[String]) -> i32 {
         "p50 {p50:.1} ms, min {:.1}, max {:.1}, {runs} runs, enlarged {}x, budget 120 ms",
         ms[0],
         ms[runs - 1],
-        engine_scale(pixels, screen)
+        engine_scale(pixels, screen, 1.0)
     );
     i32::from(p50 >= 120.0)
 }

@@ -69,7 +69,7 @@ pub struct PointJson {
     pub y: f32,
 }
 
-/// One sample of a finger path: points on the screen and milliseconds since the gesture began.
+/// One sample of a finger path: canonical screen coordinates (Android physical pixels, iOS points) and milliseconds since the gesture began.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PathPoint {
     pub x: f32,
@@ -422,10 +422,10 @@ pub const NOT_CONFIRMED: &str = "not confirmed: ";
 pub struct ActionResult {
     pub ok: bool,
     pub summary: String,
-    /// Where a tap landed, in points.
+    /// Where a tap landed, in canonical screen coordinates (Android physical pixels, iOS points).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub at: Option<phonedriver_core::geometry::Point>,
-    /// Where a swipe or a drag began and ended, in points, for a page to draw (decision D173).
+    /// Where a swipe or a drag began and ended, in canonical screen coordinates, for a page to draw (decision D173).
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub path: Vec<phonedriver_core::geometry::Point>,
     /// The field a verified `type` went into and whether it replaced the field's text, for a batch's reply to leave
@@ -640,7 +640,7 @@ pub struct ScreenshotParams {
     pub pixels: bool,
     #[serde(default)]
     pub marks: bool,
-    /// The picture is this element with [`CROP_MARGIN`] points around it, not the whole screen.
+    /// The picture is this element with [`CROP_MARGIN`] dp/pt around it, not the whole screen.
     #[serde(default)]
     pub within: Option<Target>,
     /// The picture is one strip of the controls that have no label, with their refs, not the screen.
@@ -652,7 +652,7 @@ pub struct ScreenshotParams {
     /// The whole screen, and only when a good part of it is drawn with nothing in the snapshot that says what it is.
     #[serde(default)]
     pub drawn: bool,
-    /// A numbered box around each of these points: where the taps of the call went.
+    /// A numbered box around each of these screen points: where the taps of the call went.
     #[serde(default)]
     pub touched: Vec<PointJson>,
     /// No picture of now, and the ones the `Picture` steps of the last call took.
@@ -676,7 +676,7 @@ pub struct Transient {
     pub h: f32,
 }
 
-/// Points of screen kept around the element a screenshot is cut to, so its edge and what it touches can be seen.
+/// dp/pt of screen kept around the element a screenshot is cut to, so its edge and what it touches can be seen.
 pub const CROP_MARGIN: f32 = 8.0;
 
 #[derive(Debug, Default, Deserialize)]
@@ -1226,7 +1226,7 @@ pub enum Assertion {
     },
     Pixels {
         baseline: String,
-        /// `[x, y, width, height]` in points; the whole screen below the status bar when absent.
+        /// `[x, y, width, height]` in canonical screen coordinates (Android physical pixels, iOS points); the whole screen below the status bar when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         region: Option<[f32; 4]>,
         /// The share of the region, in percent, that may differ.

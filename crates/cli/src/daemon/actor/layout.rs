@@ -22,7 +22,7 @@ fn unchecked(why: String) -> LayoutLine {
     }
 }
 
-fn look_at(image: &Image, screen: Size) -> Seen {
+fn look_at(image: &Image, screen: Size, dp: f32) -> Seen {
     if image.format != ImageFormat::Png {
         let why = "this device's screenshot is not a PNG".to_string();
         return (Err(why.clone()), Err(why));
@@ -32,8 +32,9 @@ fn look_at(image: &Image, screen: Size) -> Seen {
         h,
         rgb,
         per_point: w as f32 / screen.w,
+        dp,
     });
-    let boxes = crate::ocr::recognize(&image.bytes, screen).map_err(|e| e.to_string());
+    let boxes = crate::ocr::recognize(&image.bytes, screen, dp).map_err(|e| e.to_string());
     (pixels, boxes)
 }
 
@@ -48,7 +49,8 @@ impl Actor {
         let screen = rendered.header.device.as_ref().map(|d| d.screen);
         let (pixels, boxes): Seen = match (screen, self.device()?.screenshot_pixels().await) {
             (Some(screen), Ok(image)) => {
-                tokio::task::spawn_blocking(move || look_at(&image, screen))
+                let dp = rendered.dp;
+                tokio::task::spawn_blocking(move || look_at(&image, screen, dp))
                     .await
                     .map_err(|e| Error::Transport {
                         detail: format!("the layout check failed: {e}"),

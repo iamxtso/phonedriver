@@ -20,7 +20,7 @@ fn barrier_packet(id: u64) -> Vec<u8> {
 async fn a_barrier_passes_only_once_every_packet_before_it_is_decoded_and_shown() {
     use tokio::io::AsyncWriteExt;
     let (mut agent, host) = tokio::io::duplex(1 << 20);
-    let stream = VideoStream::spawn(host, FrameStore::new(DENSITY));
+    let stream = VideoStream::spawn(host, FrameStore::new(DENSITY, 1.0));
     agent.write_all(FIXTURE).await.unwrap();
     let id = stream.next_barrier();
     assert!(!stream.wait_barrier(id, Duration::from_millis(200)).await);
@@ -34,7 +34,7 @@ async fn a_barrier_passes_only_once_every_packet_before_it_is_decoded_and_shown(
 async fn a_watcher_that_never_reads_does_not_hold_up_the_stream_and_is_told_it_lagged() {
     use tokio::io::AsyncWriteExt;
     let (mut agent, host) = tokio::io::duplex(1 << 20);
-    let stream = VideoStream::spawn(host, FrameStore::new(DENSITY));
+    let stream = VideoStream::spawn(host, FrameStore::new(DENSITY, 1.0));
     let mut asleep = stream.feed();
     assert!(asleep.start.is_empty());
     agent.write_all(FIXTURE).await.unwrap();

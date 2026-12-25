@@ -45,6 +45,7 @@ pub struct Look {
     pub png: Vec<u8>,
     /// The height of the status bar in the picture's pixels.
     pub bar_px: f32,
+    pub dp: f32,
 }
 
 /// How long after a step the screen is read.
@@ -96,6 +97,7 @@ impl Watch {
             .and_then(|r| decode::<Observation>(&r).ok());
         if let Some(seen) = snapshot {
             let elements = seen.elements.as_deref().unwrap_or_default();
+            look.dp = seen.header.device.as_ref().map_or(1.0, |d| d.dp);
             look.items = builds::items(elements, bar_points);
             look.findings = builds::findings(&seen.text);
             if let Ok((w, h, rgb)) = phonedriver_video::marks::rgb(&look.png) {
@@ -104,6 +106,7 @@ impl Watch {
                     h,
                     rgb,
                     per_point,
+                    dp: look.dp,
                 };
                 look.findings
                     .extend(builds::faint(elements, &pixels, bar_points));
@@ -171,12 +174,11 @@ const BOTTOM_BAR: f32 = 48.0;
 
 /// The regions in which two pictures of one step differ, without the status bar's and without what the system draws
 /// at the bottom where no element is.
-fn moved(a: &Picture, b: &Picture, bar: f32, items: &[&Item]) -> Vec<Rect> {
+fn moved(a: &Picture, b: &Picture, bar: f32, items: &[&Item], dp: f32) -> Vec<Rect> {
     if (a.width, a.height) != (b.width, b.height) {
         return Vec::new();
     }
-    // A picture of a screen is one pixel to the point.
-    let bottom = a.height as f32 - BOTTOM_BAR;
+    let bottom = a.height as f32 - BOTTOM_BAR * dp;
     let the_systems = |r: &Rect| r.y >= bottom && !items.iter().any(|i| i.at.clip(*r).is_some());
     crate::compare::regions(a, b)
         .0
@@ -195,7 +197,7 @@ enum Strays {
     NoOneRun,
 }
 
-fn strays(pictures: &[Option<Picture>], bar: f32, items: &[&Item]) -> Strays {
+fn strays(pictures: &[Option<Picture>], bar: f32, items: &[&Item], dp: f32) -> Strays {
     let seen: Vec<(usize, &Picture)> = pictures
         .iter()
         .enumerate()
@@ -204,7 +206,7 @@ fn strays(pictures: &[Option<Picture>], bar: f32, items: &[&Item]) -> Strays {
     let mut apart = Vec::new();
     for (n, (i, a)) in seen.iter().enumerate() {
         for (j, b) in &seen[n + 1..] {
-            let strong = crate::compare::heavy(a, b, &moved(a, b, bar, items));
+            let strong = crate::compare::heavy(a, b, &moved(a, b, bar, items, dp));
             let covered: f32 = strong.iter().map(|r| r.w * r.h).sum();
             if covered >= ANOTHER_SCREEN * (a.width * a.height) as f32 {
                 apart.push((*i, *j));
@@ -229,6 +231,7 @@ struct Taken<'a> {
     after: Vec<Option<Picture>>,
     bar: f32,
     items: Vec<&'a Item>,
+    dp: f32,
     said: Vec<String>,
 }
 
@@ -251,9 +254,16 @@ impl<'a> Taken<'a> {
             .flat_map(|l| &l.items)
             .collect();
         let (mut before, mut after) = (pictures(old), pictures(new));
+        let dp = old
+            .iter()
+            .chain(new)
+            .filter_map(|r| at(r, step))
+            .map(|l| l.dp)
+            .next()
+            .unwrap_or(1.0);
         let mut said = Vec::new();
         for (name, runs) in [("old", &mut before), ("new", &mut after)] {
-            match strays(runs, bar, &items) {
+            match strays(runs, bar, &items, dp) {
                 Strays::None => {}
                 Strays::One(k) => {
                     runs[k] = None;
@@ -272,6 +282,7 @@ impl<'a> Taken<'a> {
             after,
             bar,
             items,
+            dp,
             said,
         }
     }
@@ -291,7 +302,7 @@ impl<'a> Taken<'a> {
 /// build counts.
 fn pixels(old: &[Run], new: &[Run], step: usize) -> Option<(String, Vec<Rect>)> {
     let taken = Taken::of(old, new, step);
-    let moved = |a: &Picture, b: &Picture| moved(a, b, taken.bar, &taken.items);
+    let moved = |a: &Picture, b: &Picture| moved(a, b, taken.bar, &taken.items, taken.dp);
     let (mut within, mut strongly_within) = (Vec::new(), Vec::new());
     for runs in [&taken.before, &taken.after] {
         let mut runs = runs.iter().flatten();
@@ -439,7 +450,7 @@ pub fn differences(old: &[Run], new: &[Run], steps: &[String]) -> Vec<Difference
         let words = in_every(
             both.iter()
                 .map(|(a, b)| {
-                    builds::wording(&a.items, &b.items)
+                    builds::wording(&a.items, &b.items, a.dp)
                         .iter()
                         .map(said)
                         .collect()
@@ -471,7 +482,7 @@ pub fn differences(old: &[Run], new: &[Run], steps: &[String]) -> Vec<Difference
                         let (more, less) = builds::without_renamed(
                             more,
                             less,
-                            &builds::wording(&a.items, &b.items),
+                            &builds::wording(&a.items, &b.items, a.dp),
                         );
                         if gained { more } else { less }
                     })

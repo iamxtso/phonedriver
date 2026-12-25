@@ -42,6 +42,7 @@ fn says_copied(tree: &RawTree, children: &[Vec<usize>], root: usize) -> bool {
 
 /// Prunes a raw tree into the nodes a snapshot shows, in preorder.
 pub fn prune(tree: &RawTree) -> Vec<Node> {
+    let dp = tree.dp;
     let n = tree.nodes.len();
     let screen = tree
         .windows
@@ -266,7 +267,7 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
             || node.role == Role::Keyboard
             || node.role == Role::WebView
             || scrollable
-            || fixed_bar(tree, &children, &clipped, &web_above, i);
+            || fixed_bar(tree, &children, &clipped, &web_above, i, dp);
         // The header's `app` line names the app, so iOS's application node, whose label is that name, says nothing.
         if !keep || (node.class == "XCUIElementTypeApplication" && node.actions.is_empty()) {
             continue;
@@ -322,7 +323,10 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
             absorbed: merged[i].clone(),
         });
     }
-    web_link_names(web_forms(name_buttons(fold_wrappers(drop_echoes(out)))))
+    web_link_names(web_forms(name_buttons(
+        fold_wrappers(drop_echoes(out), dp),
+        dp,
+    )))
 }
 
 /// Flutter's `Semantics(identifier:)` around a button gives the id to a node of its own, with the button's bounds and
@@ -355,17 +359,17 @@ const BAR_EDGE: f32 = 1.0;
 /// A page's fixed bar (Instagram's tab bar in Chrome, a site's header): as wide as the web view at least `BAR_WIDTH` of
 /// it, no taller than `BAR_HEIGHT` of it, and flush with its bottom or its top. Chrome lists it as ordinary nodes, with
 /// no draw order, so its bounds are the only record of what it covers.
-pub fn page_bar(bar: Rect, web: Rect) -> bool {
+pub fn page_bar(bar: Rect, web: Rect, dp: f32) -> bool {
     const BAR_WIDTH: f32 = 0.8;
     const BAR_HEIGHT: f32 = 0.5;
     bar.w >= web.w * BAR_WIDTH
         && bar.h <= web.h * BAR_HEIGHT
-        && ((bar.y + bar.h - (web.y + web.h)).abs() <= BAR_EDGE || page_head(bar, web))
+        && ((bar.y + bar.h - (web.y + web.h)).abs() <= BAR_EDGE * dp || page_head(bar, web, dp))
 }
 
 /// Whether `bar` starts at the top of the web view `web`.
-pub fn page_head(bar: Rect, web: Rect) -> bool {
-    (bar.y - web.y).abs() <= BAR_EDGE
+pub fn page_head(bar: Rect, web: Rect, dp: f32) -> bool {
+    (bar.y - web.y).abs() <= BAR_EDGE * dp
 }
 
 /// Whether node `i` is a page's fixed bar, kept for its bounds; it prints no line of its own. A block of the page that
@@ -377,6 +381,7 @@ fn fixed_bar(
     clipped: &[Option<Rect>],
     web_above: &[Option<usize>],
     i: usize,
+    dp: f32,
 ) -> bool {
     let node = &tree.nodes[i];
     let Some(bounds) = clipped[i] else {
@@ -392,7 +397,7 @@ fn fixed_bar(
     let Some(web) = web_above[i].and_then(|p| clipped[p]) else {
         return false;
     };
-    if !page_bar(bounds, web) {
+    if !page_bar(bounds, web, dp) {
         return false;
     }
     let mut below = children[i].clone();
@@ -606,7 +611,7 @@ fn place(label: Option<u32>, bounds: Rect) -> (Option<u32>, [u32; 4]) {
 /// MagicOS wraps one control in unlabeled tappable layouts (three around the Settings search box) and names a card
 /// on the layout around its unlabeled button (the Light and Dark cards, "Dark,Selected"). Either way the screen holds
 /// one control, and so is a group named like its only child or an inert copy lying on a control. An unlabeled row the list has almost scrolled away shows a few points of nothing.
-fn fold_wrappers(mut nodes: Vec<Node>) -> Vec<Node> {
+fn fold_wrappers(mut nodes: Vec<Node>, dp: f32) -> Vec<Node> {
     let mut kids: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
     for (i, n) in nodes.iter().enumerate() {
         if let Some(p) = n.parent {
@@ -714,7 +719,7 @@ fn fold_wrappers(mut nodes: Vec<Node>) -> Vec<Node> {
                 .difference(Actions::TAP | Actions::LONG_PRESS)
                 .is_empty()
         {
-            let sliver = n.bounds.h.min(n.bounds.w) < SLIVER
+            let sliver = n.bounds.h.min(n.bounds.w) < SLIVER * dp
                 && kids[i].is_empty()
                 && n.parent
                     .is_some_and(|p| nodes[p].actions.intersects(Actions::SCROLL));
@@ -801,7 +806,7 @@ const NAMED: f32 = 96.0;
 /// A button with no name whose name is a text beside it in the tree, not in it: drawn on it (Google Photos' `Edit`
 /// group and button), or under each of two or more icons in a bar. The text goes and the button takes its name, so a
 /// tap by that name lands on what takes it, and the guard judges the button by it.
-fn name_buttons(mut nodes: Vec<Node>) -> Vec<Node> {
+fn name_buttons(mut nodes: Vec<Node>, dp: f32) -> Vec<Node> {
     let mut kids: std::collections::HashMap<Option<usize>, Vec<usize>> =
         std::collections::HashMap::new();
     for (i, n) in nodes.iter().enumerate() {
@@ -822,7 +827,7 @@ fn name_buttons(mut nodes: Vec<Node>) -> Vec<Node> {
                 leaf(i)
                     && only(n)
                     && n.label.is_none()
-                    && n.bounds.h <= NAMED
+                    && n.bounds.h <= NAMED * dp
                     && n.actions.contains(Actions::TAP)
                     && matches!(n.role, Role::Button | Role::Other | Role::Image)
             })
@@ -845,7 +850,8 @@ fn name_buttons(mut nodes: Vec<Node>) -> Vec<Node> {
         let under = |b: usize, t: usize| {
             let (b, t) = (nodes[b].bounds, nodes[t].bounds);
             let gap = t.y - (b.y + b.h);
-            (-CAPTION..=CAPTION).contains(&gap) && (t.center().x - b.center().x).abs() <= CAPTION
+            let caption = CAPTION * dp;
+            (-caption..=caption).contains(&gap) && (t.center().x - b.center().x).abs() <= caption
         };
         let pairs = |near: &dyn Fn(usize, usize) -> bool| -> Vec<(usize, usize)> {
             let one = |mut found: std::vec::IntoIter<usize>| match (found.next(), found.next()) {
@@ -872,13 +878,13 @@ fn name_buttons(mut nodes: Vec<Node>) -> Vec<Node> {
             let mut cells: Vec<usize> = buttons
                 .iter()
                 .copied()
-                .filter(|&b| beside(b) && nodes[b].bounds.x + 1.0 >= row.x + row.w)
+                .filter(|&b| beside(b) && nodes[b].bounds.x + dp >= row.x + row.w)
                 .collect();
             let first = cells.first().map(|&b| nodes[b].bounds);
             let even = first.is_some_and(|f| {
                 cells.iter().all(|&b| {
                     let b = nodes[b].bounds;
-                    (b.w - f.w).abs() < 2.0 && (b.h - f.h).abs() < 2.0
+                    (b.w - f.w).abs() < 2.0 * dp && (b.h - f.h).abs() < 2.0 * dp
                 })
             });
             if cells.len() < 3 || !even || texts.iter().any(|&o| beside(o)) {
@@ -968,16 +974,18 @@ fn rows_then_columns(
     items: &mut Vec<(usize, Rect)>,
     row: &mut Vec<(usize, Rect)>,
     ordered: &mut Vec<usize>,
+    dp: f32,
 ) {
+    let band = ROW_BAND_PT * dp;
     let center = |r: &Rect| r.y + r.h / 2.0;
     items.sort_by(|a, b| center(&a.1).total_cmp(&center(&b.1)));
     row.clear();
     for item in items.drain(..) {
         if row.first().is_some_and(|(_, first)| {
             let r = &item.1;
-            let level = (r.y - first.y).abs() <= ROW_BAND_PT
+            let level = (r.y - first.y).abs() <= band
                 && r.h.max(first.h) <= ROW_HEIGHT_RATIO * r.h.min(first.h);
-            center(r) - center(first) > ROW_BAND_PT && !level
+            center(r) - center(first) > band && !level
         }) {
             sorted_row(row, ordered);
         }
@@ -1018,7 +1026,7 @@ fn reading_order(tree: &RawTree, children: &[Vec<usize>]) -> Vec<usize> {
                 items.clear();
                 items.extend(kids.iter().map(|&k| (k, tree.nodes[k].bounds)));
                 rowed.clear();
-                rows_then_columns(&mut items, &mut row, &mut rowed);
+                rows_then_columns(&mut items, &mut row, &mut rowed, tree.dp);
                 stack.extend(rowed.iter().rev().copied());
             }
         }
@@ -1048,13 +1056,12 @@ fn state_of(f: NodeFlags) -> ElementState {
 mod tests {
     use super::*;
     use crate::element::Role;
-    use crate::geometry::Scale;
     use crate::raw::RawTree;
 
     const FIXTURE: &str = include_str!("../tests/fixtures/android/handmade_settings.json");
 
     fn settings() -> Vec<Node> {
-        prune(&RawTree::from_android_json(FIXTURE, Scale { density: 3.0 }).unwrap())
+        prune(&RawTree::from_android_json(FIXTURE, 3.0).unwrap())
     }
 
     #[test]

@@ -242,6 +242,7 @@ fn ms(d: Duration) -> u32 {
 /// left out.
 pub struct Tracker {
     origin: Instant,
+    dp: f32,
     state: Mutex<State>,
 }
 
@@ -269,14 +270,19 @@ struct Frozen {
 
 impl Default for Tracker {
     fn default() -> Tracker {
-        Tracker::new()
+        Tracker::with_dp(1.0)
     }
 }
 
 impl Tracker {
     pub fn new() -> Tracker {
+        Tracker::with_dp(1.0)
+    }
+
+    pub fn with_dp(dp: f32) -> Tracker {
         Tracker {
             origin: Instant::now(),
+            dp,
             state: Mutex::new(State::default()),
         }
     }
@@ -295,7 +301,7 @@ impl Tracker {
     }
 
     pub fn observe_at(&self, changed: &Cells, at: Duration) {
-        self.lock().observe(changed, ms(at));
+        self.lock().observe(changed, ms(at), self.dp);
     }
 
     /// Freezes the regions that are moving by themselves now; frames from here are read without them. Returns the
@@ -307,7 +313,7 @@ impl Tracker {
     pub fn arm_at(&self, at: Duration) -> Vec<Rect> {
         let mut st = self.lock();
         st.armed = Some((ms(at), st.picture.clone()));
-        st.frozen = st.freeze(ms(at));
+        st.frozen = st.freeze(ms(at), self.dp);
         st.frozen
             .as_ref()
             .map(|f| f.regions.clone())
@@ -387,7 +393,7 @@ impl Tracker {
                 outside_ever += 1;
             }
         }
-        let sample = st.sample_pt * st.sample_pt;
+        let sample = (st.sample_pt / self.dp) * (st.sample_pt / self.dp);
         let at = ms(at);
         Some(Drawn {
             inside_now: inside_now as f32 * sample,
@@ -434,7 +440,7 @@ impl Tracker {
 }
 
 impl State {
-    fn observe(&mut self, changed: &Cells, at: u32) {
+    fn observe(&mut self, changed: &Cells, at: u32, dp: f32) {
         let n = changed.cols * changed.rows;
         if self.cols != changed.cols || self.rows != changed.rows || self.last.len() != n {
             *self = State {
@@ -475,7 +481,7 @@ impl State {
             self.frames.pop_front();
         }
         if let Some(f) = &mut self.frozen {
-            f.take(changed, at, self.sample_pt);
+            f.take(changed, at, self.sample_pt, dp);
         }
     }
 
@@ -560,7 +566,7 @@ impl State {
         (w * h) as f32 >= SCREEN_SHARE * (self.cols * self.rows) as f32
     }
 
-    fn freeze(&self, now: u32) -> Option<Frozen> {
+    fn freeze(&self, now: u32, dp: f32) -> Option<Frozen> {
         if self.last.is_empty() {
             return None;
         }
@@ -578,7 +584,8 @@ impl State {
         let (cols, rows) = (self.cols, self.rows);
         let cells = cols * rows;
         let s = self.sample_pt;
-        let big = |m: &Vec<usize>| m.len() as f32 * s * s >= MIN_REGION_AREA;
+        let sd = s / dp;
+        let big = |m: &Vec<usize>| m.len() as f32 * sd * sd >= MIN_REGION_AREA;
         let steady: Vec<bool> = (0..cells).map(|i| self.steady(i, now)).collect();
         let sweeping: Vec<bool> = (0..cells)
             .map(|i| !steady[i] && self.recurring(i, now))
@@ -650,7 +657,7 @@ fn paused(rests: &[u32], from: u32, to: u32) -> bool {
 }
 
 impl Frozen {
-    fn take(&mut self, changed: &Cells, at: u32, sample_pt: f32) {
+    fn take(&mut self, changed: &Cells, at: u32, sample_pt: f32, dp: f32) {
         if self.inside.len() != changed.cols * changed.rows {
             return;
         }
@@ -681,7 +688,8 @@ impl Frozen {
                 self.moved[k] = Some(at);
             }
         }
-        let area = count as f32 * sample_pt * sample_pt;
+        let sd = sample_pt / dp;
+        let area = count as f32 * sd * sd;
         let bounds = (count > 0).then(|| Rect {
             x: c0 as f32 * sample_pt,
             y: r0 as f32 * sample_pt,

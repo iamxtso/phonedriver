@@ -704,7 +704,7 @@ pub(crate) fn made(reply: &str, own: &HashSet<String>) -> std::result::Result<Ve
     if let Some(why) = head.strip_prefix("E ") {
         return Err(why.to_string());
     }
-    let density = head
+    let _density = head
         .strip_prefix("compose ")
         .and_then(|h| h.split(' ').find_map(|w| w.strip_prefix("density=")))
         .and_then(|d| d.parse::<f32>().ok())
@@ -783,10 +783,10 @@ pub(crate) fn made(reply: &str, own: &HashSet<String>) -> std::result::Result<Ve
     let (owner, index) = (&listed.owner, &listed.index);
     let rank = Rank::of(&groups);
     let rect = |b: Edges| Rect {
-        x: b[0] / density,
-        y: b[1] / density,
-        w: (b[2] - b[0]) / density,
-        h: (b[3] - b[1]) / density,
+        x: b[0],
+        y: b[1],
+        w: b[2] - b[0],
+        h: b[3] - b[1],
     };
     let mut made: Vec<Made> = Vec::new();
     let mut made_at: Vec<Option<usize>> = vec![None; n];

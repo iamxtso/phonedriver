@@ -472,7 +472,7 @@ pub enum Error {
         /// The text fields on screen, as lines.
         fields: Vec<ElementLine>,
     },
-    #[error("{x},{y} is outside the screen, which is {w}x{h} points")]
+    #[error("{x},{y} is outside the screen, which is {w}x{h}")]
     PointOffScreen { x: f32, y: f32, w: f32, h: f32 },
     #[error("{}", not_reached(query, *scrolls, *end, last.as_deref()))]
     NotReached {
@@ -880,7 +880,7 @@ impl Error {
             ),
             Error::NotFocused { .. } => "Tap the field first, or pass `--into` with its text.".into(),
             Error::PointOffScreen { w, h, .. } => format!(
-                "Use points, not pixels: an `x,y` inside 0,0 to {w},{h}, or a ref from `phonedriver layout`."
+                "Use screen coordinates inside 0,0 to {w},{h} (physical pixels on Android, points on iOS), or a ref from `phonedriver layout`."
             ),
             Error::Ambiguous { matches, .. } if matches.iter().all(|m| m.starts_with('@')) => {
                 format!("Use a ref instead: {}", matches.join("; "))

@@ -246,7 +246,6 @@ pub fn beside_of(
 
 #[cfg(test)]
 mod tests {
-    use phonedriver_core::geometry::Scale;
     use phonedriver_core::raw::RawTree;
     use phonedriver_core::refs::RefTable;
     use phonedriver_core::render::Header;
@@ -263,10 +262,10 @@ mod tests {
             r#"{{"windows":[{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[{}]}}"#,
             all.join(",")
         );
-        let tree = RawTree::from_android_json(&json, Scale { density: 1.0 }).unwrap();
+        let tree = RawTree::from_android_json(&json, 1.0).unwrap();
         let nodes = phonedriver_core::prune::prune(&tree);
         let refs = RefTable::default().assign(&tree, &nodes);
-        Rendered::build(nodes, &refs, Header::default())
+        Rendered::build(nodes, &refs, Header::default(), tree.dp)
     }
 
     fn text(label: &str, b: [i32; 4]) -> String {
