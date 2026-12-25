@@ -16414,3 +16414,17 @@ Coordinates re-checked on final build: emulator-5554 testbed b12 bounds `[0,867]
 Checks (Mac): `FFMPEG_DIR=/tmp/ffmpeg-mac cargo fmt --all -- --check` rc 0; `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo clippy --offline --workspace --all-targets --all-features -- -D warnings` rc 0; `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo test --offline --workspace -q` all passed; `android-agent/test.sh` -> `ok ControllerSlotTest`, `ok: 3788 patches rebuilt`.
 
 Windows: synced changed source/docs to `zoutao:C:/Users/Administrator/phonedriver-work`; `build-pd.sh` rc 0 (exe 44,934,144 bytes); `package-pd.ps1` zip `17,665,512` bytes, sha256 `8116bee07a60bb24254b7fb64796ef70d182959ccdb6ef89c10e0820f39a7b8c`. Smoke with packaged zip: ace doctor ok (video 54 ms), layout rc0 (4,254 bytes), capture rc0 `2560x1440` 1,359,175 bytes, annotate --debug rc0 `2560x1440` 1,628,524 bytes, resolve `tap 113 73 and 1508 71`; T8 doctor ok (video 49 ms), layout rc0 (8,525 bytes), capture rc0 `720x1640` 336,382 bytes, annotate --debug rc0 `720x1640` 344,329 bytes, resolve `tap 597 37 and 107 38`; daemons stopped. Temporary benchmark/probe/worktree/temp outputs removed; Windows release artifacts remain on zoutao.
+
+## 2026-12-25. Windows performance comparison for D1427 on ace28498
+
+Rebuilt the baseline Windows release from commit `7b8c86c6` on zoutao with the same vendored crates, FFmpeg DLLs and its own agent jar, then ran the same benchmark on `android:ace28498` with the baseline package and the current D1427 package (zip sha256 `8116bee07a60bb24254b7fb64796ef70d182959ccdb6ef89c10e0820f39a7b8c`): warm layout, 10 `screen capture`, 3 `screen capture --annotate --debug`, 10 local `screen resolve`, 4 `layout --no-idle`, isolated `PHONEDRIVER_HOME`; daemon RSS via `Get-Process phonedriver`.
+
+| metric | baseline `7b8c86c6` | current D1427 |
+|---|---|---|
+| capture p50 / p95 / mean ms | 42.27 / 71.30 / 53.62 | 30.66 / 42.87 / 31.92 |
+| annotate --debug p50 / p95 / mean ms | 1382.30 / 1388.71 / 1245.29 | 242.33 / 249.27 / 241.73 |
+| resolve p50 / p95 / mean ms | 10.01 / 10.60 / 10.02 | 10.32 / 18.89 / 11.42 |
+| layout p50 / p95 / mean ms | 86.38 / 90.02 / 86.66 | 82.85 / 86.11 / 82.53 |
+| daemon RSS KB | 42,368 | 42,592 |
+
+Windows capture and annotate are faster, layout is faster, RSS is within +224 KB; resolve p50 is +0.31 ms (one 18.89 ms outlier; local CLI startup dominated). Baseline build artifacts and temp benchmark files were removed after the run; current Windows release artifacts remain on zoutao.
