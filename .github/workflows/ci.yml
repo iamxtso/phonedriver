@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths-ignore: &notes
-      - "design/**"
       - ".github/assets/**"
       - "docs/**"
       - "!docs/reference.md"

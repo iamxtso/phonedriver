@@ -1790,18 +1790,3 @@ cargo clippy --all-targets -- -D warnings
 Each crate's integration tests are one binary, `all`, with a module per file: one file's tests are `--test all replay::`. CI runs them with `cargo nextest run --workspace --profile ci`, each test in a process of its own (`.config/nextest.toml`).
 
 Tests that need a device are ignored by default. Set `PHONEDRIVER_TEST_DEVICE` (for example `android:emulator-5554` or `sim:<udid>`) and pass `--ignored`. [`AGENTS.md`](AGENTS.md) holds the rules for working in this repository.
-
-<details>
-<summary>Brand</summary>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="design/logo/display-dark.svg">
-    <img alt="The phonedriver wordmark: on the left the letters are orange and ink screen dots, which grow to the right until they become solid letters." src="design/logo/display.svg" width="100%">
-  </picture>
-</p>
-
-The mark is an invisible chauffeur: a peaked cap floating over a phone and a white glove that taps it, with nobody in between. The glove is the pointing-hand cursor wearing a chauffeur's glove. The wordmark is lettering drawn for phonedriver; in its display form, shown here, it starts as screen dots and resolves into solid letters, because phonedriver reads a screen as text instead of screenshots. [`design/logo/`](design/logo) holds the figure, the icon, the lockup and the display wordmark; [`design/brand.md`](design/brand.md) has the rules; `cd site && node scripts/brand.ts` rebuilds every logo, banner and social image from `site/lib/chauffeur.ts` and `site/lib/brand.ts`. `cd site && npm run charts` draws the README charts in the same identity from `docs/bench/speed.json`, `jobs.json` and `tokens.json`.
-
-</details>
-

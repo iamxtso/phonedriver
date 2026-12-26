@@ -103,7 +103,7 @@ Sodium design system
 https://github.com/arla6ka/design.how (systems/sodium), https://design.how/systems/sodium
 
 The demo recording in .github/assets/ takes its colours, type roles, spacing
-and line rules from the Sodium design system (design/build/sodium.py).
+and line rules from the Sodium design system.
 
 MIT License
 
@@ -131,10 +131,9 @@ SOFTWARE.
 Fonts in the brand images
 
 The README banners and charts in .github/assets/ carry JetBrains Mono inside
-the image file (site/app/fonts/jetbrains-mono.woff2). The demo recording in
-.github/assets/ draws its text with Inter Display and Commit Mono; those font
-files are in design/build/fonts/. Each is licensed under the SIL Open Font
-License, Version 1.1 (https://openfontlicense.org).
+the image file. The demo recording in .github/assets/ draws its text with
+Inter Display and Commit Mono, embedded in the recording. Each is licensed
+under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
 
 JetBrains Mono, banners, charts and social images
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
