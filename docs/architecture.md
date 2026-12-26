@@ -651,7 +651,9 @@ The server instructions and `SKILL.md` cover how to use the tools together. Tool
 
 ### 10.3 Skill
 
-`SKILL.md` at the repo root, printed by `phonedriver skill`: the loop (layout or screen capture, act on refs, read the diff), when to use pixels, and the rule that the agent never enters passwords or payment details without the user's explicit instruction. The Claude Code and Codex plugin (`packaging/plugin/`, D45) carries a byte-identical copy next to the MCP entry, so installing the plugin installs the skill.
+`phonedriver skill` prints the repository's `SKILL.md`. `init --skill` installs that file alone. It covers device selection, screen evidence, targeted input, recovery and XML journeys. Use `snapshot` for references, `layout` for machine data and `screen` for pixels. A read-only expectation must not change the screen. Only the user can authorize sensitive actions or supply personal secrets.
+
+The Claude Code, Codex and Cursor plugin (`packaging/plugin/`, D1437) carries a byte-identical copy. Both MCP configuration files start `phonedriver mcp` from the client's PATH. The CLI used for actions must expose the same screen commands as the server.
 
 ## 11. Development environment
 

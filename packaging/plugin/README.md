@@ -1,52 +1,36 @@
 # phonedriver plugin
 
-This plugin lets an agent see and operate Android phones, Android emulators, the iOS Simulator and iPhones. It adds two things: the phonedriver MCP server and the skill that tells the agent how to use it.
+Give an agent a connected Android or iOS device and a task. The [skill](skills/phonedriver/SKILL.md) explains how to operate the app and verify the result. The MCP server provides `snapshot`, `layout` and `screen`. The agent needs shell access to the CLI for input.
 
-## Install
+## Prepare the executable
 
-Claude Code:
+Install a trusted build of phonedriver on the machine running the agent. Both the agent's shell and its MCP client must find the same executable on `PATH`. This plugin does not install a binary or start a download.
 
-```sh
-claude plugin marketplace add hridaya423/phonedriver
-claude plugin install phonedriver@phonedriver
-```
-
-Codex:
+From a source checkout with a debug build, start the client from this shell:
 
 ```sh
-codex plugin marketplace add hridaya423/phonedriver
-codex plugin add phonedriver@phonedriver
+export PATH="$PWD/target/debug:$PATH"
+phonedriver snapshot --help
+phonedriver layout --help
+phonedriver screen resolve --help
 ```
 
-Cursor, from a clone of this repository, then restart Cursor ([Cursor's local plugin guide](https://cursor.com/docs/plugins#test-plugins-locally)):
+All three commands must succeed. If `screen` is unknown and the CLI suggests `screenshot`, you have a different command set. Check the executable path even if `phonedriver --version` says 0.2.1. For a desktop client, configure its launch environment as well.
 
-```sh
-mkdir -p ~/.cursor/plugins/local
-cp -R packaging/plugin ~/.cursor/plugins/local/phonedriver
-```
+## Load the folder
 
-If you already added the server with `mcp add`, remove it first. If you keep both, the tools are listed twice.
+Use one client below. Do not also register a second phonedriver MCP server.
 
-Then run this once. It downloads the binary the plugin starts and checks your devices; without it the download happens while your agent waits for the server to start.
+- **Claude Code:** From the checkout, run `claude --plugin-dir "$PWD/packaging/plugin"`.
+- **Codex:** Add the plugin directory through a local marketplace. Its manifest is `.codex-plugin/plugin.json`. Keep the entire folder together, including `.mcp.json` and `skills/`.
+- **Cursor:** Copy the whole directory to `~/.cursor/plugins/local/phonedriver` and restart Cursor. The Cursor manifest uses `mcp.json` at the plugin root.
 
-```sh
-npx -y phonedriver@0.2.1 doctor
-```
+## Verify the connection
 
-## What it needs
+1. Check that the client lists the `phonedriver` skill and one MCP server with `snapshot`, `layout` and `screen`.
+2. Run `phonedriver devices` and choose an emulator or an authorized device.
+3. Ask the agent: “On this emulator, tell me which app is in front and what I can see without tapping or scrolling.” Check the answer against the device.
 
-- Node.js 18 or later. The plugin starts the server with `npx -y phonedriver@<version> mcp`, at the version the plugin was released with. That downloads the phonedriver binary for your system from GitHub Releases on its first run.
-- A device: an Android emulator, an Android phone with USB debugging on, or the iOS Simulator. iOS needs a Mac with Xcode.
+If the client can inspect the screen but cannot tap, check shell access and the CLI path. A missing tap tool in MCP is expected.
 
-## Use
-
-Ask for a job that needs a phone, for example "Open Settings on the phone and turn on dark mode." The agent reads the screen as compact `@eN` text, the layout tree or an annotated screen capture and taps by ref, element or coordinate.
-
-With more than one device connected, set `PHONEDRIVER_DEVICE` to a device id (`phonedriver devices` lists them) in the environment you start the agent from. The MCP server itself exposes only `snapshot`, `layout` and `screen`.
-
-## Safety
-
-- phonedriver sends no telemetry. It connects to the device and, for iOS developer disk images, to Apple.
-- The server runs on your computer with your user's rights. The `shell` tool runs commands on the Android device over adb. For the iOS Simulator it runs `simctl` commands.
-
-Full documentation: https://phonedriver.dev. Source and issues: https://github.com/hridaya423/phonedriver. License: AGPL-3.0-only.
+See [security reporting](SECURITY.md) and the [license](LICENSE).

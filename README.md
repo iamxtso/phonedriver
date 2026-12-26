@@ -75,21 +75,17 @@ The first run downloads one binary for your machine (macOS, Linux or Windows) an
 
 ### Plugins
 
-The plugin bundles the MCP server and the [skill](SKILL.md) that teaches your agent how to use it. Use the plugin or the MCP setup, not both, or the tools are listed twice. `start` and `init` leave a Claude Code or Cursor that has the plugin without the server, and say so (Codex names both `phonedriver`, so it has one either way). If you ran `start` before installing the plugin, remove the server it added: `claude mcp remove --scope user phonedriver`, or the `phonedriver` entry in `~/.cursor/mcp.json`. `start` and `init` warn when an agent has both.
+The [plugin](packaging/plugin/README.md) includes the [skill](SKILL.md) and runs `phonedriver mcp` from the agent's `PATH`. Install a compatible local binary first. Check `phonedriver snapshot --help`, `phonedriver layout --help` and `phonedriver screen resolve --help` in the environment that starts your agent. The npm build labeled 0.2.1 may not have these commands. The plugin does not download a binary.
 
-**Claude Code**
+Use the plugin or a manual MCP registration, not both. If you previously added the server, remove the duplicate registration from your client before loading the plugin.
 
-```sh
-claude plugin marketplace add hridaya423/phonedriver
-claude plugin install phonedriver@phonedriver
-```
-
-**Codex**
+To use this checkout rather than a different release, start Claude Code from the repository root:
 
 ```sh
-codex plugin marketplace add hridaya423/phonedriver
-codex plugin add phonedriver@phonedriver
+claude --plugin-dir "$PWD/packaging/plugin"
 ```
+
+For Codex, point a local marketplace entry at `packaging/plugin`. The directory includes the Codex manifest, MCP configuration and skill.
 
 **Cursor**
 

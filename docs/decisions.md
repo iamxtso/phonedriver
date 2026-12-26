@@ -13905,3 +13905,13 @@ On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.
 **Choice.** The header's `app` line omits the parenthetical for the package `home_app()` names; it prints `app com.sgmw.launcher` for every screen of that package. Reply prose still calls the package `the home screen` (`app_called`), and iOS SpringBoard keeps `(the home screen)` because iOS reports no home app. The home package is left out of the app labels put into `names`.
 
 **Limits.** The header no longer says whether a launcher package's screen is the home screen; pages of one Activity still share the package name (D1435).
+
+## D1437. The plugin uses the same local executable as the skill (2026-12-26, amends D45, D46, D1293)
+
+**Problem.** The cached npm launcher for `phonedriver@0.2.1` and the binary built from this checkout both print `phonedriver 0.2.1`. The npm binary rejects `layout --help` and `screen resolve --help`. It offers `screenshot` instead. A version check alone cannot establish that the MCP server and the agent use the same screen and coordinate conventions.
+
+**Choice.** Both plugin entries launch `phonedriver mcp` from the client's PATH. The skill uses that executable for actions. Check for `snapshot`, `layout` and `screen resolve` before loading the plugin. This replaces the plugin's automatic npm download with a prerequisite. It does not change standalone npm, the SDKs or manual MCP registration.
+
+**Skill.** Distribute a self-contained operating guide wherever a client gets only one file. Show the difference between inspecting, finding, acting and verifying on the same UI. Include a worked example for each decision that depends on the device's response. Keep the XML journey procedure in the file rather than depending on a second read. Judge the guide on device outcomes, not a byte ceiling (D1272).
+
+**Reopen if.** A published package exposes the same tools and command behavior. Verify the packaged binary and the plugin together before reinstating a pinned download.

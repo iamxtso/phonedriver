@@ -1,7 +1,7 @@
 {
   "name": "phonedriver",
   "version": "0.2.1",
-  "description": "Lets an agent see and operate Android phones and iPhones: compact snapshot text with refs, layout trees, annotated screen capture, and touch, type, wait and replay actions. Bundles the phonedriver MCP server (snapshot, layout and screen) and its skill.",
+  "description": "Run Android and iOS app journeys with phonedriver. Inspect screens, operate controls, and report what the device actually showed.",
   "author": {
     "name": "Hridya Agrawal",
     "url": "https://github.com/hridaya423"
@@ -10,15 +10,11 @@
   "repository": "https://github.com/hridaya423/phonedriver",
   "license": "AGPL-3.0-only",
   "keywords": [
-    "phone",
     "android",
     "ios",
-    "iphone",
-    "emulator",
-    "simulator",
     "mobile",
-    "mcp",
-    "ui-automation"
+    "ui-testing",
+    "mcp"
   ],
   "displayName": "phonedriver",
   "supportUrl": "https://github.com/hridaya423/phonedriver/issues",

@@ -16868,3 +16868,27 @@ Keep the rules inline. Both trials without them scrolled and passed the check. O
 ### Distribution
 
 `blaze` was not installed. `FFMPEG_DIR=/tmp/ffmpeg-mac ANDROID_HOME="$HOME/Library/Android/sdk" cargo build --offline -p phonedriver -j 1` finished with one QTKit linker warning. `target/debug/phonedriver skill | cmp - SKILL.md` and `cmp SKILL.md packaging/plugin/skills/phonedriver/SKILL.md` passed. In a temporary home with an empty `.gemini`, `init --register-only --skill` wrote a byte-identical copy under `.agents/skills/phonedriver/`. Ruby YAML parsing confirmed the name and description. The file is 2,449 bytes, previously 2,470.
+
+## 2026-12-26. Rebuild the skill and plugin from an empty directory (D1437)
+
+Removed the 12 tracked paths in `SKILL.md` and `packaging/plugin/` with approval. Checked that both paths were absent before writing. Rebuilt the guide from the Android CLI source skill, local command help and observations. Kept the project license and icon. The first migration optimized for length and two list scenarios. The replacement teaches device selection, goal-specific evidence, selectors, visual targeting, input, failure recovery and journey reporting. No CLI behavior changed.
+
+### Device evidence
+
+Only the dedicated headless `pdguide` API 36 emulator (5580) was driven. `phonedriver tap 'Dark theme' --role switch` returned `off → on`, then `tap '#toggle'` returned `on → off`. `type ' + C' --append --into 'A & B'` failed because a field value is not its label. Using the ref instead produced the exact PUTB value `A & B + C`. One `tap Reveal` returned no change, the first `find Revealed` missed, and a later read found the label without a second tap.
+
+Five fresh agents ran with `pi -p --mode json --no-session -ne -ns -nc -np --no-mcp --tools bash,read --skill <plugin>/skills/phonedriver/SKILL.md --model opencode-go/deepseek-v4.1-flash --thinking low`. Each transcript shows a read of the packaged skill. Started each case from List and then its named testbed tab. Checked `adb -s emulator-5580 logcat -T 1 -v raw -s PUTB:I` and inspected all three screenshots. One run per task, not a performance comparison.
+
+| Tab | Observed result | Tool calls | Total tokens including cached context |
+| --- | --- | --- | --- |
+| drawn | One update event. The connection closed after input. The agent read again instead of retapping. It reported the visible 10 EUR, the accessible 99 EUR and overlapping delivery labels. | 7 | 34744 |
+| register | One invalid submission. The tree exposed the error under the keyboard. The screenshot confirmed it was covered. The agent failed the visibility check and skipped the remaining two steps. | 8 | 43986 |
+| settle | One click on Do nothing. The agent reported no visible effect without inferring app state or repeating the click. | 7 | 29495 |
+| taps | One toggle to on and one b13 event. | 5 | 22618 |
+| text | PUTB logged North & South and 2 + 3 = 5 in the intended fields, then one send event. | 8 | 39407 |
+
+### Distribution evidence
+
+- The cached `npm_config_offline=true npx -y phonedriver@0.2.1 layout --help` and `screen resolve --help` rejected both commands. The checkout supports both at the same version. D1437 replaces the pinned launcher in the plugin only. Configure a trusted local build on the client's PATH.
+- No blaze installed. `FFMPEG_DIR=/tmp/ffmpeg-mac ANDROID_HOME="$HOME/Library/Android/sdk" cargo build --offline -p phonedriver -j 1` finished with one QTKit linker warning. `target/debug/phonedriver skill | cmp - SKILL.md`, the plugin copy and a temporary home's `init --register-only --skill` copy matched. Parsed the frontmatter and three manifests. Checked file references, package version and license.
+- Launched both MCP entries as configured with `target/debug` first on PATH. Each answered `initialize`, listed exactly `snapshot`, `layout` and `screen`, and returned the correct emulator and both filled fields on `tools/call` for snapshot. Cursor's `--plugin-dir ... mcp list` reported no configured servers in an isolated home. The direct stdio check does not prove host discovery. No end-to-end Claude Code, Codex, Cursor or iOS run. The dropped connection's cause was not established.
