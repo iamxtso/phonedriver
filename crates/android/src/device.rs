@@ -1018,6 +1018,34 @@ impl DeviceScreen for AndroidDevice {
     fn motion(&self) -> Option<std::sync::Arc<phonedriver_core::motion::Tracker>> {
         Some(self.video.store.motion())
     }
+    fn latest_frame(&self) -> Option<phonedriver_core::frame::CapturedFrame> {
+        self.video.store.latest_captured()
+    }
+    fn device_clock(&self) -> Option<phonedriver_core::device::ClockSample> {
+        self.video.latest_clock()
+    }
+    async fn fresh_frame(&self) -> Result<phonedriver_core::frame::CapturedFrame> {
+        caught_up(&self.video, &self.info.id, BARRIER_WAIT, |number| {
+            let mut req = barrier_request(number);
+            req["presented"] = json!(true);
+            self.simple(Op::Screenshot, req)
+        })
+        .await?;
+        let mut frame = self
+            .video
+            .store
+            .latest_captured()
+            .ok_or_else(|| Error::Transport {
+                detail: "no video frame".into(),
+            })?;
+        if let Some(clock) = self.video.latest_clock() {
+            frame.frame_ref.shown_by = Some(clock.received);
+            if frame.frame_ref.device_us.is_none() {
+                frame.frame_ref.device_us = Some(clock.device_us);
+            }
+        }
+        Ok(frame)
+    }
     async fn stream_current(&self) -> Option<Result<Option<u64>>> {
         Some(
             caught_up(&self.video, &self.info.id, BARRIER_WAIT, |number| {

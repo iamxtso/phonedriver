@@ -120,6 +120,15 @@ impl DeviceScreen for Counted {
     fn motion(&self) -> Option<Arc<phonedriver_core::motion::Tracker>> {
         self.inner.motion()
     }
+    fn latest_frame(&self) -> Option<phonedriver_core::frame::CapturedFrame> {
+        self.inner.latest_frame()
+    }
+    fn device_clock(&self) -> Option<phonedriver_core::device::ClockSample> {
+        self.inner.device_clock()
+    }
+    async fn fresh_frame(&self) -> Result<phonedriver_core::frame::CapturedFrame> {
+        self.inner.fresh_frame().await
+    }
     async fn stream_current(&self) -> Option<Result<Option<u64>>> {
         self.inner.stream_current().await
     }

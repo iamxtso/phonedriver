@@ -80,6 +80,10 @@ impl Actor {
         display: DisplayMode,
         call: Call,
     ) -> Result<Value, Error> {
+        self.session_name = session.clone();
+        self.shots.clear();
+        self.photo = None;
+        self.photo_step = None;
         self.stuck = None;
         if matches!(call, Call::ProfileEnd) {
             if session == "daemon" {
@@ -171,6 +175,7 @@ impl Actor {
         } else {
             self.carry(&mut s, call, display).await
         };
+        self.photo_step = None;
         if crate::daemon::progress::client_gone() {
             s.last = seen;
         }
@@ -369,6 +374,78 @@ impl Actor {
         shown.as_ref().is_some_and(|tree| tree.screen_off)
     }
 
+    async fn act_call(&mut self, s: &mut Session, p: ActParams) -> Result<Value, Error> {
+        let (began, all) = (Instant::now(), every_request(&p.expect));
+        let asks_drawn = p.drawn;
+        self.drawn_ms = None;
+        let perf = self
+            .perf_begin(asks_perf(&p.expect), Some(&p.action))
+            .await?;
+        let mut acted = self.act(s, p.clone()).await;
+        if let Err(Error::OffScreen {
+            covered_by: Some(_),
+            scroll_hint,
+            ..
+        }) = &acted
+            && matches!(p.action, Action::Tap { .. })
+        {
+            let way = *scroll_hint;
+            if let Ok(done) = Box::pin(self.out_from_under(s, &p, way)).await {
+                acted = Ok(done);
+            }
+        }
+        if let Err(Error::NotFound { .. }) = &acted
+            && let Some(done) = Box::pin(self.back_up_the_page(s, &p)).await?
+        {
+            acted = Ok(done);
+        }
+        let mut done = match acted {
+            Ok(done) => {
+                if let Some(c) = &done.crashed {
+                    self.said(c, began);
+                }
+                done
+            }
+            Err(e) => {
+                if let Some(c) = self.owed.take() {
+                    self.said(&c, began);
+                    self.settles.push(json!({"fault": c}));
+                }
+                return Err(self.with_screen(s, e).await);
+            }
+        };
+        done.observation.empty = nothing_to_act_on(s);
+        let mut reply = self.with_requests(s, to_value(done), began, all).await;
+        if let Some(ms) = self.drawn_ms.filter(|_| asks_drawn) {
+            reply["drawn_ms"] = json!(ms);
+        }
+        Ok(self.perf_end(s, perf, reply).await)
+    }
+
+    fn outcome_of_value(result: &Result<Value, Error>) -> photos::PhotoOutcome {
+        match result {
+            Ok(v) => photos::PhotoOutcome {
+                ok: v["ok"].as_bool().unwrap_or(true),
+                changed: v["changed"].as_bool(),
+                settled: v["settled"].as_bool(),
+                timeout: v["settled"].as_bool() == Some(false),
+                nochange: v.get("nochange").filter(|n| !n.is_null()).cloned(),
+                stream_ended: false,
+            },
+            Err(e) => photos::PhotoOutcome {
+                ok: false,
+                changed: None,
+                settled: None,
+                timeout: matches!(e, Error::Timeout { .. }),
+                nochange: None,
+                stream_ended: matches!(
+                    e,
+                    Error::DeviceGone { .. } | Error::Transport { .. } | Error::Interrupted { .. }
+                ),
+            },
+        }
+    }
+
     pub(super) async fn dispatch(&mut self, s: &mut Session, call: Call) -> Result<Value, Error> {
         s.opened.get_or_insert_with(Instant::now);
         if !self.env_checked && !matches!(call, Call::Env(_)) && self.device().is_ok() {
@@ -392,51 +469,18 @@ impl Actor {
             Call::Layout(p) => self.layout(p).await?,
             Call::Screen(p) => self.screen(p).await?,
             Call::Act(p) => {
-                let (began, all) = (Instant::now(), every_request(&p.expect));
-                let asks_drawn = p.drawn;
-                self.drawn_ms = None;
-                let perf = self
-                    .perf_begin(asks_perf(&p.expect), Some(&p.action))
-                    .await?;
-                let mut acted = self.act(s, p.clone()).await;
-                if let Err(Error::OffScreen {
-                    covered_by: Some(_),
-                    scroll_hint,
-                    ..
-                }) = &acted
-                    && matches!(p.action, Action::Tap { .. })
-                {
-                    let way = *scroll_hint;
-                    if let Ok(done) = Box::pin(self.out_from_under(s, &p, way)).await {
-                        acted = Ok(done);
-                    }
+                let owner = self.photo_begin(
+                    "act",
+                    photos::action_kind(&p.action),
+                    photos::action_withheld(&p.action),
+                    false,
+                );
+                let result = self.act_call(s, p).await;
+                if owner {
+                    let outcome = Self::outcome_of_value(&result);
+                    self.photo_finish(outcome);
                 }
-                if let Err(Error::NotFound { .. }) = &acted
-                    && let Some(done) = Box::pin(self.back_up_the_page(s, &p)).await?
-                {
-                    acted = Ok(done);
-                }
-                let mut done = match acted {
-                    Ok(done) => {
-                        if let Some(c) = &done.crashed {
-                            self.said(c, began);
-                        }
-                        done
-                    }
-                    Err(e) => {
-                        if let Some(c) = self.owed.take() {
-                            self.said(&c, began);
-                            self.settles.push(json!({"fault": c}));
-                        }
-                        return Err(self.with_screen(s, e).await);
-                    }
-                };
-                done.observation.empty = nothing_to_act_on(s);
-                let mut reply = self.with_requests(s, to_value(done), began, all).await;
-                if let Some(ms) = self.drawn_ms.filter(|_| asks_drawn) {
-                    reply["drawn_ms"] = json!(ms);
-                }
-                self.perf_end(s, perf, reply).await
+                result?
             }
             Call::Wait(p) => {
                 let began = Instant::now();
@@ -524,7 +568,16 @@ impl Actor {
                     "app",
                     json!({"action": p.action, "app": p.app, "path": p.given.as_ref().or(p.path.as_ref()), "permissions": p.permissions}),
                 );
-                let done = self.app(s, p).await?;
+                let pictured = matches!(p.action.as_str(), "install" | "uninstall" | "clear");
+                let owner = pictured && self.photo_begin("app", p.action.clone(), false, true);
+                if owner {
+                    self.photo_capture_before().await;
+                }
+                let result = self.app(s, p).await;
+                if owner {
+                    self.photo_finish_gate(&result);
+                }
+                let done = result?;
                 s.journal.push(step);
                 done
             }
@@ -537,7 +590,15 @@ impl Actor {
                 let device = self.device()?;
                 match p.set {
                     Some(text) => {
-                        device.clipboard(ClipboardOp::Set(text)).await?;
+                        let owner = self.photo_begin("clipboard", "set".into(), false, true);
+                        if owner {
+                            self.photo_capture_before().await;
+                        }
+                        let result = device.clipboard(ClipboardOp::Set(text)).await;
+                        if owner {
+                            self.photo_finish_gate(&result);
+                        }
+                        result?;
                         json!({})
                     }
                     None => json!({"text": device.clipboard(ClipboardOp::Get).await?}),
@@ -545,7 +606,15 @@ impl Actor {
             }
             Call::Shell(p) => {
                 let (command, secret) = (p.command.clone(), p.secret);
-                let done = self.shell(s, p).await?;
+                let owner = self.photo_begin("shell", "shell".into(), secret, true);
+                if owner {
+                    self.photo_capture_before().await;
+                }
+                let result = self.shell(s, p).await;
+                if owner {
+                    self.photo_finish_gate(&result);
+                }
+                let done = result?;
                 let step = if secret {
                     journal::manual("a shell command was run here with `--secret`. Run it again.")
                 } else {
@@ -620,7 +689,23 @@ impl Actor {
             Call::Routes(p) => self.routes(s, p).await?,
             Call::Notifications(p) => self.notifications(p).await?,
             Call::Files(p) => {
-                let done = self.files(p).await?;
+                let action = if p.push.is_some() {
+                    Some("push")
+                } else if p.pull.is_some() {
+                    Some("pull")
+                } else {
+                    None
+                };
+                let owner =
+                    action.is_some_and(|a| self.photo_begin("files", a.to_string(), false, true));
+                if owner {
+                    self.photo_capture_before().await;
+                }
+                let result = self.files(p).await;
+                if owner {
+                    self.photo_finish_gate(&result);
+                }
+                let done = result?;
                 if let Some(name) = done["pushed"].as_str() {
                     s.journal.push(journal::call(
                         "files",

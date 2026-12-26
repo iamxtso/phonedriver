@@ -460,6 +460,11 @@ impl VideoStream {
         replies.push_back(sample);
     }
 
+    /// The newest device-clock reading a reply gave.
+    pub fn latest_clock(&self) -> Option<ClockSample> {
+        *self.clock.borrow()
+    }
+
     pub fn recording(&self) -> bool {
         self.tap().live.is_some()
     }

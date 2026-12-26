@@ -380,7 +380,7 @@ impl Actor {
                 "whether Enter was sent is not known, so nothing more was sent".into(),
             ));
         }
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         let mut found = "the connection dropped after Enter";
         if typing.enter == Enter::NotSent {
             let now = self.fresh(s).await?;

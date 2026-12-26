@@ -202,7 +202,7 @@ pub type Phases = Vec<(&'static str, u32)>;
 pub type Settles = Vec<Value>;
 
 /// What a job answers: the result, its timings and its settles.
-pub type Answer = (Result<Value, Error>, Phases, Settles);
+pub type Answer = (Result<Value, Error>, Phases, Settles, Vec<Value>);
 
 pub struct Job {
     pub session: String,
@@ -266,6 +266,7 @@ pub fn spawn(
     source: Arc<dyn DeviceSource>,
     home: PathBuf,
     secrets: Arc<Secrets>,
+    pictures: Arc<super::pictures::Pictures>,
 ) -> Handle {
     let (tx, rx) = mpsc::channel(32);
     let (held, seen) = watch::channel(Held::default());
@@ -334,6 +335,11 @@ pub fn spawn(
         front_seen: Mutex::new(None),
         aimed: None,
         pictures: Vec::new(),
+        shots: Vec::new(),
+        photo: None,
+        photo_step: None,
+        pictures_store: pictures,
+        session_name: String::new(),
         whole: None,
         aimed_sent: 0,
         hold_aim: false,
@@ -485,6 +491,11 @@ struct Actor {
     aimed: Option<phonedriver_core::taken::Front>,
     /// What the `Picture` steps of the last call took, until its reply asks for them.
     pictures: Vec<(String, String)>,
+    shots: Vec<Value>,
+    photo: Option<photos::ActivePhoto>,
+    photo_step: Option<usize>,
+    pictures_store: Arc<super::pictures::Pictures>,
+    session_name: String,
     /// What the last `look around` laid together, for taps on it.
     whole: Option<phonedriver_video::pan::Whole>,
     /// The touches the call in hand has been cleared to send.
@@ -578,6 +589,7 @@ mod observe;
 mod ops;
 mod orders;
 mod perf;
+mod photos;
 pub mod pick;
 mod press;
 mod profile;
@@ -721,6 +733,7 @@ impl Actor {
                         self.settles.extend(remarks.into_iter().map(|r| json!({"remark": r})));
                     }
                     let settles = std::mem::take(&mut self.settles);
+                    let shots = std::mem::take(&mut self.shots);
                     let copying = self.copying.take();
                     match self.teaching.as_mut().filter(|t| teaches && result.is_ok() && t.reply.is_none()) {
                         Some(t) => {
@@ -731,11 +744,11 @@ impl Actor {
                             (Some(copying), Ok(done)) => {
                                 tokio::spawn(crate::daemon::progress::told(tell, async move {
                                     let done = copying.fill(done).await;
-                                    let _ = reply.send((Ok(done), phases, settles));
+                                    let _ = reply.send((Ok(done), phases, settles, shots));
                                 }));
                             }
                             (_, result) => {
-                                let _ = reply.send((result, phases, settles));
+                                let _ = reply.send((result, phases, settles, shots));
                             }
                         },
                     }

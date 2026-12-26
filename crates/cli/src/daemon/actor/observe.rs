@@ -6,7 +6,8 @@ use phonedriver_core::taken::{self, Took};
 impl Actor {
     /// Starts an action's clock. What the device reported before it is not the action's doing, but a rotation or a
     /// lost connection still holds afterwards, so those are kept.
-    pub(super) fn begin_action(&mut self) -> Duration {
+    pub(super) async fn begin_action(&mut self) -> Duration {
+        self.photo_capture_before().await;
         self.drawn_before = std::mem::take(&mut self.drawn_idle);
         self.bars_touched = false;
         self.before = None;

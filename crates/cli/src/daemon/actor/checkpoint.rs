@@ -231,7 +231,7 @@ impl Actor {
             other.set_last(None);
         }
         self.ensure_live(display).await?;
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         let summary = format!(
             "rewound the whole device to \"{name}\" (saved {}, {}) · {}",
             checkpoints::age(meta.at_ms),

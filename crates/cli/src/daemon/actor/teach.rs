@@ -209,7 +209,7 @@ impl Actor {
             Ok(done)
         };
         if let Some(reply) = t.reply.take() {
-            let _ = reply.send((answer, Vec::new(), Vec::new()));
+            let _ = reply.send((answer, Vec::new(), Vec::new(), Vec::new()));
         }
         if let Some(l) = self.lease.as_mut().filter(|l| l.session == t.session) {
             l.last_call = Instant::now();

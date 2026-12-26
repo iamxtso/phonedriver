@@ -237,6 +237,16 @@ header nav a:hover { color: var(--ink); text-decoration: underline; }
 .shot.bare { display: block; }
 .acts { display: flex; gap: var(--s2); margin-bottom: var(--s3); flex-wrap: wrap; }
 
+#pairs { margin: 0 0 var(--s4); display: grid; gap: var(--s3); }
+#pairs:empty { display: none; }
+.pair { border: 1px solid var(--line); border-radius: 12px; padding: var(--s3); background: var(--panel); }
+.pair h3 { margin: 0 0 var(--s2); font: 600 var(--t-small)/1.3 var(--mono); color: var(--ink-2); }
+.pair .shots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); }
+.pair figure { margin: 0; min-width: 0; }
+.pair figcaption { font: 600 11.5px/1.3 var(--mono); color: var(--ink-3); margin-bottom: 4px; }
+.pair img { width: 100%; height: auto; display: block; border-radius: 10px; border: 4px solid var(--bezel); background: #000; }
+.pair .missing { padding: var(--s3); border-radius: 10px; background: var(--well); font: 12px/1.4 var(--mono); color: var(--ink-3); min-height: 54px; }
+
 @media (max-width: 1180px) {
   main { grid-template-columns: minmax(280px, 1fr) minmax(360px, 1.1fr); }
   #now { grid-column: 1 / 3; grid-row: 2; border-top: 1px solid var(--line); padding: var(--s5); }
@@ -304,6 +314,8 @@ header nav a:hover { color: var(--ink); text-decoration: underline; }
     <ul id="reply"></ul>
     <div class="tags" id="tags"></div>
     <dl class="facts" id="facts"></dl>
+    <div id="pairs"></div>
+    <p class="legend" id="pixels-note" hidden>Before and after pictures are the phone's pixels, as shown on the device. They are not redacted.</p>
     <figure id="settle-fig">
       <figcaption><b>How the screen moved</b><span id="settle-say"></span></figcaption>
       <canvas id="settle"></canvas>
@@ -660,6 +672,22 @@ function draw(i) {
   if (c.settled === false) tags.push(['warn', "never went quiet"]);
   if (c.settle_ms != null) tags.push(['', "quiet after " + secs(c.settle_ms)]);
   $("tags").innerHTML = tags.map(([k, v]) => '<span class="tag ' + k + '">' + esc(v) + "</span>").join("");
+  const pairs = c.pictures || [];
+  $("pixels-note").hidden = pairs.length === 0;
+  $("pairs").innerHTML = pairs.map((p) => {
+    const title = [p.action || "action", p.step ? "step " + p.step : "", p.status || ""].filter(Boolean).join(" · ");
+    const png = (v) => typeof v === "string" ? v.replace(/[^A-Za-z0-9+/=]/g, "") : "";
+    const side = (name, image, missing, withheld) => {
+      const data = png(image);
+      if (data) return '<figure><figcaption>' + name + '</figcaption><img alt="' + name + ' of ' + esc(title) + '" src="data:image/png;base64,' + data + '"></figure>';
+      const why = missing || (withheld ? "withheld (" + withheld + ")" : "");
+      return '<figure><figcaption>' + name + '</figcaption><div class="missing">' + esc(why || "not kept") + '</div></figure>';
+    };
+    return '<div class="pair"><h3>' + esc(title) + '</h3><div class="shots">' +
+      side("Before", p.before_png, p.missing_before, p.withheld) +
+      side("After", p.after_png, p.missing_after, p.withheld) +
+      '</div></div>';
+  }).join("");
   const from = c.t0 - 150;
   const to = Math.max(c.t1 + 250, c.t0 + 1200);
   const quietAt = c.t1;

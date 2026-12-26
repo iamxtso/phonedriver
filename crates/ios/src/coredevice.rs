@@ -1187,6 +1187,9 @@ impl DeviceScreen for CoreDevice {
     fn motion(&self) -> Option<Arc<phonedriver_core::motion::Tracker>> {
         Some(self.store.motion())
     }
+    fn latest_frame(&self) -> Option<phonedriver_core::frame::CapturedFrame> {
+        self.store.latest_captured()
+    }
     async fn screenshot(&self, _q: Quality) -> Result<Image> {
         if *self.ended.borrow() {
             return Err(Error::DeviceGone {

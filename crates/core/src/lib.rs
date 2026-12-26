@@ -16,6 +16,7 @@ pub mod error;
 pub mod fault;
 pub mod files;
 pub mod fix;
+pub mod frame;
 pub mod geometry;
 pub mod gesture;
 pub mod inject;

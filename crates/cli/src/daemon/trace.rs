@@ -48,6 +48,7 @@ impl Traces {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub fn record(
         &self,
         session: &str,
@@ -59,6 +60,7 @@ impl Traces {
         phases: &[(&'static str, u32)],
         settles: &[Value],
         secrets: &[String],
+        pictures: &[Value],
     ) {
         let (ok, reply, settle_ms) = match result {
             Ok(v) if method == "shell" => (
@@ -108,6 +110,9 @@ impl Traces {
         });
         if let Some(device) = device {
             line["device"] = json!(device);
+        }
+        if !pictures.is_empty() {
+            line["pictures"] = json!(pictures);
         }
         if !phases.is_empty() {
             let mut summed = std::collections::BTreeMap::<&str, u64>::new();

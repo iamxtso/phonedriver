@@ -72,7 +72,7 @@ impl Actor {
             y: mid.1 + side * y as f32 / 2.0,
         };
         let g = gesture::pan(point(-1.0), point(1.0));
-        self.begin_action();
+        self.begin_action().await;
         let device = self.device()?;
         self.watching(device.drag(g)).await?;
         s.unsure = true;

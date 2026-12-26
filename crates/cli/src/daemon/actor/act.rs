@@ -362,7 +362,7 @@ impl Actor {
         // Agents answered "under the keyboard" with a hide-keyboard call and the same tap, two calls for one intent
         // (iOS Contacts, run i2c). The tap does both and finds the element again, since the form moves when the
         // keyboard goes.
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         self.device()?.hide_keyboard().await?;
         self.settle_probing(cfg, started, false, None).await;
         let now = self.fresh(s).await?;
@@ -1335,7 +1335,7 @@ impl Actor {
                     p.settle,
                 );
                 let before = self.before_the_input(s, p.settle).await;
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 self.before = before;
                 self.bars_touched = semantic.is_none()
                     && device
@@ -1443,7 +1443,7 @@ impl Actor {
                     ),
                 };
                 let ends = ends_of(&g);
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let t = Instant::now();
                 let sent = self.watching(device.gesture(g)).await;
                 self.lap("gesture", t);
@@ -1488,7 +1488,7 @@ impl Actor {
                     b => b?,
                 };
                 let g = gesture::press_drag(a.at, b.at);
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let t = Instant::now();
                 let sent = self.watching(device.drag(g)).await;
                 self.lap("gesture", t);
@@ -1528,7 +1528,7 @@ impl Actor {
                 let out = direction == PinchDirection::Out;
                 let dp = self.dp();
                 let g = gesture::pinch(center, screen, out, distance.unwrap_or(0.5), dp);
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 device.gesture(g).await?;
                 let on = line
                     .map(|l| format!(" on {}", short(&l)))
@@ -1556,7 +1556,7 @@ impl Actor {
                         })
                         .collect(),
                 };
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let t = Instant::now();
                 let sent = self.watching(device.gesture(g)).await;
                 self.lap("gesture", t);
@@ -1651,7 +1651,7 @@ impl Actor {
                     self.warm = Some(!restart && device.running(&found.id).await? == Some(true));
                     self.lap("running", t);
                 }
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 if restart {
                     let t = Instant::now();
                     // A device with no way of its own to end an app ends it as it launches it afresh.
@@ -1878,7 +1878,7 @@ impl Actor {
                     Some(app) if self.warm.is_some() => device.running(app).await?,
                     _ => None,
                 };
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let t = Instant::now();
                 let opened_at = t;
                 let handler = device.open_url(&Url(url.clone()), target.as_ref()).await?;
@@ -1966,7 +1966,7 @@ impl Actor {
                         )
                         .await;
                 }
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let via = device.hide_keyboard().await?;
                 if p.settle {
                     let until = Instant::now() + KEYBOARD_GONE_WAIT;
@@ -2007,7 +2007,7 @@ impl Actor {
                     .as_ref()
                     .is_some_and(|r| r.elements.iter().any(|e| e.role == Role::WebView));
                 let before = self.before_the_input(s, p.settle).await;
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 self.before = before;
                 self.leaving = s
                     .last
@@ -2061,7 +2061,7 @@ impl Actor {
                 let window = r.element.as_ref().and_then(|e| self.field_window(s, e));
                 let secure = r.element.as_ref().is_some_and(is_secure);
                 let touched = self.aimed_sent;
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let had_focus = self.focus_before(s, r.element.as_ref());
                 let mut untapped = None;
                 if let Some(f) = r.element.as_ref()
@@ -2356,7 +2356,7 @@ impl Actor {
                     true => self.before_the_input(s, p.settle).await,
                     false => None,
                 };
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 let mut field = field;
                 let mut zoomed = false;
                 let had_focus = self.focus_before(s, into.as_ref().and(field.as_ref()));
@@ -2831,7 +2831,7 @@ impl Actor {
                 }) else {
                     return Ok(first);
                 };
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 self.still_typing_into(s).await?;
                 device.keys_for(meant, window);
                 device.text(input).await.map_err(|e| withhold(e, secure))?;
@@ -3662,7 +3662,7 @@ impl Actor {
         let first = gesture::scroll(area, direction);
         let Some(until) = until else {
             let before = self.before_the_input(s, settle).await;
-            let started = self.begin_action();
+            let started = self.begin_action().await;
             self.before = before;
             self.dragged = true;
             let t = Instant::now();
@@ -3832,7 +3832,7 @@ impl Actor {
                 Some((to.at.y - from.at.y).abs())
             });
             let done = if fling {
-                let started = self.begin_action();
+                let started = self.begin_action().await;
                 device.gesture(g).await?;
                 Scrolled {
                     st: self.settle(cfg, started).await,

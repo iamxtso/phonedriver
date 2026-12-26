@@ -620,10 +620,10 @@ impl Actor {
             };
             let x = beside_pickers(area, direction, leg.screens.iter(), dp);
             let before = self.before_the_input(s, true).await;
-            let mut started = self.begin_action();
+            let mut started = self.begin_action().await;
             for _ in 0..pulls as usize {
                 let pull = across(gesture::pull(area, toward, each + lost, dp), x);
-                started = self.begin_action();
+                started = self.begin_action().await;
                 self.watching(device.scroll(pull)).await?;
             }
             self.after_the_drag(before.as_ref(), cfg, started).await;

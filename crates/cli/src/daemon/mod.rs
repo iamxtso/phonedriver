@@ -21,6 +21,7 @@ pub mod ios;
 pub mod journal;
 pub mod notify;
 pub mod originals;
+pub mod pictures;
 pub mod progress;
 pub mod rpc;
 pub mod secret_field;
@@ -59,6 +60,7 @@ tokio::task_local! {
     static PHASES: std::cell::RefCell<Phases>;
     static SETTLES: std::cell::RefCell<Settles>;
     static SEEN: std::cell::RefCell<Option<watch::Seen>>;
+    static SHOTS: std::cell::RefCell<Vec<Value>>;
 }
 use self::trace::{TraceOptions, Traces};
 use crate::wire::{
@@ -468,6 +470,7 @@ pub struct Daemon {
     /// The Android device that was the only device of any kind when every source was last asked, and when that was.
     alone: Mutex<Option<(String, Instant)>>,
     traces: Traces,
+    pictures: Arc<pictures::Pictures>,
     told: Mutex<HashMap<String, String>>,
     /// The sessions told that an app, or the whole accessibility service, gave an iPhone no elements (decision D265).
     told_unread: Mutex<std::collections::HashSet<(String, String)>>,
@@ -506,14 +509,34 @@ impl Daemon {
         config: Config,
         trace: TraceOptions,
     ) -> Arc<Daemon> {
+        let pictures = std::env::var("PHONEDRIVER_TRACE_PICTURES")
+            .ok()
+            .map(|v| {
+                !matches!(
+                    v.trim().to_ascii_lowercase().as_str(),
+                    "0" | "false" | "off" | "no"
+                )
+            })
+            .unwrap_or(true);
+        Self::start_with_pictures(source, config, trace, pictures)
+    }
+
+    pub fn start_with_pictures(
+        source: Arc<dyn DeviceSource>,
+        config: Config,
+        trace: TraceOptions,
+        pictures: bool,
+    ) -> Arc<Daemon> {
         prune(&config.home);
         let secrets = Arc::<secrets::Secrets>::default();
         let notices = notify::Desk::new(source.clone(), secrets.clone(), config.home.clone());
         let watchers = Arc::new(watch::Watchers::default());
+        let pictures = Arc::new(pictures::Pictures::new(config.home.clone(), pictures));
         Arc::new(Daemon {
             notices,
             source,
             traces: Traces::new(config.home.join("traces"), trace),
+            pictures,
             home: config.home,
             watchers,
             actors: Mutex::default(),
@@ -583,20 +606,24 @@ impl Daemon {
         self.secrets.with(carried.clone());
         let seen =
             watch::on_a_device(method).then(|| watch::Seen::new(self.watchers.next_action()));
-        let (mut result, phases, mut settles, mut seen) = SEEN
+        let (mut result, phases, mut settles, mut seen, pictures) = SEEN
             .scope(
                 std::cell::RefCell::new(seen),
                 PHASES.scope(
                     Default::default(),
-                    SETTLES.scope(Default::default(), async {
-                        let result = self.route(session, method, &params).await;
-                        (
-                            result,
-                            PHASES.with(|p| p.take()),
-                            SETTLES.with(|s| s.take()),
-                            SEEN.with(|s| s.borrow_mut().take()),
-                        )
-                    }),
+                    SETTLES.scope(
+                        Default::default(),
+                        SHOTS.scope(Default::default(), async {
+                            let result = self.route(session, method, &params).await;
+                            (
+                                result,
+                                PHASES.with(|p| p.take()),
+                                SETTLES.with(|s| s.take()),
+                                SEEN.with(|s| s.borrow_mut().take()),
+                                SHOTS.with(|s| s.take()),
+                            )
+                        }),
+                    ),
                 ),
             )
             .await;
@@ -628,7 +655,7 @@ impl Daemon {
         }
         let device = seen.as_ref().and_then(|s| s.device.clone());
         if let Some(seen) = seen {
-            self.finish(session, method, &params, &result, seen, &secrets);
+            self.finish(session, method, &params, &result, seen, &secrets, &pictures);
         }
         self.traces.record(
             session,
@@ -640,6 +667,7 @@ impl Daemon {
             &phases,
             &settles,
             &secrets,
+            &pictures,
         );
         self.touch();
         result
@@ -1060,6 +1088,7 @@ impl Daemon {
                "device": seen.device, "method": method, "what": what})
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn finish(
         &self,
         session: &str,
@@ -1068,6 +1097,7 @@ impl Daemon {
         result: &Result<Value, RpcError>,
         seen: watch::Seen,
         secrets: &[String],
+        pictures: &[Value],
     ) {
         let watching = self.watchers.watching();
         if watching && !seen.told {
@@ -1094,7 +1124,7 @@ impl Daemon {
             secrets::hide_value(&mut what, secrets);
             end["what"] = what;
             self.watchers.keep(&end);
-            self.remember(&seen, &end, result, secrets);
+            self.remember(&seen, &end, result, secrets, pictures);
         }
         self.watchers.tell(end);
         if watching
@@ -1326,6 +1356,7 @@ impl Daemon {
                 self.source.clone(),
                 self.home.clone(),
                 self.secrets.clone(),
+                self.pictures.clone(),
             )
         };
         let mut actors = self.actors.lock().unwrap_or_else(|e| e.into_inner());
@@ -1367,11 +1398,12 @@ impl Daemon {
             })
             .await
             .map_err(|_| gone())?;
-        let (result, phases, settles) = rx
+        let (result, phases, settles, shots) = rx
             .await
             .map_err(|_| Error::Crashed { id: id.to_string() })?;
         let _ = PHASES.try_with(|p| p.borrow_mut().extend(phases));
         let _ = SETTLES.try_with(|s| s.borrow_mut().extend(settles));
+        let _ = SHOTS.try_with(|s| s.borrow_mut().extend(shots));
         self.note(id, &result);
         result
     }
@@ -1886,6 +1918,7 @@ impl Daemon {
     async fn forget(&self, session: &str) {
         self.send_to_all(session, || Call::Forget).await;
         self.traces.close(session);
+        self.pictures.close(session);
         self.told
             .lock()
             .unwrap_or_else(|e| e.into_inner())

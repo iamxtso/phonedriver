@@ -501,6 +501,9 @@ pub(crate) struct DaemonVerb {
     /// Keep a copy of every screenshot beside the trace file.
     #[arg(long, env = "PHONEDRIVER_TRACE_SCREENS", value_parser = BoolishValueParser::new())]
     pub(crate) trace_screens: bool,
+    /// Keep before and after pictures of changed actions beside the trace files.
+    #[arg(long, env = "PHONEDRIVER_TRACE_PICTURES", value_parser = BoolishValueParser::new(), default_value_t = true, num_args = 0..=1, default_missing_value = "true")]
+    pub(crate) trace_pictures: bool,
     /// Use the host side of the farm over stdin and stdout. This runs the daemon protocol for `ssh host
     /// phonedriver daemon --stdio`.
     #[arg(long, conflicts_with = "detach")]

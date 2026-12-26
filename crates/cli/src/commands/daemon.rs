@@ -68,7 +68,7 @@ pub(super) fn run_stdio(env: &[String]) -> ExitCode {
     }
 }
 
-pub(super) fn run_daemon(trace: TraceOptions) -> ExitCode {
+pub(super) fn run_daemon(trace: TraceOptions, pictures: bool) -> ExitCode {
     let Ok(rt) = daemon_runtime() else {
         eprintln!("error: cannot start the async runtime");
         return ExitCode::from(1);
@@ -80,12 +80,13 @@ pub(super) fn run_daemon(trace: TraceOptions) -> ExitCode {
             ("sim:", Arc::new(SimSource::new(socket::home()))),
             ("ios:", Arc::new(PhysicalSource::new(socket::home()))),
         ]);
-        let daemon = Daemon::start(
+        let daemon = Daemon::start_with_pictures(
             Arc::new(sources),
             Config {
                 home: socket::home(),
             },
             trace,
+            pictures,
         );
         daemon.notify_on_the_desktop();
         let listener = match socket::listen(&socket::socket_path()).await {

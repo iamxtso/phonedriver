@@ -66,6 +66,25 @@ const KIN: usize = 4;
 /// How many screens of a job a `do` can go back over.
 const PAGES_KEPT: usize = 8;
 
+fn batch_step_photo(step: &Step) -> Option<(String, bool)> {
+    match step {
+        Step::Act(action) => Some((photos::action_kind(action), photos::action_withheld(action))),
+        Step::Observed(_) => Some(("tap".into(), false)),
+        Step::LongPress(_) => Some(("tap".into(), false)),
+        Step::Open { .. } => Some(("open".into(), false)),
+        Step::Around | Step::OnPart { .. } => Some(("tap".into(), false)),
+        Step::Select { .. } | Step::Each { .. } | Step::Move { .. } => {
+            Some(("scroll".into(), false))
+        }
+        Step::Look { .. }
+        | Step::Check(_)
+        | Step::CheckSame(_)
+        | Step::Wait { .. }
+        | Step::Picture
+        | Step::Assert(_) => None,
+    }
+}
+
 impl Actor {
     fn on_a_simulator(&self) -> bool {
         self.device().is_ok_and(|d| d.info().id.starts_with("sim:"))
@@ -309,6 +328,7 @@ impl Actor {
             if unset.is_some() && !sets(i) {
                 break;
             }
+            self.photo_step = Some(i + 1);
             let step = Step::parse(raw).map_err(|_| unreachable_state())?;
             if unset.is_some()
                 && let Step::Act(action) = &step
@@ -385,6 +405,10 @@ impl Actor {
                 },
                 other => other,
             };
+            let shot = batch_step_photo(&step);
+            let shot_owner = shot.as_ref().is_some_and(|(kind, withheld)| {
+                self.photo_begin("batch", kind.clone(), *withheld, false)
+            });
             let result = match (ready, step) {
                 (Err(stopped), _) => Err(stopped),
                 // An error on the way to a step is that step's, so the reply still says what the ones before it did.
@@ -811,6 +835,23 @@ impl Actor {
                 (Ok(()), Step::Observed(_)) => Err(unreachable_state()),
                 (Ok(()), Step::LongPress(_) | Step::Open { .. }) => Err(unreachable_state()),
             };
+            if shot_owner {
+                let outcome = match result.as_ref() {
+                    Ok(r) => photos::PhotoOutcome {
+                        ok: true,
+                        changed: Some(r.changed),
+                        settled: Some(r.settled),
+                        timeout: !r.settled,
+                        nochange: r
+                            .nochange
+                            .as_ref()
+                            .map(|n| serde_json::to_value(n).unwrap_or(Value::Null)),
+                        stream_ended: false,
+                    },
+                    Err(e) => photos::outcome_of::<()>(&Err(e.clone()), None, None, None),
+                };
+                self.photo_finish(outcome);
+            }
             asked.push((std::mem::take(&mut self.asked), step_began));
             match result {
                 Ok(mut r) if r.stopped.is_some() => {
@@ -955,6 +996,7 @@ impl Actor {
             }
             failed = Some(first);
         }
+        self.photo_step = None;
         let closed = self
             .closing(
                 s,

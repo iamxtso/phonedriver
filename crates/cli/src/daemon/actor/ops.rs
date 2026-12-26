@@ -177,7 +177,7 @@ impl Actor {
             command: p.command.clone(),
             timeout: limit,
         };
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         let ran = Instant::now();
         let reply = tokio::time::timeout(limit + Duration::from_secs(5), device.shell(&req))
             .await
@@ -750,7 +750,7 @@ impl Actor {
         self.settings_store = Some(store.clone());
         let stored = |detail| Error::Transport { detail };
         let mut kept = originals::read(&self.home, &store).map_err(stored)?;
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         let mut done: Vec<(String, String)> = Vec::new();
         let mut was = serde_json::Map::new();
         for (key, value) in writes {
@@ -890,7 +890,7 @@ impl Actor {
             let now = self.fresh(s).await?;
             s.set_last(Some(now));
         }
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         let mut lines: Vec<Value> = Vec::new();
         let mut wrote = false;
         for key in keys {

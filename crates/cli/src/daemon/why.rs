@@ -578,6 +578,7 @@ impl Daemon {
         end: &Value,
         result: &Result<Value, RpcError>,
         secrets: &[String],
+        pictures: &[Value],
     ) {
         let Some(device) = &seen.device else {
             return;
@@ -599,6 +600,9 @@ impl Daemon {
         }
         if end["path"].is_array() {
             call["path"] = end["path"].clone();
+        }
+        if !pictures.is_empty() {
+            call["pictures"] = json!(pictures);
         }
         if let Ok(v) = result {
             if end["method"] == "act" {
@@ -679,7 +683,18 @@ impl Daemon {
             )
             .await;
         }
+        let pics = self.pictures.clone();
+        let _ = tokio::task::spawn_blocking(move || pics.flush()).await;
         let mut out = handle.why.export(current.then_some(asked));
+        if let Some(calls) = out["calls"].as_array_mut() {
+            for call in calls {
+                if let Some(entries) = call["pictures"].as_array_mut() {
+                    for entry in entries {
+                        self.pictures.attach(entry);
+                    }
+                }
+            }
+        }
         let kept = out["calls"].as_array().cloned().unwrap_or_default();
         let last = kept
             .iter()

@@ -735,7 +735,7 @@ impl Actor {
             return Ok(None);
         }
         let writing: Vec<FillField> = run.iter().map(|w| w.field.clone()).collect();
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         let device = self.device()?;
         // A device that cannot write a node where it is, or whose request failed, has written nothing this call can
         // rely on: every field is set the way it always has, which is also where that reason is worded.

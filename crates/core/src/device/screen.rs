@@ -1,7 +1,11 @@
 use async_trait::async_trait;
 use tokio::sync::watch;
 
-use super::{AppId, Capabilities, DeviceCore, FrameRef, Image, Quality, Result, VideoFeed};
+use crate::error::Error;
+
+use super::{
+    AppId, Capabilities, ClockSample, DeviceCore, FrameRef, Image, Quality, Result, VideoFeed,
+};
 use crate::calendar::CalendarNames;
 use crate::geometry::{Point, Rect, Size};
 use crate::raw::RawTree;
@@ -25,6 +29,23 @@ pub trait DeviceScreen: DeviceCore {
     /// What the frame stream shows moving by itself, for a device whose `frames()` come from a `FrameStore`.
     fn motion(&self) -> Option<std::sync::Arc<crate::motion::Tracker>> {
         None
+    }
+    /// The latest decoded frame, its thumbnail and stream reference, for action pictures.
+    fn latest_frame(&self) -> Option<crate::frame::CapturedFrame> {
+        None
+    }
+    /// The newest device-clock reading a reply gave, for the freshness check of a captured frame.
+    fn device_clock(&self) -> Option<ClockSample> {
+        None
+    }
+    /// A frame captured after a fresh screenshot barrier, for a before picture whose latest frame is not clocked.
+    async fn fresh_frame(&self) -> Result<crate::frame::CapturedFrame> {
+        if let Some(r) = self.stream_current().await {
+            r?;
+        }
+        self.latest_frame().ok_or_else(|| Error::Transport {
+            detail: "no video frame".into(),
+        })
     }
     /// Waits until `frames()` has delivered what the screen showed when this was called. `None` when the device
     /// cannot tell, and its stream is taken as current. `Some(Ok(Some(t)))`: the device last presented a frame at

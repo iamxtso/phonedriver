@@ -95,11 +95,15 @@ pub fn run(cli: Cli) -> ExitCode {
         Verb::Daemon(DaemonVerb {
             trace_full,
             trace_screens,
+            trace_pictures,
             ..
-        }) => run_daemon(TraceOptions {
-            full: trace_full,
-            screens: trace_screens,
-        }),
+        }) => run_daemon(
+            TraceOptions {
+                full: trace_full,
+                screens: trace_screens,
+            },
+            trace_pictures,
+        ),
         Verb::Wifi(WifiVerb { command }) => match command {
             #[cfg(feature = "android")]
             WifiCommand::Pair => crate::wireless::pair(),

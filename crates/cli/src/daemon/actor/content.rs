@@ -242,7 +242,7 @@ impl Actor {
     ) -> Result<Scrolled, Error> {
         let device = self.device()?;
         let before = self.before_the_input(s, true).await;
-        let started = self.begin_action();
+        let started = self.begin_action().await;
         self.watching(device.scroll(drag)).await?;
         let (st, at_the_end, read) = self.after_the_drag(before.as_ref(), cfg, started).await;
         let now = match read {
