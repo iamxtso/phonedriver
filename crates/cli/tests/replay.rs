@@ -839,3 +839,143 @@ async fn a_control_told_by_its_id_is_refused_where_the_app_the_kind_or_the_row_d
         assert!(e.message.contains(said), "{what}: {}", e.message);
     }
 }
+
+/// `replay --persona` runs the saved file once for each persona in the order given, with that persona's values in
+/// the blanks, pins the `.env` beside the file for each run, and refuses what it cannot fill before typing (D537).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_persona_replay_types_each_personas_values_and_refuses_what_it_cannot_fill() {
+    let fake = Arc::new(
+        FakeDevice::new(vec![field("")])
+            .lacking(Capabilities::FRAMES)
+            .with_screenshot(phonedriver_core::device::Image {
+                width: 1,
+                height: 1,
+                format: phonedriver_core::device::ImageFormat::Png,
+                bytes: fakes::PNG.to_vec(),
+            }),
+    );
+    fake.with_env(&[
+        ("locale", Some("en-US")),
+        ("tz", Some("America/New_York")),
+        ("clock", None),
+        ("font", Some("1.0")),
+        ("theme", Some("light")),
+        ("animations", None),
+    ]);
+    let seen_theme = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let theme_log = seen_theme.clone();
+    let env_reader = fake.clone();
+    fake.on_text(move |t| {
+        theme_log.lock().unwrap().push(
+            env_reader
+                .env_values()
+                .unwrap()
+                .get("theme")
+                .cloned()
+                .flatten(),
+        );
+        match t {
+            TextInput::Paste(v) | TextInput::SetValue(v) | TextInput::Keystrokes(v) => {
+                Some(vec![field(v)])
+            }
+            _ => None,
+        }
+    });
+    let (home, socket) = served(fake.clone()).await;
+    let step = |text: &str| {
+        let step = json!({"method": "act", "params": {"action": {"kind": "type", "text": text, "into": {"text": "Field", "role": "text_field"}}}, "summary": "typed into @e1"});
+        format!("{step}\n")
+    };
+    std::fs::write(home.path().join("name.steps"), step("{{name}}")).unwrap();
+    std::fs::write(home.path().join("name.env"), "theme=dark\n").unwrap();
+    std::fs::write(home.path().join("promo.steps"), step("{{name}} {{promo}}")).unwrap();
+    let typed = || -> Vec<String> {
+        fake.calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                phonedriver_core::testing::Call::Text(
+                    TextInput::Paste(v) | TextInput::SetValue(v) | TextInput::Keystrokes(v),
+                ) if !v.is_empty() => Some(v),
+                _ => None,
+            })
+            .collect()
+    };
+    let replay = async |args: &[&str]| {
+        let mut c = Command::cargo_bin("phonedriver").unwrap();
+        c.current_dir(home.path())
+            .env("PHONEDRIVER_HOME", home.path())
+            .env("PHONEDRIVER_SOCKET", &socket)
+            .env_remove("PHONEDRIVER_SESSION")
+            .env_remove("PHONEDRIVER_DEVICE")
+            .arg("replay")
+            .args(args);
+        let out = tokio::task::spawn_blocking(move || c.output().unwrap())
+            .await
+            .unwrap();
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (out.status.success(), said)
+    };
+    let name = |persona: &str| {
+        phonedriver_core::personas::get(persona)
+            .unwrap()
+            .vars()
+            .into_iter()
+            .find(|(k, _)| k == "name")
+            .unwrap()
+            .1
+    };
+
+    let (ok, said) = replay(&["promo.steps", "--persona", "leap-day"]).await;
+    assert!(!ok && said.contains("{{promo}}"), "{said}");
+    assert!(typed().is_empty(), "{:?}", typed());
+
+    let (ok, said) = replay(&["name.steps", "--persona", "rtl-arabic,leap-day"]).await;
+    assert!(ok, "{said}");
+    assert!(said.contains("2 personas = 2 runs · 2 passed"), "{said}");
+    assert!(
+        said.find("ok rtl-arabic") < said.find("ok leap-day"),
+        "{said}"
+    );
+    assert_eq!(typed(), [name("rtl-arabic"), name("leap-day")], "{said}");
+    assert_eq!(
+        *seen_theme.lock().unwrap(),
+        [Some("dark".to_string()), Some("dark".to_string())]
+    );
+    assert_eq!(
+        fake.env_values()
+            .unwrap()
+            .get("theme")
+            .cloned()
+            .flatten()
+            .as_deref(),
+        Some("light")
+    );
+    let left: Vec<_> = std::fs::read_dir(home.path())
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.starts_with("personas-") || n.starts_with("matrix-"))
+        .collect();
+    assert!(
+        left.is_empty(),
+        "a run that passed leaves no folder: {left:?}"
+    );
+
+    let bad = json!({"method": "act", "params": {"action": {"kind": "tap", "target": {"text": "Missing"}}}, "summary": "tapped @e1"});
+    std::fs::write(home.path().join("bad.steps"), format!("{bad}\n")).unwrap();
+    let (ok, said) = replay(&["bad.steps", "--persona", "leap-day"]).await;
+    assert!(!ok, "{said}");
+    assert!(said.contains("failed leap-day:"), "{said}");
+    assert_eq!(
+        std::fs::read(home.path().join("personas-bad/leap-day.png")).unwrap(),
+        fakes::PNG,
+        "{said}"
+    );
+
+    let (ok, said) = replay(&["name.steps", "--persona", "leap-day", "--var", "name=Fixed"]).await;
+    assert!(ok, "{said}");
+    assert_eq!(typed().last().unwrap(), "Fixed", "{said}");
+}

@@ -105,15 +105,8 @@ pub(super) async fn scenes_verb(
                     g,
                     crate::matrix::Args {
                         file: steps_file(&file),
-                        axes: Vec::new(),
-                        on: Vec::new(),
-                        text: false,
-                        keep: Vec::new(),
-                        out: None,
                         vars,
                         personas: persona,
-                        layout: false,
-                        all: false,
                     },
                 )
                 .await;

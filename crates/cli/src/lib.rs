@@ -12,7 +12,6 @@ pub mod daemon;
 mod detach;
 pub mod doctor;
 mod envfile;
-mod fanout;
 pub mod farm;
 pub mod init;
 mod ios_wifi;

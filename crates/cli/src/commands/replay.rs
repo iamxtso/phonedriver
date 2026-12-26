@@ -23,8 +23,6 @@ pub(crate) struct Replay {
     pub names: Vec<String>,
     /// The device given to each of them.
     pub people: Vec<(String, String)>,
-    /// Reads the screen after each step, for `matrix --text`.
-    pub probe: Option<crate::matrix::Probe>,
     /// Interruptions between the steps, for `--chaos`.
     pub chaos: Option<crate::chaos::Chaos>,
     /// Conditions held after every step, for `--invariant` (decision D1121).
@@ -197,7 +195,6 @@ impl Replay {
             blanked,
             names,
             people: Vec::new(),
-            probe: None,
             chaos: None,
             invariants: Vec::new(),
             folder: None,
@@ -668,7 +665,6 @@ impl Replay {
             && let Some(flag) = [
                 (self.screens.is_some(), "--screens"),
                 (self.keep_going, "--keep-going"),
-                (self.probe.is_some(), "matrix --text or --layout"),
             ]
             .into_iter()
             .find_map(|(on, flag)| on.then_some(flag))
@@ -1172,9 +1168,6 @@ impl Replay {
                 }
             }
             done.push(line);
-            if let Some(probe) = &self.probe {
-                probe.look(client, with, i + 1).await;
-            }
             if let Err((failure, hint)) = self.still_holds(client, with, i + 1).await {
                 return Err(self
                     .stopped(client, with, i + 1, &done, failure, Some(hint), &typed)
