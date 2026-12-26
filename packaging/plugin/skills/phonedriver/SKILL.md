@@ -5,25 +5,22 @@ description: "Use when the task needs a phone, tablet, iPhone, iPad, Android dev
 
 # phonedriver
 
-phonedriver shows an Android or iOS screen and operates it, through MCP tools or `phonedriver <verb>`. The server's instructions, tool descriptions and error hints hold the basics; this file holds the rest.
+MCP exposes `layout` and `screen`; actions run through `phonedriver <verb>`. `--help`, server instructions and error hints hold parameters. This file holds task judgment.
 
 ## Fewer calls
 
-- A form: use `type --into` for each field.
-- The layout tree: `layout` (JSON in the Android CLI shape); screen PNGs and annotated captures: `screen capture`, `screen resolve`.
-- An emulator's console: `shell` with `emu geo fix <lon> <lat>`.
-- Work you will be asked again: `replay` with `save: true`. When a replay stops at a step, do that step, then replay with `from` the next. A scene names people: `as: {"alice":"<device>","bob":"<device>"}`.
-
-On the command line a parameter is a flag (`--select 19:45`) and `save <file>` is a verb; calls go one at a time, and steps in a row are one `batch` (tap, type, swipe, scroll, drag, pinch, press, launch, open, find); `phonedriver <verb> --help` has the rest. Two agents on one machine each set their own `PHONEDRIVER_SESSION=<name>`.
+- A form: `type --into` each field.
+- Emulator console: `shell` with `emu geo fix <lon> <lat>`.
+- Ordered steps: one `batch`. Repeatable flow: `save` and `replay`.
+- Several devices in one flow: `--as`.
 
 ## Reading the screen
 
-- `layout` gives each visible element's class, text, resource id and bounds in screen pixels on Android and points on iOS.
-- `screen capture --annotate` draws numbered boxes; `screen resolve --screenshot <png> --string "tap #N"` turns those labels into coordinates.
-- Text targets match a whole label, or whole words of a short one. A row and its switch often share a label (`button "Dark theme"` holds `switch "Dark theme"`): tap the switch's ref.
-- `[free @e15]` inside web text is a link. `button #share` has no label: `tap '#share'`, quoted in a shell.
-- `alert <package>: "<question>"` in the header is a system dialog; its buttons are in the list. `under-keyboard` lines are behind the keyboard; `tap` hides it first.
-- `crashed:` holds the exception of an app that stopped. Report a crash you were not asked to cause.
+- Android coordinates are physical pixels; iOS coordinates are points. `layout`, `screen capture`, `screen resolve` and `tap x,y` share that space.
+- Text targets match a whole label or whole words of a short one. A row and its switch can share a label: tap the switch.
+- `[free @e15]` in web text is a link. Quote `#id` targets in a shell.
+- `alert <package>: "<question>"` is a system dialog. `under-keyboard` lines sit behind the keyboard; `tap` hides it first.
+- `crashed:` holds an app exception. Report crashes you were not asked to cause.
 
 ## The user's part
 
@@ -36,7 +33,7 @@ On the command line a parameter is a flag (`--select 19:45`) and `save <file>` i
 
 ## Less common
 
-- A fingerprint prompt on an emulator or Simulator: `press fingerprint` (enroll one in Settings first). If iOS says Face ID is not set up, press it again.
-- After the user runs `phonedriver farm up`, `devices` lists other machines' devices as `host/device`; paths stay on this machine, and `host winbox is down` comes back by itself.
-- On Android 13+ another lane (`<id>+b`) can work in another app beside the main screen.
+- Fingerprint prompt: `press fingerprint` on an emulator or Simulator. If Face ID is not set up, press it again.
+- Remote hosts after `phonedriver farm up` appear in `devices` as `host/device`; paths stay local.
+- Android 13+ lanes (`<id>+b`) can work beside the main screen.
 - Command line only: `phonedriver launch Clock --jump "New alarm"` opens an app shortcut.
