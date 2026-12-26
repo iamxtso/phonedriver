@@ -1,7 +1,0 @@
-name: testbed-text
-steps:
-  - testbed: text
-  - type: {text: "Hello phonedriver", into: {id: text.plain}}
-  - expect: {log: {field: plain, value: "Hello phonedriver"}}
-cleanup:
-  - shell: "xcrun simctl terminate {udid} dev.phonedriver.testbed || true"

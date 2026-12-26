@@ -69,7 +69,7 @@ phonedriver/
   ios-runner/                   Xcode project for PhonedriverRunner (XCTest UI test bundle)
   testbeds/android/             Gradle app with ground-truth UI and event logging
   testbeds/ios/                 XcodeGen SwiftUI app with ground-truth UI and event logging
-  bench/                        workspace member `phonedriver-bench` (publish = false): latency, scenarios, baselines
+  bench/                        workspace member `phonedriver-bench` (publish = false): evaluator and benchmark tasks
   NOTICE                        attribution for code copied from scrcpy and WebDriverAgent
   docs/
 ```
