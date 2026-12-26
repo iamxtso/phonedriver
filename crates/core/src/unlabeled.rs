@@ -86,7 +86,7 @@ impl Rendered {
 
     /// A control is unlabeled when all of these hold:
     /// - it has a line of its own, and nothing under it has one (a container's children say what it is);
-    /// - it takes a tap or a long press, which is what `screenshot --marks` boxes, and has an area;
+    /// - it takes a tap or a long press, which is what a `screenshot` request with `marks` boxes, and has an area;
     /// - its line carries no text: no label, no shown value, no shown hint, after the folds of `prune` that give a
     ///   row the words of its children;
     /// - its role does not already say what it is for: a switch, a checkbox, a radio button, a slider or a text

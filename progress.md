@@ -16524,3 +16524,9 @@ Evidence: `bash -n android-agent/build.sh` rc 0; `env -u ANDROID_HOME -u ANDROID
 `crates/android/tests/support/testbed.rs` now resolves `ANDROID_HOME` then `ANDROID_SDK_ROOT`, then the standard Android Studio SDK folder (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux, `%LOCALAPPDATA%\Android\Sdk` on Windows), then `/opt/homebrew/share/android-commandlinetools` when present. It sets `ANDROID_HOME` for Gradle only when one of those is found, instead of always pointing at the Homebrew path.
 
 Evidence: `cargo fmt --all -- --check` rc 0; `cargo check --offline -p phonedriver-android --tests` rc 0; `git diff --check` rc 0.
+
+## 2026-12-26. Sweep stale CLI spellings from architecture and source comments
+
+Updated `docs/architecture.md` so removed CLI spellings (`snapshot --within`, `snapshot --pixels`, `screenshot --marks/--within/--unlabeled`, `--interactive`, `--max-lines`, `--native`, `--no-settle`, `screenshot -o`) describe the daemon request fields or current `screen capture` command they still name, and noted that the CLI and MCP `layout` do not expose the snapshot filters. Updated the drain/storage/routes sentence to name them as daemon/SDK methods rather than CLI verbs, refreshed the global flags list, and corrected the two source comments in `core/unlabeled.rs` and `daemon/session.rs` that used the removed flag spellings.
+
+Evidence: `cargo fmt --all -- --check` rc 0; `git diff --check` rc 0; `git status --short` only those three files before commit.

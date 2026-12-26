@@ -46,7 +46,7 @@ pub struct Session {
     /// Replies that showed a screen, and the one that last showed `last`.
     calls: u32,
     shown_at: u32,
-    /// The agent was shown all of `last`: a snapshot with `--interactive`, `--within` or `--max-lines` leaves lines out.
+    /// The agent was shown all of `last`: a snapshot request with `interactive`, `within` or `max_lines` leaves lines out.
     whole: bool,
     /// The last diff for a reply was of a screen the agent had left, back again: to the app, a new screen.
     pub came_back: bool,
@@ -273,7 +273,7 @@ impl Session {
         self.whole = whole;
     }
 
-    /// A snapshot that left lines out (`--interactive`, `--within`, `--max-lines`) did not show the agent the whole screen.
+    /// A snapshot request that left lines out (`interactive`, `within`, `max_lines`) did not show the agent the whole screen.
     pub fn whole_unless(&mut self, whole: bool) {
         self.whole = self.whole && whole;
     }
