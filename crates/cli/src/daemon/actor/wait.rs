@@ -253,7 +253,7 @@ impl Actor {
         if at < steps.len() {
             said.push_str(&format!("; not run: from step {} on", at + 1));
         }
-        said.push_str("; `snapshot` before going on");
+        said.push_str("; run `phonedriver layout` before going on");
         Error::Interrupted { detail: said }
     }
 

@@ -518,11 +518,10 @@ impl Actor {
         no_secrets: bool,
     ) -> Result<Held, Error> {
         let Some((app, before)) = s.storage.as_ref() else {
-            let app = self.device()?.foreground().await?;
-            let app = app.map_or_else(|| "<app>".into(), |a| a.0);
-            return Err(unchecked(format!(
-                "assert storage compares with a baseline and this session has none: run `phonedriver storage {app} --begin` before the actions"
-            )));
+            return Err(unchecked(
+                "assert storage compares with a baseline and this session has none: start with a `storage` request with `begin: true` before the actions"
+                    .into(),
+            ));
         };
         let now = self.device()?.storage(&AppId(app.clone())).await?;
         let mut held = Vec::new();
@@ -817,9 +816,7 @@ impl Actor {
         };
         let Some(kept) = p.baseline_png.as_deref() else {
             return Err(Error::Refused {
-                detail: format!(
-                    "there is no baseline at {baseline}; `phonedriver assert pixels {baseline} --update` keeps this screen there. Nothing was checked"
-                ),
+                detail: format!("there is no baseline at {baseline}; nothing was checked"),
             });
         };
         let kept = base64::engine::general_purpose::STANDARD

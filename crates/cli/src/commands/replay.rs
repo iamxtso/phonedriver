@@ -104,11 +104,11 @@ pub(crate) fn fault_lines(c: &Crashed, simulator: bool) -> String {
     let Crashed { app, what, .. } = c;
     if c.not_responding {
         return format!(
-            "not responding: {app} stopped answering {when}: {what}\nhint: `snapshot` shows what is in front now; if Android put its \"isn't responding\" dialog up, its buttons close the app or wait for it"
+            "not responding: {app} stopped answering {when}: {what}\nhint: `phonedriver layout` shows what is in front now; if Android put its \"isn't responding\" dialog up, its buttons close the app or wait for it"
         );
     }
     let hint = if !simulator {
-        format!("\nhint: `phonedriver logs {app}` prints its last log lines")
+        format!("\nhint: a `logs` request for {app} prints its last log lines")
     } else if what.starts_with("exited on ") || what.ends_with("no crash report yet") {
         "\nhint: `phonedriver bug --text` names the function once macOS has written the report"
             .into()

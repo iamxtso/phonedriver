@@ -260,7 +260,7 @@ pub(super) fn no_devices(boot: &Value) -> String {
     match off_devices(boot).as_slice() {
         [] => NO_DEVICES.into(),
         off => format!(
-            "no devices\ncan be started: {}\nhint: Start one with `phonedriver boot <name>`.",
+            "no devices\ncan be started: {}\nhint: Start one in Xcode or Android Studio, then run `phonedriver devices`.",
             phonedriver_core::error::can_be_started(off)
         ),
     }

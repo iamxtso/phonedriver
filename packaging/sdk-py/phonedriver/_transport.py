@@ -193,10 +193,10 @@ def _too_old(installed: Optional[str], refused: Optional[Dict[str, Any]] = None)
 
 def _start_daemon(binary: Binary, session: str) -> None:
     env = {k: v for k, v in binary.env.items() if k != "PHONEDRIVER_DEVICE"}
-    ran = binary.run(["expect", "--session", session], _START_TIMEOUT, env)
+    ran = binary.run(["devices", "--json"], _START_TIMEOUT, env)
     if ran.returncode == 0:
         return
-    # phonedriver 0.1 has no `expect`, so an old binary fails here before it can be greeted.
+    # An old binary that cannot start a daemon is reported as a version mismatch below.
     installed = _installed_version(binary)
     if installed is not None and not _speaks(installed):
         raise _too_old(installed)

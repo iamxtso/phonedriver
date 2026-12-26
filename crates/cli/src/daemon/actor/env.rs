@@ -174,7 +174,7 @@ impl Actor {
                     "pins": listed(&r.pins),
                     "demo": r.demo,
                     "line": format!(
-                        "env pinned since {}: {}{demo} · `phonedriver env restore` puts it back",
+                        "env pinned since {}: {}{demo} · an `env` restore request puts it back",
                         super::demo::when(r.on_at_ms),
                         said(&r.pins)
                     ),
@@ -224,7 +224,7 @@ impl Actor {
             && (p.scoped || r.scoped)
         {
             return Err(refused(format!(
-                "env is pinned already ({}); `phonedriver env restore` puts it back first, or replay with `--no-env`",
+                "env is pinned already ({}); an `env` restore request puts it back first, or replay with `--no-env`",
                 said(&r.pins)
             )));
         }
@@ -321,7 +321,7 @@ impl Actor {
             "state": "pinned",
             "pins": listed(&record.pins),
             "demo": record.demo,
-            "line": format!("ok pinned {}{note} · `phonedriver env restore` puts it back", parts.join(", ")),
+            "line": format!("ok pinned {}{note} · an `env` restore request puts it back", parts.join(", ")),
         }))
     }
 
@@ -379,7 +379,7 @@ impl Actor {
         match sets.iter().find(|(k, w)| !kept(k, w, &after)) {
             Some((key, want)) => Err(Error::Transport {
                 detail: format!(
-                    "env: {key}={} did not come back after `demo {}`; `phonedriver env restore` puts everything back",
+                    "env: {key}={} did not come back after `demo {}`; an `env` restore request puts everything back",
                     env::shown(want),
                     if on { "on" } else { "off" }
                 ),
@@ -466,7 +466,7 @@ impl Actor {
             envlock::write(&self.home, store, Some(&record)).map_err(stored)?;
             Err(Error::Transport {
                 detail: format!(
-                    "env: {}; those stay pinned, and `phonedriver env restore` tries again",
+                    "env: {}; those stay pinned, and an `env` restore request tries again",
                     failed.join("; ")
                 ),
             })

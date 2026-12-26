@@ -190,7 +190,6 @@ function stepActions(step: unknown): Args[] {
   if (typeof tool !== "string") throw refuse("a step needs `tool`");
   if (a.device != null) throw refuse("`device` goes on the batch: every step runs on its device");
   if ("expect" in a || "keep" in a) throw refuse("`expect` goes on the batch: every step runs under its orders");
-  if (tool === "assert" && a.that === "pixels") throw refuse("`assert` of pixels compares files on this machine: call assertPixels");
   const takes = STEP_KEYS[tool];
   if (!takes) throw refuse(`\`${tool}\` cannot be a step; use ${Object.keys(STEP_KEYS).join(", ")}`);
   const unknown = Object.keys(a).find((k) => !takes.includes(k));
@@ -284,8 +283,6 @@ function calls(verb: string, a: Args, at: Context): Call[] {
       return [["snapshot", { elements: true }]];
     case "record":
       return [["record", compact({ action: a.record, path: a.path == null ? undefined : resolve(at.cwd, a.path), ...pick(a, "fps", "ripples") })]];
-    case "mark_shot":
-      return asIs("mark", "name");
     case "logs":
       return [["logs", compact({ ...pick(a, "app", "grep", "head", "net", "failed"), since_s: a.since })]];
     case "shell":

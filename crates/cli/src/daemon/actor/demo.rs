@@ -43,10 +43,10 @@ impl Actor {
             {
                 let detail = match on {
                     true => format!(
-                        "demo on: env pins {pinned} on the status bar; `phonedriver env set demo=on` dresses it under those pins, or `phonedriver env restore` first"
+                        "demo on: env pins {pinned} on the status bar; an `env` set with `demo=on` dresses it under those pins, or restore `env` first"
                     ),
                     false => format!(
-                        "demo off: env pins {pinned} on the status bar, which would come off with the dressing; `phonedriver env restore` first, or `phonedriver env set demo=off` where `env` dressed it"
+                        "demo off: env pins {pinned} on the status bar, which would come off with the dressing; restore `env` first, or set `demo=off` where `env` dressed it"
                     ),
                 };
                 return Err(Error::Refused { detail });
@@ -69,7 +69,7 @@ impl Actor {
             (None, Some(k)) => Ok(on(
                 &k,
                 format!(
-                    "demo dressing is still on from {}, left by an earlier daemon; `phonedriver demo off` puts it back",
+                    "demo dressing is still on from {}, left by an earlier daemon; a `demo` off request puts it back",
                     when(k.on_at_ms)
                 ),
             )),
@@ -117,7 +117,7 @@ impl Actor {
                 };
                 Ok(on(
                     &dressing,
-                    format!("{shown}. `phonedriver demo off` puts it back"),
+                    format!("{shown}. a `demo` off request puts it back"),
                 ))
             }
             (Some(DemoAction::Off), Some(k)) => {

@@ -615,7 +615,7 @@ impl Unmapped {
                 "@{r} was named on a screen the device could not read whole, so which node is under it cannot be told, and nothing was sent"
             ),
             Unmapped::Changed => format!(
-                "@{r} was drawn from another read: this one does not name the control it drew, so nothing was sent; `snapshot` names it again"
+                "@{r} was drawn from another read: this one does not name the control it drew, so nothing was sent; `phonedriver layout` shows the screen again"
             ),
             Unmapped::Identity => format!(
                 "@{r} has no identity of its own in the platform's tree, so the platform cannot be asked for it, and nothing was sent"

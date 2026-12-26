@@ -343,7 +343,7 @@ pub(crate) struct ReplayVerb {
     /// gives them, such as `--profile bob=com.example.chat`. It is removed when the run ends. Experimental.
     #[arg(long = "profile", value_name = "NAME=PACKAGE[,PACKAGE]", value_parser = crate::profile::parse)]
     pub(crate) profiles: Vec<(String, Vec<String>)>,
-    /// Pin the environment this file holds for the run (`phonedriver env`) instead of the `.env` file beside the
+    /// Pin the environment this file holds for the run (an `env` request) instead of the `.env` file beside the
     /// steps, and put it back afterwards.
     #[arg(long, value_name = "FILE")]
     pub(crate) env: Option<PathBuf>,

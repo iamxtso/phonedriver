@@ -243,31 +243,6 @@ class ReplayReply(Reply):
         self.path: Optional[str] = data.get("path")
 
 
-class MatrixReply(Reply):
-    def __init__(self, text: str, data: Dict[str, Any]) -> None:
-        super().__init__(text, data)
-        self.runs: int = data["runs"]
-        self.failed: List[Dict[str, Any]] = data.get("failed") or []
-        self.findings: List[Dict[str, Any]] = data.get("findings") or []
-
-
-class StoreShots(Reply):
-    def __init__(self, text: str, data: Dict[str, Any]) -> None:
-        super().__init__(text, data)
-        self.shots: List[Dict[str, Any]] = data.get("shots") or []
-
-
-class BuildDiff(Reply):
-    """What `diff_builds` found; `data` is its `report.json`. A difference is an answer, not an error."""
-
-    def __init__(self, text: str, data: Dict[str, Any], differs: bool, report: str) -> None:
-        super().__init__(text, data)
-        self.differs = differs
-        self.differences: List[Dict[str, Any]] = data.get("differences") or []
-        self.report = report
-        """The report page."""
-
-
 class BugReport(Reply):
     """A bug report: the page written, or with `md` or `text` the report itself as `text`."""
 
@@ -278,19 +253,6 @@ class BugReport(Reply):
         self.steps: Optional[int] = data.get("steps")
         self.calls: Optional[int] = data.get("calls")
         self.crashes: Optional[int] = data.get("crashes")
-
-
-class DevRound(Reply):
-    """A round of `dev` that went down its path."""
-
-    def __init__(self, text: str, data: Dict[str, Any]) -> None:
-        super().__init__(text, data)
-        self.arrived: bool = data["arrived"]
-        self.path: str = data["path"]
-        self.changes: List[str] = data.get("changes") or []
-        """What changed on the path's screen since `dev` last saw it."""
-        self.screen: Optional[str] = data.get("screen")
-        """The screen's header, the first time."""
 
 
 def _flags(raw: Any) -> Tuple[str, ...]:

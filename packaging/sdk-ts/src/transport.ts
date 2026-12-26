@@ -198,9 +198,9 @@ function tooOld(installed: string | null, refused: RpcError = {}): PhonedriverEr
 
 async function startDaemon(options: SessionOptions, session: string): Promise<void> {
   const env = { ...options.binary.env, PHONEDRIVER_DEVICE: undefined };
-  const ran = await run({ ...options.binary, env }, ["expect", "--session", session], START_TIMEOUT_MS);
+  const ran = await run({ ...options.binary, env }, ["devices", "--json"], START_TIMEOUT_MS);
   if (ran.code === 0) return;
-  // phonedriver 0.1 has no `expect`, so an old binary fails here before it can be greeted.
+  // An old binary that cannot start a daemon is reported as a version mismatch below.
   const installed = await installedVersion(options.binary);
   if (installed !== null && !speaks(installed)) throw tooOld(installed);
   throw new ServerError(`the daemon could not be started: ${ran.stderr.trim() || `code ${ran.code}`}`);

@@ -263,8 +263,6 @@ def _step(step: Any) -> List[Args]:
         raise refuse("`device` goes on the batch: every step runs on its device")
     if "expect" in a or "keep" in a:
         raise refuse("`expect` goes on the batch: every step runs under its orders")
-    if tool == "assert" and a.get("that") == "pixels":
-        raise refuse("`assert` of pixels compares files on this machine: call assert_pixels")
     takes = _STEP_KEYS.get(tool)
     if takes is None:
         raise refuse(f"`{tool}` cannot be a step; use {', '.join(_STEP_KEYS)}")
@@ -348,8 +346,6 @@ def _calls(verb: str, a: Args, at: Context) -> List[Call]:
     if verb == "record":
         path = a.get("path")
         return [("record", _compact({"action": a.get("record"), "path": None if path is None else os.path.join(at.cwd, path), **_pick(a, "fps", "ripples")}))]
-    if verb == "mark_shot":
-        return [("mark", _pick(a, "name"))]
     if verb == "logs":
         return [("logs", _compact({**_pick(a, "app", "grep", "head", "net", "failed"), "since_s": a.get("since")}))]
     if verb == "shell":

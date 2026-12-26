@@ -72,7 +72,7 @@ impl Actor {
             }
             if gone {
                 summary.push_str(
-                    "; phonedriver could not connect to it again yet: `snapshot` shows the screen",
+                    "; phonedriver could not connect to it again yet: `phonedriver layout` shows the screen",
                 );
             } else if let Some((app, before)) = front
                 && device
@@ -445,11 +445,11 @@ impl Actor {
         }
         if lost {
             return format!(
-                "{was}, and the connection to the device dropped while phonedriver waited for it: `snapshot` shows the screen now"
+                "{was}, and the connection to the device dropped while phonedriver waited for it: `phonedriver layout` shows the screen now"
             );
         }
         format!(
-            "{was} and was not back after {} s: `snapshot` shows the screen now",
+            "{was} and was not back after {} s: `phonedriver layout` shows the screen now",
             BACK_WITHIN.as_secs()
         )
     }

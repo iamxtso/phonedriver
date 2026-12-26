@@ -19,25 +19,25 @@ impl Actor {
         match self.id.split_once(':') {
             Some(("android", serial)) if serial.starts_with("emulator-") => Ok(serial.to_string()),
             Some(("android", _)) => Err(refused(
-                "a phone's camera is its own lens: phonedriver cannot put a picture in front of it. Use an Android emulator started by `phonedriver boot`",
+                "a phone's camera is its own lens: phonedriver cannot put a picture in front of it. Use an Android emulator booted by phonedriver",
             )),
             Some(("sim", _)) => Err(refused(
-                "the iOS Simulator has no camera to feed. Test the screen that scans with its photo picker (`xcrun simctl addmedia <device> <image>` puts the image in Photos), or use an Android emulator started by `phonedriver boot`",
+                "the iOS Simulator has no camera to feed. Test the screen that scans with its photo picker (`xcrun simctl addmedia <device> <image>` puts the image in Photos), or use an Android emulator booted by phonedriver",
             )),
             _ => Err(refused(
-                "an iPhone's camera is its own lens: phonedriver cannot put a picture in front of it. Use an Android emulator started by `phonedriver boot`",
+                "an iPhone's camera is its own lens: phonedriver cannot put a picture in front of it. Use an Android emulator booted by phonedriver",
             )),
         }
     }
 
-    /// Writes the frame the emulator's camera reads, when this emulator was started by `phonedriver boot` and has
+    /// Writes the frame the emulator's camera reads, when phonedriver booted this emulator and it has
     /// not restarted since.
     async fn camera_feed(&self, serial: &str) -> Result<std::path::PathBuf, Error> {
         let refused = |detail: String| Error::Refused { detail };
         let marked = std::fs::read_to_string(camera::marker(&self.home, serial)).ok();
         let Some(marked) = marked else {
             return Err(refused(format!(
-                "{serial} was not started by `phonedriver boot` on this computer, so its camera is not a picture phonedriver can change. Stop it and start it with `phonedriver boot <avd name>`"
+                "{serial} was not booted by phonedriver on this computer, so its camera is not a picture phonedriver can change. Stop it and boot it with phonedriver"
             )));
         };
         let device = self.device()?;
@@ -49,7 +49,7 @@ impl Actor {
             .await?;
         if now.stdout.trim() != marked.trim() {
             return Err(refused(format!(
-                "{serial} has restarted since `phonedriver boot` started it, so its camera is no longer the picture phonedriver changes. Stop it and start it again with `phonedriver boot <avd name>`"
+                "{serial} has restarted since phonedriver booted it, so its camera is no longer the picture phonedriver changes. Stop it and boot it with phonedriver"
             )));
         }
         Ok(camera::feed(&self.home, serial))

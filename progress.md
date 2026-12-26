@@ -16436,3 +16436,41 @@ Removed 24 top-level CLI commands: where, page, set, clipboard, wait, check, exp
 Daemon RPC methods stay for internal callers and replay/saved steps. Removed the CLI-only modules and handlers (dev.rs, assertion CLI runner, env_verb, etc.), pruned dead helpers, updated SKILL.md and the plugin skill copy, and removed the six CLI-backed SDK verbs whose binary commands are gone (assert_pixels, matrix, store_shots, mark_shot, diff_builds, dev).
 
 Evidence: cargo test -p phonedriver with FFMPEG_DIR=/tmp/ffmpeg-mac -> 49 + 167 tests passed, 7 ignored; cargo clippy -p phonedriver --all-targets -- -D warnings rc=0; packaging/sdk generate.mjs --check rc=0; TypeScript SDK npm test -> 257 passed; Python SDK pytest -> 154 passed; npm launcher tests -> 4 passed. `target/debug/phonedriver --help` lists 37 commands and each removed verb exits 2. Changes are uncommitted.
+
+## 2026-12-26. Finish docs cleanup and audit SDK RPC exposure after removing 24 CLI commands
+
+Goal: remove stale documentation for the 24 removed CLI commands from `docs/reference.md`, `docs/architecture.md`, the root README and packaging docs, and audit the SDK's direct daemon RPC wrappers while keeping tests green. No commit or push was made.
+
+Docs and packaging:
+- `docs/reference.md`: replaced removed-command sections and examples with the surviving SDK and daemon surfaces (`check`/batch steps, `set`, `assert_*` and replay invariants, `logs`, `notifications`, `network`, `camera`, `location`, `env`, `demo`, `drain`, `storage`, `routes`, `where`, `clipboard`, `files`, `fork`, device boot, profiles and replay `.env`). Deleted sections for `page`, `matrix --layout`, `matrix`, `store-shots`, `diff-builds`, `dev` and hot reload, and `pr-visuals`; kept the operational rules for secrets, file-folder boundaries, emulator/Simulator limits, profile cleanup, notification sanitization, fuzz bounds and environment restore. Kept the iOS web-page back behavior under its own heading.
+- `docs/architecture.md`: updated the CLI verb list to the current 37 visible commands, removed the deleted `dev`/hot-reload paragraphs, changed profile creation and set/clipboard/wait descriptions to the current daemon/SDK surfaces, and described the MCP surface consistently as `layout` and `screen`.
+- `README.md`: removed `logs`, `page`/`snapshot page`, `dev` and the removed MCP tool table; documented the two MCP tools, updated the Windows tested-command sentence to `layout` and `screen capture`, and removed the `dev` connection sentence.
+- `packaging/plugin/README.md`: stated that the MCP server exposes only `layout` and `screen` and kept `PHONEDRIVER_DEVICE` for device selection.
+- `packaging/sdk/README.md`, `packaging/sdk-ts/README.md`, `packaging/sdk-py/README.md`: removed reply kinds and CLI command references left by already-removed SDK-backed commands; device-control rows now describe the SDK surface without naming deleted CLI commands.
+
+SDK audit:
+- Kept all existing typed direct daemon RPC wrappers. Each maps to a live daemon RPC covered by `packaging/sdk/wire.json` and the Rust daemon wire test, and each serves a real SDK use: test primitives (`set`, `wait`, `check`, `assert_*`, `expect`), diagnostics (`logs`, `where`, `storage`, `drain`, `routes`), deterministic setup (`env`, `demo`, `clipboard`, `files`, `camera`, `location`, `network`), and isolation (`fork`, `fork_list`, `fork_rm`, `devices({boot})`). Removing these wrappers would cut typed SDK capabilities without simplifying the daemon RPCs they call.
+- Removed dead SDK code left by commands deleted before this task: `MatrixReply`, `StoreShots`, `BuildDiff`, `DevRound` and their supporting interfaces from both SDKs and `generate.mjs`, plus dead `mark_shot` and `assert_pixels` planner branches. `node packaging/sdk/generate.mjs` regenerated the verb layers.
+- Fixed SDK daemon auto-start, which still ran the removed `phonedriver expect --session` CLI command. Both SDKs and the fake binary now start with `phonedriver devices --json`; the TS test asserts the new argv. Also added the missing Python `import re` found by strict mypy in `_workflows.py`.
+- `packaging/sdk/fake-phonedriver.mjs` now models the current `devices --json` startup path and drops dead CLI branches for removed commands.
+
+Verification:
+- `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` -> exit 0.
+- `(cd packaging/sdk-ts && npm test -- --test-reporter=dot)` -> 257 passed.
+- `python3 -m pytest packaging/sdk-py/tests -q` -> 154 passed.
+- `(cd packaging/sdk-py && python3 -m mypy)` -> `Success: no issues found in 16 source files`.
+- `node packaging/npm/test/launcher.test.js` -> 4 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo test --offline --workspace -q` -> all workspace suites passed (phonedriver 49 + 167 passed with 7 ignored; all other suites passed, ignored device tests stayed ignored).
+- `PHONEDRIVER_HOME=/tmp/pd-start-check target/debug/phonedriver devices --json` in a temporary home -> rc 0 and started the daemon; `daemon stop` stopped it. No device action was run.
+- `rg` over `docs/reference.md`, `docs/architecture.md`, `README.md` and `packaging` found no `phonedriver <removed-command>` references; `git diff --check` passed.
+
+Remaining outside this task's files:
+- `action.yml` and `action/pr_visuals.py` still invoke removed CLI commands (`boot`, `logs`, `diff-builds`); the Action needs a separate fix.
+- Runtime and help strings in Rust crates and test comments still mention removed commands such as `boot`, `logs`, `env`, `demo`, `profile` and `sensor`.
+- Non-English READMEs, `site/` docs, `docs/decisions.md`, `llms.txt` and protocol/bench history were not swept in this pass.
+
+## 2026-12-26. Final history cleanup before commit
+
+Deleted the stale `.claude`, `.claude-plugin`, `.cursor-plugin`, `action`, `site` trees plus `action.yml`, the `replay-action`/`site` workflows, the old translated READMEs (`README.ja/ko/zh-CN.md`), and dead CLI subcommand enums. Updated remaining runtime hints and error messages to stop naming removed CLI commands, updated `llms.txt`, and removed stale `site` path filters from CI. Historical records (`CHANGELOG.md`, `docs/decisions.md`, `progress.md`, benchmark data) were left as history.
+
+Evidence: cargo test --offline --workspace -q passed; cargo clippy --offline --workspace --all-targets -- -D warnings passed; git diff --check passed.

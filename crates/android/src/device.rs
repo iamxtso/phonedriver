@@ -1418,12 +1418,11 @@ impl DeviceApps for AndroidDevice {
                 }
                 Err(Error::Refused {
                     detail: format!(
-                        "{} is not installed in this lane's profile (Android user {}): `phonedriver profile new --device {}+{} --app {}` adds it",
+                        "{} is not installed in this lane's profile (Android user {}): add it to the profile for {}+{}",
                         app.0,
                         p.user,
                         self.serial,
-                        self.lane.as_deref().unwrap_or_default(),
-                        app.0
+                        self.lane.as_deref().unwrap_or_default()
                     ),
                 })
             }

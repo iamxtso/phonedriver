@@ -72,7 +72,7 @@ else:
 
 
 def _stop(child: "subprocess.Popen[str]") -> None:
-    """Stops the command and every process it started (npx's launcher, a build `dev` runs), and waits for them."""
+    """Stops the command and every process it started (npx's launcher and a command it runs), and waits for them."""
     _end(child)
     child.wait()
     # A process the command started may hold the pipes open after it is gone. On Windows a thread is still

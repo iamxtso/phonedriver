@@ -166,7 +166,7 @@ pub(crate) enum Verb {
     Init(InitVerb),
     /// From nothing to a phone that answers, in one command.
     ///
-    /// Finds the connected devices; with none, starts the one `boot` lists first (a Simulator on a Mac, an Android virtual device elsewhere). Then the checks of `doctor`, the agents of `init`, and one snapshot. Anything that downloads, pairs, signs or changes a setting is asked first, with a default of no; without a terminal nothing is asked and `start` stops at the first question, naming the command that answers it.
+    /// Finds the connected devices; with none, starts a default Simulator on a Mac or Android virtual device elsewhere. Then runs the checks of `doctor`, the agents of `init`, and reads the screen once. Anything that downloads, pairs, signs or changes a setting is asked first, with a default of no; without a terminal nothing is asked and `start` stops at the first question, naming the command that answers it.
     Start(StartVerb),
     /// Serve one page on this machine only, where you watch every phone as an agent drives it.
     ///
@@ -221,47 +221,6 @@ pub enum IosCommand {
 }
 
 #[derive(Subcommand, Clone)]
-pub(crate) enum SensorCommand {
-    /// Put a picture in front of an Android emulator's camera (an emulator `phonedriver boot` started): `sensor camera
-    /// show qr:phonedriver://login/ab12` a QR code, `sensor camera show shot.png` a PNG, `sensor camera show --from <device>` what
-    /// another device's screen shows now, and `sensor camera clear` nothing. An app sees it the next time it opens the
-    /// camera. A phone, the iOS Simulator and an iPhone have no camera phonedriver can feed.
-    Camera {
-        /// `show` or `clear`.
-        #[arg(value_parser = ["show", "clear"])]
-        action: String,
-        /// For `show`: a PNG file, or `qr:` and the text to draw as a QR code.
-        what: Option<String>,
-        /// For `show`: use a screenshot of this device (an id or a name), not a file.
-        #[arg(long)]
-        from: Option<String>,
-    },
-    /// Put a device somewhere (an Android emulator or phone, an iOS Simulator): `sensor location 37.7749,-122.4194`;
-    /// `sensor location walk route.gpx` or `sensor location walk "37.77,-122.41;37.78,-122.40"` walks the places in order, a place
-    /// each second, at `--speed` meters a second (default 5), and ends when the walk does; `sensor location clear` lets the
-    /// device find its own place again. An app sees it with the location permission the app already has. The
-    /// device stays there until `clear`. An iPhone is not built.
-    Location {
-        /// `latitude,longitude`; `walk` and then a GPX file or places joined by `;`; or `clear`.
-        #[arg(allow_hyphen_values = true)]
-        args: Vec<String>,
-        /// For `walk`: meters a second.
-        #[arg(long)]
-        speed: Option<f64>,
-    },
-    /// Print the device's networks: which are up and by what (Wi-Fi, cellular, VPN), the default one, the app and
-    /// user ids a VPN carries, DNS, and always-on VPN state (Android). `sensor network offline`, `2g`, `3g`, `lte` or
-    /// `lossy` puts an Android emulator on that network until `sensor network clear` (or `full`); `lossy` is 128 kbit/s
-    /// up, 384 down and a delay that jumps between 300 and 1500 ms, with no packet lost (the console cannot drop
-    /// them). The iOS Simulator and a phone are refused: they use the computer's or their own network.
-    Network {
-        /// `offline`, `2g`, `3g`, `lte` or `lossy` to put an Android emulator on that network, `clear` or `full` to put
-        /// it back.
-        profile: Option<String>,
-    },
-}
-
-#[derive(Subcommand, Clone)]
 pub(crate) enum FarmCommand {
     /// Connect to every host in phonedriver.toml and keep the links up, so their devices work like local ones: `--device host/android:emulator-5554`.
     Up {
@@ -293,41 +252,4 @@ pub(crate) enum WifiCommand {
     On,
     /// Stop an iPhone or iPad answering this computer over Wi-Fi.
     Off,
-}
-
-#[derive(Subcommand, Clone)]
-pub(crate) enum StoreShotsCommand {
-    /// Mark this moment of the session as a store screenshot: `store-shots mark home` leaves a `shot "home"` step in
-    /// the run that `save` writes. A plain `replay` passes it by; `store-shots run` takes the picture there.
-    Mark {
-        /// A name for the picture: letters, digits, `-`, `_` and `.`.
-        name: String,
-    },
-    /// Take the pictures at each moment a `shot` step of the saved run marks: `phonedriver store-shots run
-    /// checkout.steps --sizes android-phone,android-tablet-10 --locales en-US,de-DE`. Each size and language pins its
-    /// environment (`env`: the size on an Android emulator, the language, and the status bar dressed as `demo on`
-    /// does), replays, takes the pictures into `--out` (`store-shots-<name>/<size>/<locale>/<shot>.png`), checks each
-    /// file's pixel size against the store's, and writes `manifest.json`. An iPhone or iPad is the size of its model:
-    /// name that size with `--sizes`. With `--on`, several devices share the sizes and languages and work at once.
-    Run {
-        /// The steps file.
-        file: PathBuf,
-        /// Store sizes: iphone-6.9, iphone-6.7, iphone-6.5, iphone-6.3, ipad-13, android-phone, android-tablet-7,
-        /// android-tablet-10.
-        #[arg(long, value_delimiter = ',')]
-        sizes: Vec<String>,
-        /// Locales, such as `en-US,de-DE`.
-        #[arg(long, value_delimiter = ',')]
-        locales: Vec<String>,
-        /// Devices to share the sizes and languages, at once: each takes the next one when it is free. An Apple size
-        /// goes to a device whose screen is that size, when one is listed.
-        #[arg(long, value_delimiter = ',')]
-        on: Vec<String>,
-        /// Where the pictures and the manifest go.
-        #[arg(long, value_name = "DIR")]
-        out: Option<PathBuf>,
-        /// A value for `{{name}}` in the file's text.
-        #[arg(long = "var", value_name = "NAME=VALUE", value_parser = parse_var)]
-        vars: Vec<(String, String)>,
-    },
 }

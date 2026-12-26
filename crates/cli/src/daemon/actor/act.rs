@@ -1806,7 +1806,7 @@ impl Actor {
                     !prompted && elsewhere(&*device, &found.id, &front, empty_counts).await;
                 if drawn.is_none() && !gone_before && !prompted {
                     summary = format!(
-                        "{summary}, but {} has not drawn its first screen after {} s: `snapshot` reads it once it has",
+                        "{summary}, but {} has not drawn its first screen after {} s: `phonedriver layout` reads it once it has",
                         found.name,
                         started_launch.elapsed().as_secs()
                     );
@@ -1912,7 +1912,7 @@ impl Actor {
                         == Drawn::NotYet
                 {
                     summary = format!(
-                        "{summary}, but {} has not drawn yet and {} is still shown: `snapshot` reads it once it has",
+                        "{summary}, but {} has not drawn yet and {} is still shown: `phonedriver layout` reads it once it has",
                         handler.0, before.0
                     );
                 }
@@ -4012,7 +4012,7 @@ async fn not_in_front(
         ),
         None => match &alert {
             Some(title) => format!(
-                ", but an alert is in front{} and {} is not: answer it first; `snapshot` shows what is behind it",
+                ", but an alert is in front{} and {} is not: answer it first; `phonedriver layout` shows what is behind it",
                 title
                     .as_deref()
                     .map_or(String::new(), |t| format!(" (\"{t}\")")),
@@ -4023,7 +4023,7 @@ async fn not_in_front(
                 front.as_ref().map_or("", |f| f.0.as_str())
             ),
             None => format!(
-                ", but {} is not in front after {} s ({} is): it is still starting, or it quit at start; `snapshot` shows which",
+                ", but {} is not in front after {} s ({} is): it is still starting, or it quit at start; `phonedriver layout` shows which",
                 found.name,
                 started_launch.elapsed().as_secs(),
                 front.as_ref().map_or("nothing", |f| f.0.as_str())

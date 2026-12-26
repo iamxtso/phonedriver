@@ -98,7 +98,7 @@ pub(crate) async fn put_back_after_a_run(
         })
         .map_err(|f| {
             format!(
-                "env is still pinned: {}; `phonedriver env restore` tries again",
+                "env is still pinned: {}; an `env` restore request tries again",
                 f.message()
             )
         })

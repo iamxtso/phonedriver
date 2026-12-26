@@ -134,7 +134,7 @@ pub(crate) async fn give<F: Fn(String) -> R, R: Future<Output = Result<String>>>
         return Err(match remove(run, profile.user).await {
             Ok(()) => e,
             Err(left) => refused(format!(
-                "{e}; and Android user {}, made for it, is still on the device ({left}): `phonedriver profile rm --device {serial}+{lane}` tries again",
+                "{e}; and Android user {}, made for it, is still on the device ({left}): remove it with a `profile` rm request for {serial}+{lane}",
                 profile.user
             )),
         });
@@ -193,7 +193,9 @@ async fn create<F: Fn(String) -> R, R: Future<Output = Result<String>>>(
         .collect();
     let removals: Vec<String> = held
         .iter()
-        .map(|(lane, _)| format!("`phonedriver profile rm --device {serial}+{lane}`"))
+        .map(|(lane, _)| {
+            format!("remove the profile with a `profile` rm request for {serial}+{lane}")
+        })
         .collect();
     Err(refused(format!(
         "Android would not make another profile: {}. A device holds one clone and one work profile, and phonedriver's here: {}. {} removes one",

@@ -1,4 +1,4 @@
-//! The picture an Android emulator's camera shows (decision D480). `phonedriver boot` starts an emulator with
+//! The picture an Android emulator's camera shows (decision D480). phonedriver boots an emulator with
 //! `-camera-back imagefile:<home>/camera/<serial>.png`; `sensor camera show` rewrites that file, and the emulator reads it
 //! the next time an app opens the camera. The frame is the shape the P11b probe proved: a white 4:3 landscape canvas
 //! with a 360 px QR code in a box at x=180, y=300, which a scanner decodes whole from the portrait viewfinder. What

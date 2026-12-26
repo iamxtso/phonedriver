@@ -7,7 +7,7 @@ node packaging/sdk/generate.mjs           # write sdk-ts/src/generated.ts and sd
 node packaging/sdk/generate.mjs --check   # fail when a committed file is not what these two files generate
 ```
 
-A verb has a `name`; the MCP tools `layout` and `screen` carry `"tool"`, ordinary daemon verbs carry `"method"`, and verbs the SDKs run the binary for carry `"cli": true`; `positional` arguments, `options`, and a `reply` kind (`screen`, `text`, `elements`, `reading`, `screenshot`, `snapshot`, `devices`, `apps`, `logs`, `shell`, `batch`, `forked`, `forks`, `record`, `replay`, `matrix`, `store_shots`, `diff_builds`, `bug`, `dev`). `fixed` arguments and `step` say how the tool is called. An argument has a wire `name` and a `type`: `string`, `int`, `number`, `bool`, `string[]`, `map`, `fields`, `steps`, or `enum:a|b`. An option marked `sdk_only` is not in the tool's schema.
+A verb has a `name`; the MCP tools `layout` and `screen` carry `"tool"`, ordinary daemon verbs carry `"method"`, and verbs the SDKs run the binary for carry `"cli": true`; `positional` arguments, `options`, and a `reply` kind (`screen`, `text`, `elements`, `reading`, `screenshot`, `snapshot`, `devices`, `apps`, `logs`, `shell`, `batch`, `forked`, `forks`, `record`, `replay`, `bug`). `fixed` arguments and `step` say how the tool is called. An argument has a wire `name` and a `type`: `string`, `int`, `number`, `bool`, `string[]`, `map`, `fields`, `steps`, or `enum:a|b`. An option marked `sdk_only` is not in the tool's schema.
 
 `unwrapped_tools` names the server's tools no verb covers. `not_in_sdk` names arguments a wrapped tool takes that the SDKs leave out on purpose. The MCP server exposes only `layout` and `screen`, both wrapped by verbs here.
 

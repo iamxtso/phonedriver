@@ -716,11 +716,11 @@ impl Error {
                 requested: Some(requested),
                 off,
                 ..
-            } if !off.is_empty() => format!(
-                "Start it with `phonedriver boot {requested}`, then run the command again."
-            ),
+            } if !off.is_empty() => {
+                "Start it in Xcode or Android Studio, then run the command again.".into()
+            }
             Error::NoDevice { off, .. } if !off.is_empty() => {
-                "Start one with `phonedriver boot <name>`.".into()
+                "Start it in Xcode or Android Studio.".into()
             }
             Error::NoDevice { unasked, .. } if !unasked.is_empty() => {
                 "Run `phonedriver doctor`: the device may be where the list could not be read (adb not running, a dropped tunnel).".into()
@@ -743,15 +743,13 @@ impl Error {
                     .collect();
                 format!("Pass `--device <id>` with one of: {}.", named.join(", "))
             }
-            Error::DeviceGone { id } if id.to_string().starts_with("sim:") => format!(
-                "The Simulator was shut down or is restarting: `phonedriver boot {id}` starts it, then run the command again. A call that was running when it went down may have acted: `phonedriver layout` shows the screen."
-            ),
+            Error::DeviceGone { id } if id.to_string().starts_with("sim:") => "The Simulator was shut down or is restarting: start it in Xcode or Simulator, then run the command again. A call that was running when it went down may have acted: `phonedriver layout` shows the screen.".into(),
             Error::DeviceGone { .. } => {
                 "Reconnect the device, then run `phonedriver devices`. A call that was running when it went down may have acted: `phonedriver layout` shows the screen.".into()
             }
             Error::NotAsExpected { .. } => "The check did not hold, so no step after it ran.".into(),
             Error::AssertFailed { .. } => "Run `phonedriver layout` to see what the screen shows now; the assertion did not hold, nothing was touched and no step after it ran.".into(),
-            Error::NotSet { .. } => "Check the screen below: the fields before this one stay set and the ones after it were not tried. Run `set` again for the rest; a field already as asked is left alone.".into(),
+            Error::NotSet { .. } => "Check the screen below: the fields before this one stay set and the ones after it were not tried. Run the form again for the rest; a field already as asked is left alone.".into(),
             Error::NotPicked { changed: true, .. } => "These wheels keep each value as it is turned: set them by hand on the screen below, back to what they showed if the change is not wanted.".into(),
             Error::NotPicked { screen: Some(_), .. } => "Set it by hand on the screen below, or close what the tap opened: nothing was confirmed.".into(),
             Error::NotPicked { .. } => "Run `phonedriver layout`, then set it by hand or cancel it: nothing was confirmed.".into(),
@@ -919,7 +917,7 @@ impl Error {
                 format!("Scroll first: `phonedriver scroll {}`.", scroll_hint.name())
             }
             Error::Unsupported { op: Op::Text, .. } => {
-                "Use `--mode paste` or `--mode keys`; `set` works only where the device can set field values.".into()
+                "Use `--mode paste` or `--mode keys`.".into()
             }
             Error::Unsupported { op: Op::Key, .. } => {
                 "Use `phonedriver press enter` or tap the field's Done button to end editing.".into()
@@ -949,7 +947,7 @@ impl Error {
                 "Run `phonedriver layout --no-idle` to see the screen as it is.".into()
             }
             Error::Timeout { condition, .. } if condition.starts_with("a new notification") => {
-                "Increase `--timeout`, or run `phonedriver notifications` to list the ones that are up.".into()
+                "Increase `--timeout`, or list the notifications on the device to see the ones that are up.".into()
             }
             Error::Timeout { .. } => {
                 "Increase `--timeout`, or run `phonedriver layout` to check the screen.".into()
@@ -971,19 +969,19 @@ impl Error {
             }
             Error::Transport { .. } => "Run `phonedriver doctor` to check the connection.".into(),
             Error::Refused { detail } if detail.starts_with("an incoming call") && detail.contains(TOOK_THE_SCREEN) => "The person answers or declines the call on the phone; then run the same command again.".into(),
-            Error::Refused { detail } if detail.contains(STOPPED_ANSWERING) => "`snapshot` shows what is in front now; if Android put its \"isn't responding\" dialog up, its buttons close the app or wait for it.".into(),
-            Error::Refused { detail } if detail.contains(TOOK_THE_SCREEN) => "`snapshot` shows what is in front; once the app you meant is there again, run the same command again.".into(),
+            Error::Refused { detail } if detail.contains(STOPPED_ANSWERING) => "`phonedriver layout` shows what is in front now; if Android put its \"isn't responding\" dialog up, its buttons close the app or wait for it.".into(),
+            Error::Refused { detail } if detail.contains(TOOK_THE_SCREEN) => "`phonedriver layout` shows what is in front; once the app you meant is there again, run the same command again.".into(),
             Error::Refused { detail } if detail.starts_with("focus moved to ") => "Run `phonedriver layout` to see what is in front; `phonedriver launch` the app you meant, then run the same command again.".into(),
             Error::Refused { detail } if detail.starts_with("the screen turned off") || detail.starts_with("the screen locked") => "Wake the screen (a PIN lock needs the person), then run the same command again.".into(),
             Error::Refused { detail } if detail.contains(ALREADY_SET) => "Check what the message names before you run the command again: the writes it lists as already set were made, the rest were not.".into(),
             Error::Refused { detail } if detail.starts_with("the emulator console asks for a token") => "phonedriver reads the token from `.emulator_console_auth_token` in its home folder (`HOME`, or `USERPROFILE` on Windows). Copy that file from the home folder of the account that started the emulator, or run phonedriver with `HOME` set to that folder, then run the command again.".into(),
             Error::Refused { detail } if detail.starts_with(INSTALL_NOT_BEGUN) => "Fix what the message names (`phonedriver devices` lists the devices that are connected), then run the same command again.".into(),
             Error::Refused { detail } if detail.starts_with(INSTALL_DROPPED) => "Once `phonedriver devices` lists the device, `phonedriver apps` shows what is there; running the same command again is safe.".into(),
-            Error::Refused { detail } if detail.starts_with(NOT_PUT_BACK) => "Run `phonedriver demo off` again: what was there before stays written down until each value is back.".into(),
+            Error::Refused { detail } if detail.starts_with(NOT_PUT_BACK) => "Run the status-bar `demo` off request again: what was there before stays written down until each value is back.".into(),
             Error::Refused { detail } if detail.starts_with("no app on this device opens ") => "Use a link an installed app opens, such as `https:`, or `phonedriver launch` an app by name.".into(),
-            Error::Refused { detail } if detail.starts_with("no device named") => "Run `phonedriver devices` to see the devices, and `phonedriver boot` for the ones that can be started.".into(),
-            Error::Refused { detail } if detail.starts_with("no source line for") && detail.contains("this device gives no source lines") => "Nothing was changed, and asking again gives the same answer: a Flutter or React Native debug build and layout views on Android give lines of code, this device does not, and `snapshot` and `tap` work on this screen as they are.".into(),
-            Error::Refused { detail } if detail.starts_with("no source line for") => "Nothing was changed: the message says what the app or the project needs, and `snapshot` and `tap` work on this screen as they are.".into(),
+            Error::Refused { detail } if detail.starts_with("no device named") => "Run `phonedriver devices` to see the connected devices.".into(),
+            Error::Refused { detail } if detail.starts_with("no source line for") && detail.contains("this device gives no source lines") => "Nothing was changed, and asking again gives the same answer: a Flutter or React Native debug build and layout views on Android give lines of code, this device does not, and `layout` and `tap` work on this screen as they are.".into(),
+            Error::Refused { detail } if detail.starts_with("no source line for") => "Nothing was changed: the message says what the app or the project needs, and `layout` and `tap` work on this screen as they are.".into(),
             Error::Refused { .. } => String::new(),
             Error::Interrupted { .. } => {
                 "Check with the command the message names, `phonedriver layout` where it names none, and send only what did not land: running the whole call again can repeat what did."

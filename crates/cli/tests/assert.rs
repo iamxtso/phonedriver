@@ -237,7 +237,7 @@ async fn assert_storage_holds_the_apps_data_to_the_baseline_and_names_what_chang
     let e = r.fails(json!({"that": "storage", "clean": true})).await;
     assert_eq!(e.data["code_name"], "refused", "{e:?}");
     assert!(
-        e.message.contains("storage com.example --begin")
+        e.message.contains("`storage` request with `begin: true`")
             && e.message.contains("nothing was checked"),
         "{}",
         e.message

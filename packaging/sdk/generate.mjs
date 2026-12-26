@@ -13,11 +13,10 @@ const REPLIES = {
   screen: ["Reply", "Reply"], text: ["Reply", "Reply"], elements: ["Element[]", "List[Element]"], reading: ["Reading", "Reading"],
   screenshot: ["Screenshot", "Screenshot"], snapshot: ["Snapshot", "Snapshot"], devices: ["Devices", "Devices"], apps: ["Apps", "Apps"],
   logs: ["Logs", "Logs"], shell: ["ShellReply", "ShellReply"], batch: ["BatchReply", "BatchReply"],
-  replay: ["ReplayReply", "ReplayReply"], matrix: ["MatrixReply", "MatrixReply"], store_shots: ["StoreShots", "StoreShots"],
-  diff_builds: ["BuildDiff", "BuildDiff"], bug: ["BugReport", "BugReport"], dev: ["DevRound", "DevRound"],
+  replay: ["ReplayReply", "ReplayReply"], bug: ["BugReport", "BugReport"],
   record: ["Recording", "Recording"], forked: ["Forked", "Forked"], forks: ["Forks", "Forks"],
 };
-const CLASSES = ["Apps", "BatchReply", "BugReport", "BuildDiff", "DevRound", "Devices", "Element", "Forked", "Forks", "Logs", "MatrixReply", "Reading", "Recording", "ReplayReply", "Reply", "Screenshot", "ShellReply", "Snapshot", "StoreShots"];
+const CLASSES = ["Apps", "BatchReply", "BugReport", "Devices", "Element", "Forked", "Forks", "Logs", "Reading", "Recording", "ReplayReply", "Reply", "Screenshot", "ShellReply", "Snapshot"];
 // Python counts its timeouts in seconds.
 const PY_OPTION = { call_timeout_ms: { name: "call_timeout", type: "number" } };
 const pyOption = (o) => ({ ...o, ...PY_OPTION[o.name] });

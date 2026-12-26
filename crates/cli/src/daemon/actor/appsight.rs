@@ -75,15 +75,15 @@ impl Actor {
         let Some((began, before)) = s.storage.as_ref() else {
             return Err(Error::Refused {
                 detail: format!(
-                    "no baseline for {}: run `phonedriver storage {} --begin` before the action, then `storage` again",
-                    app.0, app.0
+                    "no baseline for {}: run a `storage` request with `begin: true` before the action, then read `storage` again",
+                    app.0
                 ),
             });
         };
         if *began != app.0 {
             return Err(Error::Refused {
                 detail: format!(
-                    "the baseline is of {began}, not {}: run `storage --begin` for it first",
+                    "the baseline is of {began}, not {}: start a `storage` request with `begin: true` for it first",
                     app.0
                 ),
             });
@@ -123,7 +123,7 @@ impl Actor {
                 if *began != app.0 {
                     return Err(Error::Refused {
                         detail: format!(
-                            "the baseline is of {began}, not {}: run `drain --begin` for it first",
+                            "the baseline is of {began}, not {}: start a `drain` request with `begin: true` for it first",
                             app.0
                         ),
                     });

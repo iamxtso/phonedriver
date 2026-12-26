@@ -271,9 +271,7 @@ pub(crate) fn show_perf(result: &Value) -> String {
             0 => String::new(),
             n => format!(" ({n} could not be read)"),
         };
-        return format!(
-            "perf no action measured yet{unread}: run them with `--expect perf`, or set `phonedriver expect perf` for the session"
-        );
+        return format!("perf no action measured yet{unread}: run an action with `--expect perf`");
     }
     let mut head = format!(
         "perf {} measured, {} notable",
@@ -449,7 +447,7 @@ pub(crate) fn show_action(result: &Value, json: bool) -> Result<String, Failure>
     } else if r.settled && !r.changed && !r.animating.is_empty() {
         out.push_str("\nhint: nothing changed outside what keeps moving, and a change inside it is not watched: `phonedriver screen capture` shows the picture");
     } else if r.settled && !r.changed && net.is_empty() && taps(&r.summary) {
-        out.push_str("\nhint: nothing changed; the tap may have missed, the app may still be working (`wait` for what you expect), or it changed only what the element list does not show (a web checkbox): `phonedriver screen capture` shows the picture");
+        out.push_str("\nhint: nothing changed; the tap may have missed, the app may still be working, or it changed only what the element list does not show (a web checkbox): `phonedriver layout` or `phonedriver screen capture` shows it");
     } else if r.settled
         && !r.changed
         && net.is_empty()

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -186,22 +186,9 @@ const REPLAYED = {
 
 function report(argv) {
   const value = argv.includes("--") ? argv[argv.indexOf("--") + 1] : undefined;
-  const after = (flag) => argv[argv.indexOf(flag) + 1];
-  const red = argv.some((a) => /(^|[\\/])red/.test(a));
   switch (argv[0]) {
     case "replay": return [0, REPLAYED];
     case "save": return [0, { path: value, steps: 2, over: false }];
-    case "assert": return [0, { assert: "pixels", ok: true, summary: "kept the screen as home.png" }];
-    case "matrix":
-      return red
-        ? [1, { runs: 2, failed: [{ run: "locale=de-DE", device: null, why: "step 2 of 3 failed", screenshot: "m/de.png" }], findings: [] }]
-        : [0, { runs: 2, failed: [], findings: [{ kind: "clipped", step: 1, what: "Save", runs: ["locale=de-DE"] }] }];
-    case "store-shots": {
-      const shot = { name: "home", locale: "en-US", size: "android-phone", file: "s/android-phone/en-US/home.png", width: 1080, height: 1920, expected: [1080, 1920], exact: true };
-      return red
-        ? [1, { run: value, shots: [], device: "fake:1", failures: [{ size: "android-phone", locale: "en-US", device: null, why: "no shot taken" }] }]
-        : [0, { run: value, shots: [shot], device: "fake:1" }];
-    }
     case "bug":
       if (argv.includes("--md")) return [0, "## Bug report\n\n1. tap Save"];
       if (argv.includes("--text")) {
@@ -209,19 +196,6 @@ function report(argv) {
         return [0, "bug text"];
       }
       return [0, { path: "bug.html", steps_path: "bug.steps", steps: 3, bytes: 1000, seconds: 12, calls: 5, crashes: 1, video: false }];
-    case "dev":
-      if (argv.includes("--vm-service")) process.stdout.write(JSON.stringify({ hot_reload: "unavailable", why: "no app", then: "building" }) + "\n");
-      return red
-        ? [1, { at: "12:00:00", path: "checkout", arrived: false, stopped: { error: 'no element matches "Pay"', screen: "@e1 button" } }]
-        : [0, { at: "12:00:00", path: "checkout", arrived: true, installed_ms: 900, path_ms: 40, changes: ['+ text "Hi"'] }];
-    case "diff-builds": {
-      const dir = argv.includes("--out") ? after("--out") : "diff-builds-now";
-      const same = argv.some((a) => a.includes("same"));
-      const differences = same ? [] : [{ step: 2, kind: "text", what: "Save became Saved" }];
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "report.json"), JSON.stringify({ file: value, old: "1.0", new: "1.1", runs: 3, steps: ["launch", "tap Save"], differences }));
-      return [same ? 0 : 1, `${differences.length} difference(s)\nthe new build is left installed\nreport: ${join(dir, "report.html")}`];
-    }
     default: return [0, `ok ${argv[0]} ran`];
   }
 }
@@ -262,10 +236,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else if (argv[0] === "serve") {
     if (env.FAKE_PID) writeFileSync(env.FAKE_PID, `${process.pid}`);
     await serve(socket);
-  } else if (argv[0] === "expect") {
+  } else if (argv[0] === "devices") {
     if (env.FAKE_ARGV) appendFileSync(env.FAKE_ARGV, JSON.stringify(argv) + "\n");
     if (VERSION.startsWith("0.1.")) {
-      process.stderr.write("error: unrecognized subcommand 'expect'\n");
+      process.stderr.write("error: unrecognized subcommand 'devices'\n");
       process.exit(2);
     }
     if (env.FAKE_NO_DAEMON) {
@@ -276,6 +250,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], { detached: true, stdio: "ignore", env: { ...env, FAKE_IDLE_MS: "2000" } }).unref();
       while (!(await reachable(socket))) await new Promise((r) => setTimeout(r, 20));
     }
-    process.stdout.write("no standing orders\n");
+    process.stdout.write("[]\n");
   } else process.exitCode = await cli(argv);
 }

@@ -411,7 +411,7 @@ pub(crate) fn show_saved(path: &str, steps: &[Value], over: bool) -> String {
         .collect();
     if !unread.is_empty() {
         out.push_str(&format!(
-            "\nno step reads back {} after typing it: to check what the app kept, end with a `check` of its label that `equals` it, or a `wait` for it, on a screen that shows it (`wait` matches a phone number however the app formats it)",
+            "\nno step reads back {} after typing it: to check what the app kept, end on a screen that shows it",
             unread.join(", ")
         ));
     }

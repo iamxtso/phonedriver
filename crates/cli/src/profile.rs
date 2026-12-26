@@ -28,7 +28,7 @@ pub(crate) fn ended(reply: &Value) -> (Vec<String>, Vec<String>) {
                 None => format!("a profile may be left on {device}"),
             };
             format!(
-                "{who}: {}; `phonedriver profile rm --device {device}` tries again",
+                "{who}: {}; remove the profile with a `profile` rm request for {device}",
                 p["error"].as_str().unwrap_or_default()
             )
         })
@@ -125,7 +125,7 @@ impl ForARun {
             match client.call("profile", params).await {
                 Ok(_) => removed.push(format!("removed Android user {} of {}", made.user, made.name)),
                 Err(e) => left.push(format!(
-                    "Android user {} of {} is still on the device: {}; `phonedriver profile rm --device {}` tries again",
+                    "Android user {} of {} is still on the device: {}; remove it with a `profile` rm request for {}",
                     made.user,
                     made.name,
                     e.message(),

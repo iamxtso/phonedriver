@@ -50,7 +50,7 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `record(action, {path, fps, ripples})` | `"start"` or `"stop"`; a `Recording` with `.path` and, once stopped, `.ms`, `.bytes`, `.frames`, `.width`, `.height`, `.steps`, `.stepsPath` |
 | `fork({n, stop})`, `forkList()`, `forkRm(...)` | copies of an emulator or Simulator: `.of`, `.forks[]` |
 | `clear`, `checkpoint`, `rewind`, `release` | a field emptied, saved app states, the device let go |
-| `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | the device's own controls, with the options of the command of the same name (`network`, `location` and `camera` are `sensor network`, `sensor location` and `sensor camera`) |
+| `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | device controls: clipboard, allowed-folder files, system settings, network shaping, location, emulator camera, pinned environment and status-bar dressing |
 | `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
 | `layout({flat, full, noIdle, pretty})` | the layout tree as JSON text in the Android CLI shape |
 | `screen({command, annotate, output, edgeThreshWeak, edgeThreshStrong, minArea, minRect, minRound, minNestedArea, distance, features, threshold, debug, screenshot, string})` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |

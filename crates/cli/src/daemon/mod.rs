@@ -253,7 +253,7 @@ pub trait DeviceSource: Send + Sync {
         let _ = (names, stop);
         Err(Error::Refused {
             detail: format!(
-                "{id} cannot be forked: a fork is a copy of an Android emulator or an iOS Simulator; `phonedriver boot` starts one, and `phonedriver fork` copies it"
+                "{id} cannot be forked: a fork is a copy of an Android emulator or an iOS Simulator only"
             ),
         })
     }

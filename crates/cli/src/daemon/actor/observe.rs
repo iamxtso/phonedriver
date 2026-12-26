@@ -851,7 +851,7 @@ impl Actor {
             r.verified = Some(false);
             r.unverified = Some(crate::daemon::verify::Unverified {
                 shows,
-                hint: "the tap may not have reached it (a keyboard that was leaving takes a touch): `snapshot` shows the screen as it is, and the same tap again is safe when it is still off".into(),
+                hint: "the tap may not have reached it (a keyboard that was leaving takes a touch): `phonedriver layout` shows the screen as it is, and the same tap again is safe when it is still off".into(),
                 wrong: false,
             });
         }

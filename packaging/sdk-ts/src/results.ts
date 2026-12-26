@@ -298,77 +298,6 @@ export class ReplayReply extends Reply {
   }
 }
 
-export interface MatrixFailure {
-  run: string;
-  device: string | null;
-  why: string;
-  screenshot: string | null;
-}
-
-export interface Finding {
-  kind: string;
-  step: number;
-  what: string;
-  runs: string[];
-}
-
-export class MatrixReply extends Reply {
-  readonly runs: number;
-  readonly failed: MatrixFailure[];
-  readonly findings: Finding[];
-
-  constructor(text: string, data: any) {
-    super(text, data);
-    this.runs = data.runs;
-    this.failed = data.failed ?? [];
-    this.findings = data.findings ?? [];
-  }
-}
-
-export interface Shot {
-  name: string;
-  locale: string | null;
-  size: string;
-  file: string;
-  width: number;
-  height: number;
-  expected: [number, number];
-  exact: boolean;
-}
-
-export class StoreShots extends Reply {
-  readonly shots: Shot[];
-
-  constructor(text: string, data: any) {
-    super(text, data);
-    this.shots = data.shots ?? [];
-  }
-}
-
-export interface Difference {
-  step: number;
-  kind: string;
-  what: string;
-}
-
-/** What `diff-builds` found; `data` is its `report.json`. A difference is an answer, not an error. */
-export class BuildDiff extends Reply {
-  readonly differs: boolean;
-  readonly differences: Difference[];
-
-  constructor(
-    text: string,
-    data: any,
-    differs: boolean,
-    /** The report page. */
-    readonly report: string,
-  ) {
-    super(text, data);
-    this.differs = differs;
-    this.differences = data.differences ?? [];
-  }
-}
-
 /** A bug report: the page written, or with `md` or `text` the report itself as `text`. */
 export class BugReport extends Reply {
   readonly path: string | null;
@@ -384,24 +313,6 @@ export class BugReport extends Reply {
     this.steps = data.steps ?? null;
     this.calls = data.calls ?? null;
     this.crashes = data.crashes ?? null;
-  }
-}
-
-/** A round of `dev` that went down its path. */
-export class DevRound extends Reply {
-  readonly arrived: boolean;
-  readonly path: string;
-  /** What changed on the path's screen since `dev` last saw it. */
-  readonly changes: string[];
-  /** The screen's header, the first time. */
-  readonly screen: string | null;
-
-  constructor(text: string, data: any) {
-    super(text, data);
-    this.arrived = data.arrived;
-    this.path = data.path;
-    this.changes = data.changes ?? [];
-    this.screen = data.screen ?? null;
   }
 }
 

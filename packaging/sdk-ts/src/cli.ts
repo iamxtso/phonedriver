@@ -31,7 +31,7 @@ function signalGroup(child: ChildProcess, signal: NodeJS.Signals | 0): boolean {
   }
 }
 
-// A command runs in a process group of its own, so that what it starts (npx's launcher, a build `dev` runs) is
+// A command runs in a process group of its own, so that what it starts (npx's launcher and a command it runs) is
 // stopped with it. A terminal's Ctrl+C reaches only the foreground group, so it is passed on while one runs.
 function forward(signal: NodeJS.Signals): void {
   for (const child of live) signalGroup(child, signal);

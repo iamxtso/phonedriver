@@ -502,7 +502,7 @@ pub async fn ios(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Check> {
                 Status::Warn,
                 "simulators",
                 "none booted",
-                "`phonedriver boot` lists the ones that can be started; `phonedriver boot <name>` starts one.",
+                "Start an emulator in Android Studio or a Simulator in Xcode.",
             ));
             Vec::new()
         }
@@ -689,7 +689,7 @@ pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Sco
             Status::Warn,
             "android devices",
             "none connected",
-            "Connect a phone with USB debugging on, pair an Android 11+ phone over Wi-Fi with `phonedriver wifi pair`, or start an emulator (`phonedriver boot` lists the ones on this machine); `adb devices` lists what adb sees.",
+            "Connect a phone with USB debugging on, pair an Android 11+ phone over Wi-Fi with `phonedriver wifi pair`, or start an emulator in Android Studio; `adb devices` lists what adb sees.",
         ));
     }
     if let Some(only) = only

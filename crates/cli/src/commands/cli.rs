@@ -26,7 +26,7 @@ Exit codes:
   2  the command line is wrong
   3  a person must act on the device (unlock, trust or allow); the message says what
   4  no device matches, or it was disconnected
-  6  an `assert` failed: the screen is not as the run expects
+  6  an assertion failed: the screen is not as the run expects
 
 When something goes wrong, see Debugging in docs/reference.md (https://github.com/hridaya423/phonedriver/blob/main/docs/reference.md#debugging): traces, daemon.log and the runner log.
 Settings by environment variable are in its Environment variables table (PHONEDRIVER_HOME, PHONEDRIVER_TEAM, ...).";

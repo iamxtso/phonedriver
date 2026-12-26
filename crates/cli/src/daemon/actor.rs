@@ -165,7 +165,7 @@ impl Call {
             Call::Record(_) => "`record stop`, which names the file if one is running,",
             Call::Layout(_) => "`layout`",
             Call::Screen(_) => "`screen capture`",
-            _ => "`snapshot`",
+            _ => "a screen read",
         }
     }
 

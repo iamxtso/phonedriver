@@ -1075,7 +1075,7 @@ impl AdbSource {
             && !serial.starts_with("emulator-")
         {
             return Err(refused(format!(
-                "{serial} is a phone, and a phone cannot be copied: `fork` copies an Android emulator, as its AVD started read-only, or an iOS Simulator"
+                "{serial} is a phone, and a phone cannot be copied: a fork copies an Android emulator, as its AVD started read-only, or an iOS Simulator"
             )));
         }
         if !self.adb.is_local() {

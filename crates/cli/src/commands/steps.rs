@@ -27,8 +27,7 @@ fn check_same_refusal(client: &Client, steps: &[Value], earlier: &Earlier) -> Op
     Some(Failure::Local(why))
 }
 
-/// The wire form of a verb that acts on the screen: an `act` action, or `{"kind": "wait", ...}` for `wait`, which a
-/// batch carries as a step. `secret` is the text of a `type --secret`.
+/// The wire form of a verb that acts on the screen: an `act` action, or a `wait` step that a batch carries. `secret` is the text of a `type --secret`.
 pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Failure> {
     Ok(match verb {
         Verb::Tap(TapVerb {

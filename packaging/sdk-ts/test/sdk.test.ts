@@ -337,7 +337,7 @@ describe("the connection", () => {
     const phone = await connect({ bin, env: at.env });
     t.after(() => phone.close());
     await phone.tap("A");
-    assert.deepEqual(at.argv()[0]!.slice(0, 2), ["expect", "--session"]);
+    assert.deepEqual(at.argv()[0], ["devices", "--json"]);
   });
 
   test("a missing binary with no daemon is a ServerError that says what to do", async (t) => {

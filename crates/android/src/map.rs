@@ -163,7 +163,7 @@ pub fn reply_error(op: Op, error: &str) -> Error {
     if error.contains("the system rejected an input event") {
         return Error::Refused {
             detail: format!(
-                "Android did not take the whole {}: the window under it closed or changed on the way, so part of it may have arrived. `snapshot` shows the screen now",
+                "Android did not take the whole {}: the window under it closed or changed on the way, so part of it may have arrived. `phonedriver layout` shows the screen now",
                 op.name()
             ),
         };

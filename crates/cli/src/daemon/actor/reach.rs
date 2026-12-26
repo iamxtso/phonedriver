@@ -5063,7 +5063,7 @@ impl Actor {
             seen.rows.extend(text.lines().map(String::from));
             if let Some(left) = page["omitted_lines"].as_u64().filter(|n| *n > 0) {
                 seen.rows.push(format!(
-                    "{left} more lines: `snapshot` with `page` and `find` reads the ones that match"
+                    "{left} more lines: use `find` or a narrower target to read matching lines"
                 ));
             }
             let list = page["url"].as_str().unwrap_or_default().to_string();

@@ -15,7 +15,7 @@ pub const LIMITS: &str = "`jank<=5` (percent of the frames that were janky), `sl
 
 /// The checks `assert storage` takes.
 pub const CHECKS: &str =
-    "`clean` (nothing changed since `storage --begin`), `max-added=N` or `no-secrets`";
+    "`clean` (nothing changed since the storage baseline), `max-added=N` or `no-secrets`";
 
 /// The conditions `replay --invariant` takes.
 pub const INVARIANTS: &str = "`text:TEXT`, `no-text:TEXT`, `screen:TEXT`, `audit`, `net-clean`, `perf:LIMIT[,LIMIT]` or `storage:CHECK[,CHECK]`";

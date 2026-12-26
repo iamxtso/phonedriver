@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Literal, Optional, Sequence, Union
 
 from ._errors import PhonedriverError
-from ._results import Apps, BatchReply, BugReport, BuildDiff, DevRound, Devices, Element, Forked, Forks, Logs, MatrixReply, Reading, Recording, ReplayReply, Reply, Screenshot, ShellReply, Snapshot, StoreShots
+from ._results import Apps, BatchReply, BugReport, Devices, Element, Forked, Forks, Logs, Reading, Recording, ReplayReply, Reply, Screenshot, ShellReply, Snapshot
 
 SetFields = Union[Dict[str, str], Sequence[Dict[str, Any]]]
 Step = Dict[str, Any]

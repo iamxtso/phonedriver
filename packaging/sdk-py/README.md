@@ -65,7 +65,7 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 | `record(action, path=, fps=, ripples=)` | `"start"` or `"stop"`; a `Recording` with `.path` and, once stopped, `.ms`, `.bytes`, `.frames`, `.width`, `.height`, `.steps`, `.steps_path` |
 | `fork(n=, stop=)`, `fork_list()`, `fork_rm(...)` | copies of an emulator or Simulator: `.of`, `.forks` |
 | `clear`, `checkpoint`, `rewind`, `release` | a field emptied, saved app states, the device let go |
-| `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | the device's own controls, with the options of the command of the same name (`network`, `location` and `camera` are `sensor network`, `sensor location` and `sensor camera`) |
+| `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | device controls: clipboard, allowed-folder files, system settings, network shaping, location, emulator camera, pinned environment and status-bar dressing |
 | `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
 | `layout(flat=, full=, no_idle=, pretty=)` | the layout tree as JSON text in the Android CLI shape |
 | `screen(command=, annotate=, output=, edge_thresh_weak=, edge_thresh_strong=, min_area=, min_rect=, min_round=, min_nested_area=, distance=, features=, threshold=, debug=, screenshot=, string=)` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |

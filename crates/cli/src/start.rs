@@ -435,7 +435,7 @@ pub async fn sequence(
             Some(want) => out.mark(
                 "✗",
                 &format!("no device {want:?} is connected or can be started"),
-                Some("`phonedriver devices` lists the connected ones, `phonedriver boot` the ones that can be started."),
+                Some("`phonedriver devices` lists the connected ones; `phonedriver start` starts a default device when none is connected."),
             ),
             None => out.mark(
                 "✗",
