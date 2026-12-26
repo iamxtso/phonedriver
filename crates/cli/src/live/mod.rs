@@ -87,7 +87,7 @@ pub fn run(port: u16, notify_link: bool) -> ExitCode {
         };
         let port = bound;
         let url = format!("http://127.0.0.1:{port}/#k={key}");
-        println!("live at {url}   (this machine only; Ctrl-C to stop)");
+        println!("live at {url}   (this machine only. Press Ctrl-C to stop.)");
         let link = match notify_link {
             false => None,
             true => match LiveLink::write(&crate::daemon::socket::home(), &url) {
@@ -401,7 +401,7 @@ fn upgrade(state: &State, request: &Request) -> Result<Vec<u8>, Vec<u8>> {
 fn why_not_connected(e: &Failure) -> String {
     match e {
         Failure::Rpc(r) if r.code == crate::daemon::rpc::VERSION_MISMATCH => format!(
-            "{}. `phonedriver daemon stop` ends it; the next phonedriver command starts a new one. Then reload this page.",
+            "{}. `phonedriver daemon stop` ends it. The next phonedriver command starts a new one. Then reload this page.",
             r.message
         ),
         _ => e.message(),

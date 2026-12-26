@@ -2589,7 +2589,7 @@ impl Actor {
         if saves(&params.action) {
             return Err(Error::Refused {
                 detail: format!(
-                    "the app asks {asked} before it saves: send the step \"Allow\", which saves it; told no, many an app saves nothing"
+                    "the app asks {asked} before it saves. Send the step \"Allow\", which saves it. If told no, many apps save nothing."
                 ),
             });
         }
@@ -2610,7 +2610,7 @@ impl Actor {
         {
             return Err(Error::Refused {
                 detail: format!(
-                    "the app closed itself when told no to {asked}: if the job needs this app, open it again with the step \"Allow\" right after it"
+                    "the app closed itself when told no to {asked}. If the job needs this app, open it again with the step \"Allow\" right after it."
                 ),
             });
         }
@@ -2637,7 +2637,7 @@ impl Actor {
             self.press_for(s, params, tap).await?;
         }
         Ok(note.map(|_| {
-            format!("declined {asked}; if the job needs it, do this again with the step \"Allow\" after it")
+            format!("declined {asked}. If the job needs it, do this again with the step \"Allow\" after it.")
         }))
     }
 
@@ -3246,7 +3246,7 @@ impl Actor {
             return match other {
                 Some(other) => Err(Error::Refused {
                     detail: format!(
-                        "{} here is in {}, and the row this job added is not in this list; `{want} in …` names the row",
+                        "{} here is in {}, and the row this job added is not in this list. `{want} in …` names the row.",
                         quote(want),
                         quote(&other),
                     ),
@@ -3305,7 +3305,7 @@ impl Actor {
             }
             (None, Some(other)) => Err(Error::Refused {
                 detail: format!(
-                    "{} here is in {}, not in {}, which this job added; `{want} in …` names the row",
+                    "{} here is in {}, not in {}, which this job added. `{want} in …` names the row.",
                     quote(want),
                     quote(&other),
                     quote(&name),
@@ -4129,7 +4129,7 @@ impl Actor {
                 [] => {
                     return Err(Error::NotSet {
                         detail: format!(
-                            "no row is named {}; {}",
+                            "no row is named {}. {}",
                             quote(n),
                             match did.is_empty() {
                                 true => "nothing was changed".to_string(),
@@ -4142,13 +4142,13 @@ impl Actor {
                     let many: Vec<String> = many.iter().map(|m| quote(m)).collect();
                     return Err(Error::NotSet {
                         detail: format!(
-                            "{} rows fit {}: {}; name the one meant, or `*{n}*` for all{}",
+                            "{} rows fit {}: {}. Name the one meant, or use `*{n}*` for all{}.",
                             many.len(),
                             quote(n),
                             many.join(", "),
                             match did.is_empty() {
                                 true => String::new(),
-                                false => format!("; these are {value}: {}", did.join(", ")),
+                                false => format!(". These are {value}: {}", did.join(", ")),
                             }
                         ),
                     });

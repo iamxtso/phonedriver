@@ -147,6 +147,7 @@ async fn the_mcp_server_opens_no_remote_connection() {
     line.clear();
     out.read_line(&mut line).unwrap();
     assert!(line.contains("\"id\":2"), "{line}");
+    assert!(line.contains("\"name\":\"snapshot\""), "{line}");
     assert!(line.contains("\"name\":\"layout\""), "{line}");
     assert!(line.contains("\"name\":\"screen\""), "{line}");
     send(

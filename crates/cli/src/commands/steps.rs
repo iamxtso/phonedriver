@@ -12,7 +12,7 @@ fn check_same_refusal(client: &Client, steps: &[Value], earlier: &Earlier) -> Op
     if !client.keeps_check_same() {
         return Some(Failure::Local(crate::wire::refused_step(
             first + 1,
-            "the daemon on this connection is older than this client, and keeps no `check_same` step, so the value it reads could not be held to. Ask the user to run `phonedriver daemon stop`, then send this batch again: the next call starts the daemon of this build",
+            "the daemon on this connection is older than this client and keeps no `check_same` step, so the value it reads could not be held to. Ask the user to run `phonedriver daemon stop`, then send this batch again. The next call starts the daemon of this build.",
         )));
     }
     let Err(why) = crate::wire::check_same_plan(steps) else {
@@ -21,7 +21,7 @@ fn check_same_refusal(client: &Client, steps: &[Value], earlier: &Earlier) -> Op
     let why = match earlier.steps {
         0 => why,
         ran => format!(
-            "{why}. This call runs the steps after step {ran}, which already ran, so a reading bound before them is not here: the reply that ran it holds the value, and `equals` compares against that text"
+            "{why}. This call runs the steps after step {ran}, which already ran, so a reading bound before them is not here. The reply that ran it holds the value, and `equals` compares against that text."
         ),
     };
     Some(Failure::Local(why))
@@ -217,7 +217,7 @@ pub(super) fn parse_step_line(line: &str) -> Result<Value, String> {
         return Err(format!("`--{flag}` goes on the batch, not on a step"));
     }
     if matches!(&verb, Verb::Type(TypeVerb { secret: true, .. })) {
-        return Err("secret text cannot go in a batch; run `type --secret` on its own".into());
+        return Err("secret text cannot go in a batch. Run `type --secret` on its own.".into());
     }
     let step = step_json(&verb, None).map_err(|f| f.message())?;
     Ok(step)
@@ -234,7 +234,7 @@ pub(crate) async fn run_batch(
     if let Some(why) = check_same_refusal(client, &steps, earlier) {
         return Err(why);
     }
-    let mut p = json!({"steps": steps});
+    let mut p = json!({"steps": steps, "settle": !g.no_settle});
     if let Some(d) = &g.device {
         p["device"] = json!(d);
     }
@@ -440,5 +440,5 @@ pub(super) fn show_batch(
 pub(super) fn role_json(word: &str) -> Result<Value, Failure> {
     phonedriver_core::element::Role::from_word(word)
         .and_then(|r| serde_json::to_value(r).ok())
-        .ok_or_else(|| Failure::Local(format!("unknown role {word:?}; use a word from a snapshot line such as button, cell, textbox or switch")))
+        .ok_or_else(|| Failure::Local(format!("unknown role {word:?}. Use a word from a snapshot line, such as button, cell, textbox or switch.")))
 }

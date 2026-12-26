@@ -69,7 +69,7 @@ pub fn markdown(d: &Value, extra: &Extras) -> String {
                 rest.as_str()
             ));
         }
-        _ => out.push_str("\n## Requests that failed\n\nThey could not be read.\n"),
+        _ => out.push_str("\n## Requests that failed\n\nphonedriver could not read them.\n"),
     }
     if let Some(steps) = &extra.steps {
         out.push_str(&format!(

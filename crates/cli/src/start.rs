@@ -160,7 +160,7 @@ fn wifi_offer(home: &Path, d: &DeviceEntry) -> Option<(&'static str, bool, &'sta
             Some((
                 "phonedriver wifi on",
                 false,
-                "It then answers only computers it trusts, on the networks it joins; `phonedriver wifi off` undoes it.",
+                "It then answers only computers it trusts, on the networks it joins. `phonedriver wifi off` undoes it.",
             ))
         }
         ("android", serial)
@@ -379,13 +379,13 @@ pub async fn sequence(
             if xcode {
                 out.mark(
                     "·",
-                    "adb not installed: only Android needs it, and `phonedriver doctor` offers it",
+                    "adb is not installed. Only Android needs it. `phonedriver doctor` offers to install it.",
                     None,
                 );
             } else {
                 match out.ask(
                     &format!(
-                        "adb is not installed. Android needs it; iOS does not. {offer} Install it?"
+                        "adb is not installed. Android needs it. iOS does not. {offer} Install it?"
                     ),
                     false,
                 ) {
@@ -397,7 +397,7 @@ pub async fn sequence(
                     Answer::NoTerminal => {
                         out.mark(
                             "?",
-                            "adb is not installed, and only the person can accept Google's terms for it.",
+                            "adb is not installed. Only the person can accept Google's terms for it.",
                             Some(&format!(
                                 "Ask them, then run `phonedriver doctor --install-adb`. {offer}"
                             )),
@@ -436,12 +436,12 @@ pub async fn sequence(
             Some(want) => out.mark(
                 "✗",
                 &format!("no device {want:?} is connected or can be started"),
-                Some("`phonedriver devices` lists the connected ones; `phonedriver start` starts a default device when none is connected."),
+                Some("`phonedriver devices` lists the connected ones. `phonedriver start` starts a default device when none is connected."),
             ),
             None => out.mark(
                 "✗",
                 "no phone connected, and none to start",
-                Some("Connect a phone with USB debugging on (Android) or Developer Mode on (iPhone), or create a Simulator in Xcode or an emulator in Android Studio, then run `phonedriver start` again."),
+                Some("Connect a phone with USB debugging on for Android, or Developer Mode on for iPhone. Or create a Simulator in Xcode or an emulator in Android Studio. Then run `phonedriver start` again."),
             ),
         }
         agents(machine, &mut out);
@@ -518,26 +518,26 @@ pub async fn sequence(
             Answer::Yes => {
                 keep_wifi_answer(home, &d.id, true);
                 if !machine.wifi(&d.id).await {
-                    out.mark("✗", &format!("not on Wi-Fi; `{command}` tries again"), None);
+                    out.mark("✗", &format!("not on Wi-Fi. `{command}` tries again"), None);
                 }
             }
             Answer::No => {
                 keep_wifi_answer(home, &d.id, false);
                 out.mark(
                     "·",
-                    &format!("stays on the cable; `{command}` puts it on Wi-Fi later"),
+                    &format!("stays on the cable. `{command}` puts it on Wi-Fi later"),
                     None,
                 );
             }
             Answer::NoTerminal => out.mark(
                 "·",
-                &format!("on the cable; `{command}` keeps it on Wi-Fi once the person agrees"),
+                &format!("on the cable. `{command}` keeps it on Wi-Fi once the person agrees"),
                 None,
             ),
         }
     }
     out.line("");
-    out.line("  try   phonedriver layout");
+    out.line("  try   phonedriver snapshot");
     if let Some(label) = a_label(&obs) {
         out.line(&format!("        phonedriver tap \"{label}\""));
     }
@@ -620,7 +620,7 @@ fn agents(machine: &dyn Machine, out: &mut Out<'_, '_>) -> bool {
                 out.mark(
                     "✓",
                     &format!(
-                        "{name} knows phonedriver; restart it ({})",
+                        "{name} knows phonedriver. Restart it ({})",
                         match &home {
                             Some(h) => what.replace(h.as_str(), "~"),
                             None => what.clone(),
@@ -637,7 +637,7 @@ fn agents(machine: &dyn Machine, out: &mut Out<'_, '_>) -> bool {
                 quiet = false;
                 out.mark(
                     "!",
-                    &format!("{name} has the plugin and the server, so the tools are listed twice; to keep one: {how}"),
+                    &format!("{name} has the plugin and the server, so the tools are listed twice. To keep one: {how}"),
                     None,
                 );
             }
@@ -660,7 +660,7 @@ fn agents(machine: &dyn Machine, out: &mut Out<'_, '_>) -> bool {
     if all.iter().all(|(_, o)| *o == Outcome::NotFound) {
         out.mark(
             "·",
-            "no agent found on this machine; add phonedriver to your agent's MCP servers: command `phonedriver`, args [\"mcp\"]",
+            "no agent found on this machine. Add phonedriver to your agent's MCP servers with command `phonedriver` and args [\"mcp\"].",
             None,
         );
         return false;

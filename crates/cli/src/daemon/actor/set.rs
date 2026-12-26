@@ -32,7 +32,7 @@ pub fn refusal(fields: &[SetField], persona: Option<&str>) -> Option<String> {
 
 pub fn unknown_persona(name: &str) -> String {
     format!(
-        "`{name}` is not a persona; the personas are {}",
+        "`{name}` is not a persona. The personas are {}.",
         personas::names()
     )
 }
@@ -116,7 +116,7 @@ fn persona_plan(
         };
         return Err(Error::NotSet {
             detail: format!(
-                "no field on this screen takes a value of the persona {}: {shown}; nothing was touched",
+                "no field on this screen takes a value for the persona {}. {shown}. Nothing was touched.",
                 persona.name
             ),
         });
@@ -981,7 +981,7 @@ impl Actor {
             if !shows && count(element.label.as_deref().unwrap_or_default()) > count(asked) + 2 {
                 return Err(Error::NotSet {
                     detail: format!(
-                        "no field here is called {}; name it by what it shows, as in `10:05 AM = 14:05`",
+                        "no field here is called {}. Name it by what it shows, as in `10:05 AM = 14:05`.",
                         quote(asked)
                     ),
                 });
@@ -1211,7 +1211,7 @@ impl Actor {
                 .map(|u| (u.shows.clone(), u.hint.clone()))
                 .unwrap_or_default();
             return Err(Error::NotSet {
-                detail: format!("{label}: {seen} after the text was typed into it; {hint}"),
+                detail: format!("{label}: {seen} after the text was typed into it. {hint}"),
             });
         }
         let shown = if secure {
@@ -1326,7 +1326,7 @@ impl Actor {
             let result = FieldResult {
                 field: label.to_string(),
                 shows: format!(
-                    "{} (tapped; its page closed with that, so it is not read back)",
+                    "{} · tapped. Its page closed with that, so it is not read back.",
                     on_off(want)
                 ),
                 already: false,
@@ -2044,7 +2044,7 @@ impl Actor {
                             });
                         }
                         None => {
-                            format!("{} (chosen; the app does not list what it shows)", f.value)
+                            format!("{} · chosen. The app does not list what it shows.", f.value)
                         }
                     },
                     already: false,
@@ -2079,7 +2079,7 @@ impl Actor {
                             });
                         }
                         None => {
-                            format!("{} (chosen; the app does not list what it shows)", f.value)
+                            format!("{} · chosen. The app does not list what it shows.", f.value)
                         }
                     },
                     already: false,
@@ -2191,7 +2191,7 @@ impl Actor {
         let now = self.set_read(s).await?;
         let result = FieldResult {
             field: label,
-            shows: "typed over what was there; the app does not list this field, so look at it"
+            shows: "typed over what was there. The app does not list this field, so look at it."
                 .into(),
             already: false,
             dismissed: Vec::new(),

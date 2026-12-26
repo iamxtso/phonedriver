@@ -828,7 +828,7 @@ impl AdbSource {
                 Err(why) => {
                     return Err(Error::Refused {
                         detail: format!(
-                            "{} is still starting and its console did not say which AVD it runs ({why}), so nothing was stopped; run the fork again once it is up",
+                            "{} is still starting and its console did not say which AVD it runs ({why}), so nothing was stopped. Run the fork again once it is up.",
                             d.serial
                         ),
                     });
@@ -899,7 +899,7 @@ impl AdbSource {
         };
         found.ok_or_else(|| Error::Refused {
             detail: format!(
-                "the `emulator` program that starts {name} was not found; set ANDROID_HOME to the Android SDK"
+                "the `emulator` program that starts {name} was not found. Set ANDROID_HOME to the Android SDK."
             ),
         })
     }
@@ -1009,7 +1009,7 @@ impl AdbSource {
             if started.began.elapsed() > BOOT_WAIT {
                 return Err(Error::Transport {
                     detail: format!(
-                        "the emulator for {name} on {serial} had not booted Android after {} s, so it was stopped; its log is {}",
+                        "the emulator for {name} on {serial} had not booted Android after {} s, so it was stopped. Its log is {}.",
                         BOOT_WAIT.as_secs(),
                         started.log.display()
                     ),
@@ -1190,7 +1190,7 @@ impl DeviceSource for AdbSource {
         if held.ports.len() < names.len() {
             return Err(Error::Refused {
                 detail: format!(
-                    "{} need a console port each, and {} of the 16 from 5554 to 5584 are free; nothing was started",
+                    "{} need a console port each, and {} of the 16 from 5554 to 5584 are free. Nothing was started.",
                     plural(names.len() as u64, "fork"),
                     held.ports.len()
                 ),
@@ -1467,7 +1467,7 @@ impl AdbSource {
                 }
                 if !std::mem::replace(&mut told, true) {
                     super::progress::say(format!(
-                        "{failed}; waiting up to {} s for the connection to come back",
+                        "{failed}. Waiting up to {} s for the connection to come back.",
                         super::BACK_WAIT.as_secs()
                     ));
                 }

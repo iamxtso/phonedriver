@@ -39,7 +39,7 @@ fn ours(entry: &Value) -> bool {
 
 fn runs_something_else(entry: &Value) -> String {
     format!(
-        "not changed: its `{NAME}` server runs `{}`, which `init` did not write; remove it by hand if you want it gone",
+        "not changed: its `{NAME}` server runs `{}`, which `init` did not write. Remove it by hand if you want it gone.",
         entry["command"].as_str().unwrap_or("no command")
     )
 }
@@ -80,14 +80,14 @@ fn from_file(dir: PathBuf, name: &str, key: &str, dry_run: bool) -> Option<Remov
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Ok(NOTHING.into())),
         Err(e) => {
             return Some(Ok(format!(
-                "not changed: {} cannot be read ({e})",
+                "not changed: {} cannot be read ({e}).",
                 file.display()
             )));
         }
     };
     let by_hand = |why: &str| {
         Some(Ok(format!(
-            "not changed: {} {why}; delete the `{NAME}` entry by hand",
+            "not changed: {} {why}. Delete the `{NAME}` entry by hand.",
             file.display()
         )))
     };
@@ -157,7 +157,7 @@ fn claude(dry_run: bool) -> Option<Removal> {
         Ok(runs_something_else(entry))
     };
     if claude_plugin_scope(&program).is_some() {
-        removal = removal.map(|line| format!("{line}; the plugin stays"));
+        removal = removal.map(|line| format!("{line}. The plugin stays."));
     }
     Some(removal)
 }
@@ -178,7 +178,7 @@ fn codex(dry_run: bool) -> Option<Removal> {
     }
     let Ok(entry) = serde_json::from_slice::<Value>(&got.stdout) else {
         return Some(Ok(format!(
-            "not changed: codex did not say what its `{NAME}` server runs; `codex mcp remove {NAME}` removes it"
+            "not changed: codex did not say what its `{NAME}` server runs. Run `codex mcp remove {NAME}` to remove it."
         )));
     };
     let entry = &entry["transport"];
@@ -198,7 +198,7 @@ fn cursor(dir: PathBuf, dry_run: bool) -> Option<Removal> {
     let plugin = cursor_has_plugin(&dir);
     let removal = from_file(dir, "mcp.json", "mcpServers", dry_run)?;
     Some(if plugin {
-        removal.map(|line| format!("{line}; the plugin stays"))
+        removal.map(|line| format!("{line}. The plugin stays."))
     } else {
         removal
     })
@@ -216,7 +216,7 @@ fn without_skill(skills: &Path, dry_run: bool) -> Option<Removal> {
         return left("is a link");
     }
     if std::fs::read_to_string(&file).ok().as_deref() != Some(SKILL) {
-        return left("is not this version's; delete it by hand if it is not yours");
+        return left("is not this version's. Delete it by hand if it is not yours.");
     }
     if dry_run {
         return Some(Ok(format!("would remove the skill at {}", file.display())));
@@ -270,7 +270,7 @@ pub(super) fn run(home: &Path, dry_run: bool) -> ExitCode {
     }
     if !dry_run {
         println!(
-            "\nRestart your agent so that it drops phonedriver. {} stays; `phonedriver daemon stop`, then delete it, removes the traces and the rest.",
+            "\nRestart your agent so that it drops phonedriver. {} stays. Run `phonedriver daemon stop`, then delete it, to remove the traces and the rest.",
             home.display()
         );
     }

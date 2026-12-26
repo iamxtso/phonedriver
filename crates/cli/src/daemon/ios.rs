@@ -89,14 +89,14 @@ fn named_iphone(requested: &str) -> Option<&str> {
 
 fn starting_runner(name: &str, home: &std::path::Path) -> String {
     format!(
-        "starting the iOS runner on {name} (the first run builds it; logs are in {})",
+        "starting the iOS runner on {name}. The first run builds it. Logs are in {}.",
         home.join("runner").display()
     )
 }
 
 fn starting_installed_runner(name: &str, home: &std::path::Path) -> String {
     format!(
-        "starting the iOS runner installed on {name} (logs are in {})",
+        "starting the iOS runner installed on {name}. Logs are in {}.",
         home.join("runner").display()
     )
 }
@@ -215,7 +215,7 @@ impl DeviceSource for SimSource {
         if restart && !stop {
             return Err(Error::Refused {
                 detail: format!(
-                    "{id} is on, and a copy is only consistent from a Simulator that is shut down. A `fork` request with `stop` shuts it down for the copy and starts it again; its running apps are closed"
+                    "{id} is on, and a copy is only consistent from a Simulator that is shut down. A `fork` request with `stop` shuts it down for the copy and starts it again. Its running apps are closed."
                 ),
             });
         }
@@ -320,7 +320,7 @@ impl SimSource {
             if simfork::names_the_source(&apps, udid) {
                 return Err(Error::Transport {
                     detail: format!(
-                        "the copy {new} still runs the apps of {udid}, so forks would share their data; the copies were removed"
+                        "the copy {new} still runs the apps of {udid}, so forks would share their data. The copies were removed."
                     ),
                 });
             }

@@ -211,7 +211,7 @@ async fn the_adb_question_refused_downloads_nothing_and_it_ends_on_what_to_do() 
     assert_eq!(*machine.installed.lock().unwrap(), 0);
     assert!(
         run.text
-            .contains("  ? adb is not installed. Android needs it; iOS does not."),
+            .contains("  ? adb is not installed. Android needs it. iOS does not."),
         "{}",
         run.text
     );

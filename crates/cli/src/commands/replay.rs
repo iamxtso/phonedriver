@@ -100,11 +100,11 @@ pub(crate) fn fault_lines(c: &Crashed, simulator: bool) -> String {
     let Crashed { app, what, .. } = c;
     if c.not_responding {
         return format!(
-            "not responding: {app} stopped answering {when}: {what}\nhint: `phonedriver layout` shows what is in front now; if Android put its \"isn't responding\" dialog up, its buttons close the app or wait for it"
+            "not responding: {app} stopped answering {when}: {what}\nhint: Run `phonedriver layout` to see what is in front now. If Android shows an \"isn't responding\" dialog, its buttons close the app or wait for it."
         );
     }
     let hint = if !simulator {
-        format!("\nhint: a `logs` request for {app} prints its last log lines")
+        format!("\nhint: Run a `logs` request for {app} to print its last log lines.")
     } else if what.starts_with("exited on ") || what.ends_with("no crash report yet") {
         "\nhint: `phonedriver bug --text` names the function once macOS has written the report"
             .into()
@@ -161,7 +161,7 @@ impl Replay {
         let mut values: std::collections::BTreeMap<String, String> = vars.into_iter().collect();
         if values.contains_key(variables::RUN) {
             return Err(Failure::Local(format!(
-                "`{}` is filled in by phonedriver, with a new id for each replay; choose another name",
+                "`{}` is filled in by phonedriver with a new id for each replay. Choose another name.",
                 variables::RUN
             )));
         }
@@ -205,7 +205,7 @@ impl Replay {
     pub(crate) fn describe(step: &Value) -> String {
         if let Some(block) = step[crate::scene::TOGETHER].as_array() {
             let each: Vec<String> = block.iter().map(Replay::describe).collect();
-            return format!("together: {}", each.join("; "));
+            return format!("together: {}", each.join(", "));
         }
         if let Some(who) = step[crate::scene::WHO].as_str() {
             let mut own = step.clone();
@@ -651,7 +651,7 @@ impl Replay {
         let total = self.steps.len();
         if self.from == 0 || self.from > total {
             return Err(Failure::Local(format!(
-                "{} has {}; there is no step {}",
+                "{} has {}. There is no step {}.",
                 self.file,
                 plural(total as u64, "step"),
                 self.from
@@ -670,7 +670,7 @@ impl Replay {
             .find_map(|(on, flag)| on.then_some(flag))
         {
             return Err(refused(&format!(
-                "no step ran: step {} of {total} is a together block, and {flag} reads one device after each step, which a block of several at once does not have: run the scene without {flag}",
+                "no step ran: step {} of {total} is a together block, and {flag} reads one device after each step. A block of several steps at once has no single device to read. Run the scene without {flag}.",
                 self.from + n
             )));
         }
@@ -800,7 +800,7 @@ impl Replay {
                                 && !(self.stop_at_crash && r["crashed"].is_object()) =>
                         {
                             Err(refused(
-                                "it changed nothing this time; when it was saved it changed the screen",
+                                "it changed nothing this time. When it was saved, it changed the screen",
                             ))
                         }
                         other => other,
@@ -950,7 +950,7 @@ impl Replay {
                                     Ok(Touch::Landed) => {
                                         let said = r["summary"].as_str().unwrap_or_default();
                                         r["summary"] = json!(format!(
-                                            "{said} (the first touch landed late; not tapped again)"
+                                            "{said}. The first touch landed late, so it was not tapped again."
                                         ));
                                         r["changed"] = json!(true);
                                         Ok(r)
@@ -1063,7 +1063,7 @@ impl Replay {
                         && !(self.stop_at_crash && r["crashed"].is_object()) =>
                 {
                     Err(refused(
-                        "it changed nothing this time; when it was saved it changed the screen",
+                        "it changed nothing this time. When it was saved, it changed the screen",
                     ))
                 }
                 other => other,
@@ -1202,7 +1202,7 @@ impl Replay {
             );
             error.data = json!({
                 "assertions": all,
-                "hint": format!("Fix the app or the expected values, then replay {} again; every other step ran.", self.file),
+                "hint": format!("Fix the app or the expected values, then replay {} again. Every other step ran.", self.file),
             });
             return Err(Failure::Rpc(error));
         }
@@ -1319,7 +1319,10 @@ impl Replay {
             checked.push_str(&if self.write {
                 format!(" and written to {}", self.file)
             } else {
-                format!("; `replay {} --heal --write` saves them there", self.file)
+                format!(
+                    ". Run `replay {} --heal --write` to save them there.",
+                    self.file
+                )
             });
         }
         if self.screens.is_none()
@@ -1349,7 +1352,7 @@ impl Replay {
             out.push('\n');
             out.push_str(&match (same, kept) {
                 (0, k) => format!(
-                    "kept {} in {dir}; a replay with --screens {dir} compares each step's screen with them",
+                    "kept {} in {dir}. A replay with --screens {dir} compares each step's screen with them.",
                     plural(k, "screen")
                 ),
                 (s, 0) => format!("{} matched those in {dir}", plural(s, "screen")),
@@ -1432,13 +1435,13 @@ impl Replay {
             };
             Some(if n < total {
                 format!(
-                    "Look at the screen above. If step {n} did not land, run {}; if it did, {}.",
+                    "Look at the screen above. If step {n} did not land, run {}. If it did, run {}.",
                     from(n),
                     from(n + 1)
                 )
             } else {
                 format!(
-                    "Look at the screen above. If step {n} did not land, run {}; it is the last step.",
+                    "Look at the screen above. If step {n} did not land, run {}. Otherwise it is the last step.",
                     from(n)
                 )
             })
@@ -1452,7 +1455,7 @@ impl Replay {
             if let Some((who, d)) = &device {
                 let rest = if n < total {
                     format!(
-                        ", then replay the scene from step {} for the {} left: `phonedriver replay {}{} --from {}`",
+                        ". Then replay the scene from step {} for the {} left with `phonedriver replay {}{} --from {}`",
                         n + 1,
                         plural((total - n) as u64, "step"),
                         self.file,
@@ -1460,22 +1463,22 @@ impl Replay {
                         n + 1
                     )
                 } else {
-                    "; it is the last one".into()
+                    ". It is the last step.".into()
                 };
                 format!("Do step {n} yourself as {who} on {d}{rest}.")
             } else if landmark.is_some() {
                 format!(
-                    "Every step before it ran, and nothing was tapped after it. Go on from the screen above; if the app changed, save the path again, or edit the last line of {} to what the screen shows now.",
+                    "Every step before it ran, and nothing was tapped after it. Go on from the screen above. If the app changed, save the path again, or edit the last line of {} to what the screen shows now.",
                     self.file
                 )
             } else if n < total {
                 format!(
-                    "Do step {n} yourself, then replay the same file from step {} for the {} left.",
+                    "Do step {n} yourself. Then replay the same file from step {} for the {} left.",
                     n + 1,
                     plural((total - n) as u64, "step")
                 )
             } else {
-                format!("Do step {n} yourself; it is the last one.")
+                format!("Do step {n} yourself. It is the last step.")
             }
         });
         let text = masked(client, &text).await.unwrap_or(text);
@@ -1517,7 +1520,7 @@ fn together_failed(failures: Vec<(&Value, Failure)>) -> Option<(&Value, Failure)
         std::iter::once(said(first, m))
             .chain(others.iter().cloned())
             .collect::<Vec<_>>()
-            .join("; ")
+            .join(". ")
     };
     let failure = match failure {
         Failure::Rpc(mut e) => {

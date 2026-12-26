@@ -625,10 +625,10 @@ async fn next_signal(live: &mut Option<Live>) -> Signal {
 /// True when the screen the session now holds gives an agent nothing to act on: a hollow tree, and no text read
 /// from its pixels either (a game, a canvas, or a host with no text recognition).
 /// A snapshot of a screen that is off has no picture to fall back on (decision D580).
-const DARK_SCREEN: &str = "hint: the screen is off, so there is nothing to list; any action wakes it first, such as `press home`";
+const DARK_SCREEN: &str = "hint: the screen is off, so there is nothing to list. Any action wakes it first, such as `press home`.";
 /// Android 8 goes on listing the app's elements once the screen is off (decision D888).
 const LISTED_IN_THE_DARK: &str =
-    "hint: the screen is off; any action wakes it first, such as `press home`";
+    "hint: the screen is off. Any action wakes it first, such as `press home`.";
 
 fn nothing_to_act_on(s: &Session) -> bool {
     s.last.as_ref().is_some_and(|last| {
@@ -683,7 +683,7 @@ impl Actor {
                         }
                         if crate::daemon::progress::client_gone() && !job.call.tidies_up() {
                             return Err(Error::Refused {
-                                detail: format!("the client went away before this {name} began; nothing was sent"),
+                                detail: format!("the client went away before this {name} began. Nothing was sent."),
                             });
                         }
                         self.handle(job.session, job.terminal, job.display, job.call).await

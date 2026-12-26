@@ -43,10 +43,10 @@ impl Actor {
             {
                 let detail = match on {
                     true => format!(
-                        "demo on: env pins {pinned} on the status bar; an `env` set with `demo=on` dresses it under those pins, or restore `env` first"
+                        "demo on: env pins {pinned} on the status bar. An `env` set with `demo=on` dresses it under those pins, or restore `env` first."
                     ),
                     false => format!(
-                        "demo off: env pins {pinned} on the status bar, which would come off with the dressing; restore `env` first, or set `demo=off` where `env` dressed it"
+                        "demo off: env pins {pinned} on the status bar, and those pins would come off with the dressing. Restore `env` first, or set `demo=off` where `env` dressed it."
                     ),
                 };
                 return Err(Error::Refused { detail });
@@ -69,19 +69,19 @@ impl Actor {
             (None, Some(k)) => Ok(on(
                 &k,
                 format!(
-                    "demo dressing is still on from {}, left by an earlier daemon; a `demo` off request puts it back",
+                    "demo dressing is still on from {}, left by an earlier daemon. A `demo` off request puts it back.",
                     when(k.on_at_ms)
                 ),
             )),
             (Some(DemoAction::On), Some(k)) => Ok(on(
                 &k,
                 format!(
-                    "demo is on already since {}; nothing changed",
+                    "demo has been on since {}. Nothing changed.",
                     when(k.on_at_ms)
                 ),
             )),
             (Some(DemoAction::Off), None) => {
-                Ok(json!({"state": "off", "line": "demo is off; nothing to put back"}))
+                Ok(json!({"state": "off", "line": "demo is off. Nothing to put back."}))
             }
             (Some(DemoAction::On), None) => {
                 let was = device.demo(&DemoStep::Read).await?;
@@ -111,7 +111,7 @@ impl Actor {
                     .any(|p| p.key == phonedriver_core::demo::PART_CLOCK);
                 self.dressed_here = true;
                 let shown = if kept_clock {
-                    "demo on: battery full, full signal, no notification icons; this status bar keeps its own clock, so the time stays real"
+                    "demo on: battery full, full signal, no notification icons. This status bar keeps its own clock, so the time stays real."
                 } else {
                     "demo on: 9:41, battery full, full signal, no notification icons"
                 };

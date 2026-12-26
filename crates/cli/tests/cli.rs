@@ -309,7 +309,7 @@ async fn replay_with_screens_keeps_each_steps_screen_then_compares_with_it() {
     let first = cli(&home, &socket, &replay).await;
     assert!(
         first.contains(&format!(
-            "\nkept 2 screens in {dir}; a replay with --screens {dir} compares each step's screen with them\n"
+            "\nkept 2 screens in {dir}. A replay with --screens {dir} compares each step's screen with them.\n"
         )),
         "{first}"
     );

@@ -11,6 +11,6 @@ pub fn shot_name(name: &str) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "`{name}` is not a name for a shot: letters, digits, `-`, `_` and `.`, up to 40"
+        "`{name}` is not a name for a shot. Use letters, digits, `-`, `_` and `.`, up to 40 characters."
     ))
 }

@@ -28,7 +28,7 @@ pub(super) fn writable(file: &std::path::Path) -> Result<(), Failure> {
 /// launch `--app` adds, and the landing check.
 pub(super) fn stopped_words(taught: u64) -> String {
     format!(
-        "ok stopped the teaching · {} taught; the shell that began it saves them, and counts the app's launch and the landing check as steps too",
+        "ok stopped the teaching · {} taught. The shell that began it saves them, and counts the app's launch and the landing check as steps too.",
         plural(taught, "step")
     )
 }
@@ -90,7 +90,7 @@ pub(super) async fn watched(
     let ends = if by_terminal {
         "do it on the phone, then press Enter here".to_string()
     } else {
-        "do it on the phone; `phonedriver teach --stop` ends it".to_string()
+        "do it on the phone. `phonedriver teach --stop` ends it.".to_string()
     };
     let print = |line: &str| {
         let mut out: Box<dyn Write> = if json_out {
@@ -146,7 +146,7 @@ pub(crate) async fn save_taught(
         .unwrap_or_default();
     if steps.is_empty() {
         return Err(Failure::Local(format!(
-            "nothing was taught: no touch became a step{left}{ended} ({} was not written)",
+            "nothing was taught: no touch became a step{left}{ended}. {} was not written.",
             file.display()
         )));
     }

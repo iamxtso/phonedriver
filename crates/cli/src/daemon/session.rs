@@ -526,7 +526,7 @@ impl Session {
         };
         if !self.whole {
             return Err(no_screen(
-                "the screen in hand was read with lines left out, so its rows cannot be compared",
+                "the screen in hand was read with lines left out. Its rows cannot be compared.",
             ));
         }
         let app = |r: &Rendered| r.header.app.as_ref().map(|a| a.id.clone());
@@ -544,7 +544,7 @@ impl Session {
         }
         if was.dialog_in_front() != now.dialog_in_front() {
             return Err(no_screen(match now.dialog_in_front() {
-                true => "a dialog is in front, which was not there when the row was read",
+                true => "A dialog is in front. It was not there when the row was read.",
                 false => "the dialog the row was read in is not in front",
             }));
         }
@@ -555,7 +555,7 @@ impl Session {
         })?;
         let Some(theirs) = list_above(was, here) else {
             return Err(no_screen(
-                "the row is not in a list that scrolls, so nothing here can say another row did not become the answer",
+                "The row is not in a list that scrolls. Nothing here can say whether another row became the answer.",
             ));
         };
         let list = was.elements[theirs].r#ref;
@@ -581,14 +581,14 @@ impl Session {
         };
         if !row_shows_text(was, their_rows[slot]) {
             return Err(no_screen(
-                "the row shows no text to read, so there was nothing to choose it by",
+                "The row shows no text to read, so there was nothing to choose it by.",
             ));
         }
         for (n, (&before, &after)) in their_rows.iter().zip(&our_rows).enumerate() {
             let (read, reads) = (row_reads(was, before), row_reads(now, after));
             if read != reads {
                 return Err(no_screen(&format!(
-                    "row {} of the list reads {} now and read {} when this session was shown the screen, so the row this step chose may no longer be the answer",
+                    "row {} of the list now reads {}, and read {} when this session was shown the screen. The row this step chose may no longer be the answer.",
                     n + 1,
                     quote(&readable(&reads)),
                     quote(&readable(&read))
@@ -600,7 +600,7 @@ impl Session {
             .and_then(|i| our_rows.iter().position(|&r| holds(now, i, r)));
         if moved != Some(slot) {
             return Err(no_screen(
-                "the row is no longer in the place the list had it, so this step cannot say it is the row that was read",
+                "the row is no longer in the place the list had it. This step cannot say it is the row that was read.",
             ));
         }
         Ok(())
@@ -975,7 +975,7 @@ fn sheet_buttons(now: &Rendered) -> Option<Vec<String>> {
 /// Why a guarded tap stopped before its touch (decision D1323): the reason, and that nothing was sent.
 fn no_screen(why: &str) -> Error {
     Error::Refused {
-        detail: format!("{why}; nothing was touched"),
+        detail: format!("{why}. Nothing was touched."),
     }
 }
 

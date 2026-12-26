@@ -51,12 +51,12 @@ pub fn blank() -> Vec<u8> {
 pub fn qr_frame(text: &str) -> Result<Vec<u8>, String> {
     if text.is_empty() {
         return Err(
-            "a QR code needs text: `sensor camera show qr:phonedriver://login/ab12`".into(),
+            "a QR code needs text. For example, run `sensor camera show qr:phonedriver://login/ab12`.".into(),
         );
     }
     let code = qrcode::QrCode::new(text.as_bytes()).map_err(|e| {
         format!(
-            "this text does not fit in a QR code a camera can read ({} bytes): {e}",
+            "this text of {} bytes does not fit in a QR code a camera can read. {e}",
             text.len()
         )
     })?;
@@ -64,7 +64,7 @@ pub fn qr_frame(text: &str) -> Result<Vec<u8>, String> {
     let module = QR_BOX / (modules + 2 * QUIET);
     if module < MIN_MODULE {
         return Err(format!(
-            "this text ({} bytes) makes a QR code of {modules} modules, too fine for the camera frame to show readably: use a shorter text, or a link that the app looks up",
+            "this text of {} bytes makes a QR code of {modules} modules, too fine for the camera frame to show readably. Use a shorter text, or a link that the app looks up.",
             text.len()
         ));
     }
@@ -98,7 +98,7 @@ pub fn image_frame(png: &[u8]) -> Result<Vec<u8>, String> {
             "not a PNG"
         };
         return Err(format!(
-            "the camera takes a PNG and this is {what}: convert it (`sips -s format png in.jpg --out out.png` on a Mac)"
+            "the camera takes a PNG, and this is {what}. Convert it with `sips -s format png in.jpg --out out.png` on a Mac."
         ));
     }
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png));

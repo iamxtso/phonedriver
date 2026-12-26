@@ -124,12 +124,12 @@ pub fn report(d: &Value) -> String {
         d["since"].as_u64(),
     ) {
         out.push_str(&format!(
-            "Not shown: the {n} {} on this device before step 1, from {} UTC; step 1 is not where it began.\n",
+            "Not shown: {n} {} on this device before step 1, from {} UTC. Step 1 is not where it began.\n",
             if n == 1 { "call" } else { "calls" },
             clock(since)
         ));
     }
-    out.push_str("\nSteps (phonedriver calls and what each replied):\n");
+    out.push_str("\nSteps (each call and its reply):\n");
     let mut n = 0;
     for call in c
         .iter()
@@ -161,7 +161,7 @@ pub fn report(d: &Value) -> String {
         }
     }
     if n == 0 {
-        out.push_str("(none: the calls kept only looked at the screen)\n");
+        out.push_str("(no step ran. The kept calls only read the screen.)\n");
     }
     let noted: Vec<&str> = c
         .iter()
@@ -170,7 +170,7 @@ pub fn report(d: &Value) -> String {
         .filter_map(Value::as_str)
         .collect();
     if !noted.is_empty() {
-        out.push_str("\nNoted about the device:\n");
+        out.push_str("\nDevice notes:\n");
         for line in noted {
             out.push_str(&format!("  {line}\n"));
         }
@@ -180,7 +180,7 @@ pub fn report(d: &Value) -> String {
         .rev()
         .find_map(|c| c["screen"]["elements"].as_array())
     {
-        out.push_str("\nThe screen at the end:\n");
+        out.push_str("\nThe last screen:\n");
         let shown: Vec<&str> = screen
             .iter()
             .filter_map(|e| e["line"].as_str())
@@ -204,11 +204,11 @@ pub fn report(d: &Value) -> String {
         out.push_str(&format!("\nTo see it again: phonedriver replay {name}\n"));
         out.push_str(&if replay["from_launch"] == true {
             format!(
-                "{name} holds every step of this run, in order, from the launch of {app} with --restart ({steps}); replaying it needs no model; run it from the folder that holds the file.\n"
+                "{name} holds every step of this run in order, from the launch of {app} with --restart ({steps}). Replaying it needs no model. Run it from the folder that holds the file.\n"
             )
         } else {
             format!(
-                "{name} holds every step of this run that was kept, in order ({steps}); replaying it needs no model; run it from the folder that holds the file. No launch of {app} with --restart is among them, so start where the first one started.\n"
+                "{name} holds every kept step of this run in order ({steps}). Replaying it needs no model. Run it from the folder that holds the file. No launch of {app} with --restart is among them, so start where the first one started.\n"
             )
         });
         for note in replay["notes"].as_array().into_iter().flatten() {

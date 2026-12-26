@@ -1,35 +1,49 @@
 use super::*;
 
+/// Groups used by `--help`. Every top-level verb appears once.
+const COMMAND_GROUPS: &[(&str, &[&str])] = &[
+    ("read the screen", &["screen", "snapshot", "layout", "find"]),
+    (
+        "touch, type and press",
+        &[
+            "tap", "swipe", "scroll", "drag", "pinch", "type", "clear", "press",
+        ],
+    ),
+    ("open and manage apps", &["apps", "launch", "open"]),
+    (
+        "manage devices and sessions",
+        &["devices", "setting", "shell", "checkpoint", "release"],
+    ),
+    (
+        "save and replay runs",
+        &["save", "replay", "teach", "batch", "record"],
+    ),
+    ("check and diagnose", &["doctor", "perf", "bug"]),
+    ("set up a machine", &["init", "start", "wifi", "ios"]),
+    ("run services and hosts", &["daemon", "mcp", "live", "farm"]),
+    ("help and version", &["skill", "version"]),
+];
+
 pub(super) fn usage() -> String {
-    use clap::CommandFactory;
-    let verbs: Vec<String> = Cli::command()
-        .get_subcommands()
-        .filter(|c| !c.is_hide_set())
-        .map(|c| format!("  {}", c.get_name()))
-        .collect();
-    format!(
-        "usage: phonedriver <command>\n\nrun `phonedriver --help` for the options and exit codes\n\ncommands:\n{}",
-        verbs.join("\n")
-    )
+    "usage: phonedriver <command>\n\nrun `phonedriver --help` for the command list and options"
+        .to_string()
 }
 
 pub(super) const AFTER_HELP: &str = "Examples:
-  phonedriver devices
-  phonedriver layout
-  phonedriver screen capture --annotate
+  phonedriver snapshot
   phonedriver tap \"Dark theme\"
-  phonedriver scroll down --until \"About\"
+  phonedriver screen capture --annotate
+  phonedriver replay flow.steps
 
 Exit codes:
   0  done
-  1  the command failed (the message says why)
-  2  the command line is wrong
-  3  a person must act on the device (unlock, trust or allow); the message says what
-  4  no device matches, or it was disconnected
-  6  an assertion failed: the screen is not as the run expects
+  1  failed (the message says why)
+  2  invalid command line
+  3  person must act on the device (unlock, trust or allow)
+  4  no matching device, or it was disconnected
+  6  assertion failed
 
-When something goes wrong, see Debugging in docs/reference.md (https://github.com/hridaya423/phonedriver/blob/main/docs/reference.md#debugging): traces, daemon.log and the runner log.
-Settings by environment variable are in its Environment variables table (PHONEDRIVER_HOME, PHONEDRIVER_TEAM, ...).";
+Docs: https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md";
 
 /// How the refusal of a replay on another build ends.
 pub(crate) const ANOTHER_BUILD: &str = "its screens may differ";
@@ -39,14 +53,13 @@ pub(crate) const ANOTHER_BUILD: &str = "its screens may differ";
     name = "phonedriver",
     version,
     disable_help_subcommand = true,
-    after_help = AFTER_HELP,
-    next_help_heading = "Global options"
+    after_help = AFTER_HELP
 )]
 pub struct Cli {
-    /// The device to use: an id from `phonedriver devices` such as `android:emulator-5554` or `sim:<udid>`, or just the part after the colon; a booted Simulator's name works too. With one device connected it is the default.
+    /// Device id or name (default: only connected device).
     #[arg(long, global = true, env = "PHONEDRIVER_DEVICE")]
     pub(super) device: Option<String>,
-    /// A name for this agent's refs, diff baselines and device state. Give each agent that shares a daemon its own.
+    /// Session name.
     #[arg(
         long,
         global = true,
@@ -54,28 +67,30 @@ pub struct Cli {
         default_value = "default"
     )]
     pub(super) session: String,
-    /// Print the daemon's result as JSON.
+    /// Print the result as JSON.
     #[arg(long, global = true)]
     pub(super) json: bool,
     /// Do not wait for the screen to settle after the action.
     #[arg(long, global = true)]
     pub(super) no_settle: bool,
-    /// How long to wait, in milliseconds, for the screen to settle after an action (default 5000).
-    #[arg(long, global = true)]
+    /// Screen settle timeout in ms (default 5000).
+    #[arg(long, global = true, value_name = "MS")]
     pub(super) timeout: Option<u64>,
-    /// How long to wait for an action's first visible change, in milliseconds (default 500).
-    #[arg(long, global = true)]
+    /// First-change timeout in ms (default 500).
+    #[arg(long, global = true, value_name = "MS")]
     pub(super) expect_change: Option<u64>,
-    /// A standing order for this command, repeatable: `dismiss:"No thanks"` taps the control with exactly that label when it interrupts (a dialog, a sheet, a system alert, the first screen of a launch); `alerts:allow`, `alerts:deny` or `alerts:stop` says what to do with a permission alert; `net` names every request the page made. Each is named in the reply.
+    /// Standing order, repeatable (dismiss:TEXT, alerts:*, net).
     #[arg(long, global = true, action = clap::ArgAction::Append, value_name = "ORDER")]
     pub(super) expect: Vec<String>,
-    /// Which screen to work on (Android): `main`, the phone's own screen (default), or `hidden`, a second screen the person holding the phone cannot see (Android 13 and later).
+    /// Android display: main (default) or hidden.
     #[arg(
         long,
         global = true,
         env = "PHONEDRIVER_DISPLAY",
         value_parser = ["main", "hidden"],
-        default_value = "main"
+        default_value = "main",
+        hide_default_value = true,
+        hide_possible_values = true
     )]
     pub(super) display: String,
     #[command(subcommand)]
@@ -93,11 +108,30 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
             "display",
         ],
     ),
+    ("snapshot", &["expect_change"]),
     ("layout", &["no_settle", "timeout", "expect_change"]),
     ("screen", &["no_settle", "timeout", "expect_change"]),
     ("apps", &["no_settle", "timeout", "expect_change"]),
     ("find", &["no_settle", "timeout", "expect_change"]),
+    ("perf", &["no_settle", "timeout", "expect_change"]),
+    ("checkpoint", &["no_settle", "timeout", "expect_change"]),
+    ("record", &["no_settle", "timeout", "expect_change"]),
+    ("save", &["no_settle", "timeout", "expect_change"]),
+    ("teach", &["no_settle", "timeout", "expect_change"]),
+    ("bug", &["no_settle", "timeout", "expect_change"]),
     ("release", &["no_settle", "timeout", "expect_change"]),
+    (
+        "init",
+        &[
+            "session",
+            "json",
+            "no_settle",
+            "timeout",
+            "expect_change",
+            "display",
+        ],
+    ),
+    ("live", ALL_GLOBALS),
     ("daemon", ALL_GLOBALS),
     ("farm", ALL_GLOBALS),
     (
@@ -127,7 +161,14 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
     ),
     (
         "mcp",
-        &["session", "json", "no_settle", "timeout", "expect_change"],
+        &[
+            "session",
+            "json",
+            "no_settle",
+            "timeout",
+            "expect_change",
+            "display",
+        ],
     ),
     ("skill", ALL_GLOBALS),
     ("version", ALL_GLOBALS),
@@ -144,10 +185,10 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The commands an action goes through: only they take `--expect`.
+/// The commands that read the call's `--expect`: screen actions and `save`, which writes orders into its steps.
 pub(super) const TAKES_EXPECT: &[&str] = &[
     "tap", "drag", "pinch", "launch", "open", "swipe", "scroll", "type", "clear", "press", "batch",
-    "replay",
+    "replay", "save",
 ];
 
 pub(super) const ALL_GLOBALS: &[&str] = &[
@@ -195,6 +236,36 @@ pub(super) fn without_globals(cmd: clap::Command, unused: &[&'static str]) -> cl
         .mut_subcommands(|sub| without_globals(sub, unused))
 }
 
+/// The root help groups one command per line with its one-line description, as git, gh and docker do.
+fn root_command_help(cmd: &clap::Command) -> String {
+    let mut out = String::from("Commands:");
+    for (index, (heading, names)) in COMMAND_GROUPS.iter().enumerate() {
+        if index == 0 {
+            out.push_str(&format!("\n  {heading}"));
+        } else {
+            out.push_str(&format!("\n\n  {heading}"));
+        }
+        for name in *names {
+            let about = cmd
+                .get_subcommands()
+                .find(|c| c.get_name() == *name)
+                .and_then(|c| c.get_about())
+                .map(ToString::to_string)
+                .unwrap_or_default();
+            out.push_str(&format!("\n    {name:<11} {about}"));
+        }
+    }
+    out
+}
+
+/// Every help flag prints the compact one-line-per-option form, as Unix and cargo do.
+fn compact_help(cmd: clap::Command) -> clap::Command {
+    cmd.mut_arg("help", |a| {
+        a.action(clap::ArgAction::HelpShort).help("Print help")
+    })
+    .mut_subcommands(compact_help)
+}
+
 /// The command line, with each global option left out of the help of the commands that ignore it. A command that
 /// declares an option of the same name keeps clap from handing it the global one.
 pub fn command() -> clap::Command {
@@ -212,11 +283,18 @@ pub fn command() -> clap::Command {
     }
     cmd = cmd.mut_subcommand("devices", |s| s.arg(clear_default_arg()));
     cmd.build();
-    cmd.mut_subcommands(own_options_only)
+    cmd = cmd.mut_subcommands(own_options_only);
+    cmd = cmd.mut_subcommands(compact_help);
+    let commands = root_command_help(&cmd);
+    cmd.mut_subcommands(|s| s.hide(true))
+        .override_usage("phonedriver [OPTIONS] <COMMAND>")
+        .max_term_width(100)
+        .before_help(commands)
+        .help_template("{usage-heading} {usage}\n\n{before-help}{all-args}{after-help}")
 }
 
 /// The unused options that are refused when typed: each asks for something the command would not do. `--device` and
-/// `--session` say where a call goes and a wrapper adds them to every call, and a command that touches no screen
+/// `--session` say where a call goes, and a wrapper adds them to every call. A command that touches no screen
 /// ignores a standing order (decision D151).
 pub(super) const REFUSED_WHEN_UNUSED: &[&str] =
     &["json", "no_settle", "timeout", "expect_change", "display"];
@@ -297,7 +375,7 @@ pub(super) fn clear_default(home: &std::path::Path, json: bool) -> ExitCode {
 }
 
 pub(super) const GLOBALS_POINTER: &str =
-    "Options that apply to every command (--device, --json, --timeout, ...): `phonedriver --help`.";
+    "Run `phonedriver --help` for the global options that apply to every command.";
 
 /// A command's help lists its own options. The copies of the global options clap puts on it are hidden: they
 /// were 14 lines on every command.

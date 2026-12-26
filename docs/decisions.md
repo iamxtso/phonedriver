@@ -3957,7 +3957,7 @@ Typed text stays a count (`type 15 characters into "Email"`), as in the traces (
 **Choice.**
 - The agent's `video_barrier` answer carries `now_us`, its `System.nanoTime` when it took the request, the clock the encoder stamps frames with. The Android device keeps the latest reading with when the request was sent (`ClockSample`, through `VideoStream::clock` and `VideoFeed::clock`). A unit is placed at `pts + (sent - now_us)`, never after it arrived: at most one round trip early, never late. Stamps more than 60 s from arrival count another clock, as the agent judges (`CLOCK_LIMIT_US`), and the units are then placed by arrival and every step's picture is marked untimed.
 - `why` asks for a barrier before it reads the ring, within 2 s. When it passes, no picture shown more than 100 ms before the request is missing (`until`).
-- A step's picture is the last unit shown by its end. When none came after it and the barrier did not pass beyond the step's end, the page dims it with one line, `Picture from 509 ms earlier: the phone sent none after it`. Before the first unit, `No picture of this moment`.
+- A step's picture is the last unit shown by its end. When none came after it and the barrier did not pass beyond the step's end, the page dims it with one line, `This picture is 509 ms older than the moment shown. The phone sent no picture after it.` Before the first unit, it says `This moment is <n> before the video starts`.
 - The page rests on a step's end: opening on the last step (or playing the crash step) stops at its reply, clicking a step plays from its start to its end, the arrow keys go from end to end. The boxes drawn over the screen are the screen the step left, with the element it touched from the screen it saw.
 - The page names its time zone (`16:12:57 GMT`); the text's times already said UTC.
 
@@ -4563,7 +4563,7 @@ None works. So `back` on iOS, when the tree shows no navigation back button, fir
 
 **Choice.**
 - The ring keeps each call's words (what, its reply's lines, its changes, crash, settle) for 10 minutes, at most 1,000 calls: about 2 MB at the most. The elements of the screen a call left are kept for 30 s, as the video is, except the last call's, so the screen at the end is always known; a call keeps its screen's app and alerts, which name the app under test and a "keeps stopping" dialog.
-- The ring counts the calls on the device it no longer keeps and remembers when the first one began. The text's head and the page's say so when any are missing: `Not shown: the 12 calls on this device before step 1, from 14:10:00 UTC; step 1 is not where it began.`
+- The ring counts the calls on the device it no longer keeps and remembers when the first one began. The text's head and the page's say so when any are missing: `Not shown: 12 calls on this device before step 1, from 14:10:00 UTC. Step 1 is not where it began.`
 - A step older than the video shows its words and the page's no-picture line (D221). The kept calls carry their secrets as before, so a call kept longer is masked as before.
 
 **Evidence.** `--lib why`: `a_session_of_40_calls_over_90_s_keeps_every_calls_words_and_the_screens_of_the_last_30_s`, `calls_past_the_most_kept_are_counted_with_when_the_session_began`, `frames_older_than_the_span_go_and_calls_older_than_ten_minutes` and `the_report_says_how_many_calls_before_step_1_it_does_not_hold` failed on the old ring (4 failed) and pass. `verify-secrets`: 3,000 cases passed; B1 and a break of the ring's own mask failed as they should.
@@ -7275,7 +7275,7 @@ The 3:1 rule is replaced by D592.
 
 ## D641. What a read learns about the device goes to the trace and `why`, not into replies (2026-12-02)
 
-**Choice.** A device may leave remarks, today only D637's distrusted packages. The daemon takes them after each call, writes them as `remarks` on that call's trace line and `why` entry, and `why --text` and `bug` list them under "Noted about the device".
+**Choice.** A device may leave remarks, today only D637's distrusted packages. The daemon takes them after each call, writes them as `remarks` on that call's trace line and `why` entry, and `why --text` and `bug` list them under "Device notes".
 
 ## D625. A Simulator's secret is set on the aimed field, and no key carries it (2026-12-02)
 
@@ -13875,3 +13875,17 @@ On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.
 **Choice.** `android-agent/build.sh` resolves the SDK from `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then the standard Android Studio folder (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux, `%LOCALAPPDATA%\Android\Sdk` on Windows), then `/opt/homebrew/share/android-commandlinetools` on macOS, matching `crates/android/src/avd.rs` apart from the Homebrew fold. Without `ANDROID_BUILD_TOOLS`, missing build-tools 37.0.0 falls back to the highest installed version with a stderr note; an explicit `ANDROID_BUILD_TOOLS` is never replaced. `docs/reference.md` states the same order.
 
 **Why.** The old script looked only at the Homebrew path and failed on a Mac with Android Studio's SDK installed. A silent fallback would hide a different compiler version from CI, so the fallback is announced and an explicit version is pinned.
+
+## D1433. Agent screen reads use `snapshot`; `layout` stays machine JSON (2026-12-26)
+
+**Choice.** Restore the CLI `snapshot` verb as the model-facing screen read, printing the daemon's compact text with `@eN` refs and exposing `--diff`, `--interactive`, `--within` and `--max-lines`. `layout` remains the Android CLI shape JSON for machines and debugging, keeps only `--flat` and `--full`, and hides `--no-idle` as a debug escape hatch; `--pretty` and `--output` are removed, and `layout --json` prints the same raw JSON as plain `layout`. The global flag table is completed for every command that ignores timing or display flags. `save` is in `TAKES_EXPECT`, and `batch` carries `settle` so `--no-settle` means the same thing there as on a single action.
+
+**Why.** The upstream snapshot renderer already produces low-token text with refs agents can act on, header context and safety markers; `layout`'s JSON is verbose and has no refs, so it is the wrong default for a model. Keeping separate verbs makes the two audiences explicit. Completing the global table and wiring batch settle removes silently ignored flags instead of leaving them in help.
+
+**Limits.** MCP exposes `snapshot`, `layout` and `screen`; its `layout` tool keeps only `flat` and `full`, and `snapshot` is listed as an unwrapped tool in the SDK spec. Internal hints that name `layout` remain valid because it still prints the tree.
+
+## D1434. `--help` groups top-level verbs by task and keeps details on the verb (2026-12-26)
+
+**Choice.** `phonedriver --help` lists the 38 top-level verbs once under nine task phrases (read the screen, touch, type and press, open and manage apps, manage devices and sessions, save and replay runs, check and diagnose, set up a machine, run services and hosts, help and version), one command per line with a one-line description. Each command's long description stays in `phonedriver <verb> --help`. The root command renders that list itself and hides clap's default subcommand list; the no-argument usage points to `--help`. Global option help is one concise line each, and the footer keeps short examples, one exit code per line with its meaning, and the reference URL. Every top-level verb appears in `COMMAND_GROUPS` exactly once.
+
+**Why.** The old clap list followed declaration order, scattering related verbs, and used the full prose description for every line. It also carried multi-sentence global option definitions and a long debugging paragraph. A bare-name row per group confused command boundaries, so the help follows git, gh and docker: a group heading, then one command per line with a short description; long details stay on the verb. Within a group, the default or most common command comes first, related commands sit together, and cleanup or remote-host commands come last.

@@ -283,7 +283,7 @@ fn init_remove_leaves_what_init_did_not_write() {
     for line in [
         "Claude Code  not changed: its `phonedriver` server runs `my-wrapper`",
         "Cursor       not changed: its `phonedriver` server runs `phonedriver`",
-        "is not plain JSON; delete the `phonedriver` entry by hand",
+        "is not plain JSON. Delete the `phonedriver` entry by hand.",
         "skill left: ",
         "is not this version's",
         "is a link",

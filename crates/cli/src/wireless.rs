@@ -68,7 +68,7 @@ fn pick_device(devices: &[AdbDevice], wanted: Option<&str>) -> Result<String, St
         return match devices.iter().find(|d| d.serial == serial) {
             Some(d) => Ok(d.serial.clone()),
             None => Err(format!(
-                "no Android device {wanted} is known to adb; `phonedriver devices` lists them"
+                "no Android device {wanted} is known to adb. `phonedriver devices` lists them."
             )),
         };
     }
@@ -78,9 +78,9 @@ fn pick_device(devices: &[AdbDevice], wanted: Option<&str>) -> Result<String, St
         .collect();
     match ready.as_slice() {
         [one] => Ok(one.serial.clone()),
-        [] => Err("no Android device is ready. Plug the phone in with USB debugging on, or run `phonedriver wifi pair` first".into()),
+        [] => Err("no Android device is ready. Plug the phone in with USB debugging on, or run `phonedriver wifi pair` first.".into()),
         many => Err(format!(
-            "more than one Android device is connected ({}); pass --device with one of them",
+            "more than one Android device is connected ({}). Pass --device with one of them.",
             many.iter()
                 .map(|d| format!("android:{}", d.serial))
                 .collect::<Vec<_>>()
@@ -144,7 +144,7 @@ async fn pair_flow(adb: &Adb) -> Result<String, (u8, String)> {
             Err(e) => e.to_string(),
         };
         return Err(fail(format!(
-            "adb's mDNS is not available ({why}), so the phone cannot be found by QR code. Pair with the code instead: on the phone choose Pair device with pairing code, then run `adb pair <ip:port>` and `adb connect <ip:port>` (docs/reference.md, Android over Wi-Fi)."
+            "adb's mDNS is not available: {why}. The phone cannot be found by QR code. Pair with the code instead: on the phone choose Pair device with pairing code, then run `adb pair <ip:port>` and `adb connect <ip:port>`. See docs/reference.md, Android over Wi-Fi."
         )));
     }
     reach_local_network(adb).await.map_err(fail)?;
@@ -166,7 +166,7 @@ async fn pair_flow(adb: &Adb) -> Result<String, (u8, String)> {
             return Err((
                 3,
                 format!(
-                    "no phone scanned the code within 2 minutes. Check that the phone is on the same Wi-Fi as this computer (guest networks and routers with client isolation block it; some routers block mDNS). If it still fails, pair with the code: choose Pair device with pairing code on the phone, then run `adb pair <ip:port>` and `adb connect <ip:port>` (docs/reference.md, Android over Wi-Fi).{}",
+                    "no phone scanned the code within 2 minutes. Check that the phone is on the same Wi-Fi as this computer. Guest networks and routers with client isolation block it, and some routers block mDNS. If it still fails, pair with the code: choose Pair device with pairing code on the phone, then run `adb pair <ip:port>` and `adb connect <ip:port>`. See docs/reference.md, Android over Wi-Fi.{}",
                     if cfg!(target_os = "macos") {
                         MACOS_BLOCK
                     } else {
@@ -200,7 +200,7 @@ async fn pair_flow(adb: &Adb) -> Result<String, (u8, String)> {
         }
         if tokio::time::Instant::now() >= deadline {
             return Err(fail(
-                "paired, but the phone did not announce its debugging port within 30 seconds. Check that Wireless debugging is still on, then run `adb connect <ip:port>` with the address on the Wireless debugging screen.".into(),
+                "paired, but the phone did not announce its debugging port within 30 seconds. Check that Wireless debugging is still on. Then run `adb connect <ip:port>` with the address on the Wireless debugging screen.".into(),
             ));
         }
         tokio::time::sleep(POLL).await;
@@ -289,7 +289,7 @@ async fn reach_local_network(adb: &Adb) -> Result<(), String> {
     if !adb.restart_server().await.map_err(|e| e.to_string())? {
         return Ok(());
     }
-    println!("adb's server could not reach your local network; restarted it.");
+    println!("adb's server could not reach the local network. It was restarted.");
     let deadline = tokio::time::Instant::now() + RESTART_WINDOW;
     while adb.devices().await.map(|d| d.len()).unwrap_or(0) < before
         && tokio::time::Instant::now() < deadline
@@ -308,7 +308,7 @@ async fn reach_local_network(adb: &Adb) -> Result<(), String> {
 fn reachable(addrs: &[NetAddr]) -> Result<Vec<&NetAddr>, String> {
     let reachable: Vec<&NetAddr> = addrs.iter().filter(|a| !is_mobile_data(a)).collect();
     if reachable.is_empty() {
-        return Err("the phone is on mobile data only, and this computer cannot reach it there. Turn on Wi-Fi or Tailscale on the phone, then run this again. Nothing was changed on the phone".into());
+        return Err("the phone is on mobile data only, and this computer cannot reach it there. Turn on Wi-Fi or Tailscale on the phone, then run this again. Nothing was changed on the phone.".into());
     }
     Ok(reachable)
 }
@@ -327,7 +327,7 @@ async fn untether_flow(adb: &Adb, device: Option<&str>) -> Result<String, String
         .map_err(|e| e.to_string())?;
     let addrs = parse_ip_addrs(&out.stdout_text());
     if addrs.is_empty() {
-        return Err("the phone has no IPv4 address on any network. Join a Wi-Fi network or Tailscale on the phone, then run this again".into());
+        return Err("the phone has no IPv4 address on any network. Join a Wi-Fi network or Tailscale on the phone, then run this again.".into());
     }
     println!("addresses on the phone:");
     for a in &addrs {
@@ -348,7 +348,7 @@ async fn untether_flow(adb: &Adb, device: Option<&str>) -> Result<String, String
         answers.push(answer);
     }
     Err(format!(
-        "adb on the phone now listens on port {TCPIP_PORT}, but this computer reached none of its addresses ({}). Put this computer on the same network as the phone, or on the same Tailscale tailnet, then run `adb connect <ip>:{TCPIP_PORT}`.{}",
+        "adb on the phone now listens on port {TCPIP_PORT}, but this computer reached none of its addresses. Answers: {}. Put this computer on the same network as the phone, or on the same Tailscale tailnet. Then run `adb connect <ip>:{TCPIP_PORT}`.{}",
         answers.join("; "),
         macos_block(&answers.join("; "), cfg!(target_os = "macos"))
     ))

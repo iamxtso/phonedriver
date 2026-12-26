@@ -92,7 +92,7 @@ async fn run_cell(
             let why = std::iter::once(why)
                 .chain(back)
                 .collect::<Vec<_>>()
-                .join("; ");
+                .join(". ");
             return fail(cell.clone(), why);
         }
     };
@@ -119,7 +119,7 @@ async fn run_cell(
     let back = put_back(client).await;
     let failed = match (failed, back.is_empty()) {
         (f, true) => f,
-        (f, false) => Some(f.into_iter().chain(back).collect::<Vec<_>>().join("; ")),
+        (f, false) => Some(f.into_iter().chain(back).collect::<Vec<_>>().join(". ")),
     };
     Outcome { cell, failed, shot }
 }
@@ -151,7 +151,7 @@ fn check_personas(args: &Args) -> Result<(), Failure> {
             .find(|b| !given.contains(b.as_str()) && BLANKS.contains(&b.as_str()))
         {
             return Err(Failure::Local(format!(
-                "step {} types a secret and holds {{{{{blank}}}}}: a persona never fills a blank of a secret step. Give it with `--var {blank}=VALUE`",
+                "step {} types a secret and holds {{{{{blank}}}}}. A persona never fills a blank of a secret step. Give it with `--var {blank}=VALUE`.",
                 i + 1
             )));
         }
@@ -159,7 +159,7 @@ fn check_personas(args: &Args) -> Result<(), Failure> {
     for name in &args.personas {
         let Some(p) = personas::get(name) else {
             return Err(Failure::Local(format!(
-                "`{name}` is not a persona; the personas are {}",
+                "`{name}` is not a persona. The personas are {}.",
                 personas::names()
             )));
         };
@@ -171,7 +171,7 @@ fn check_personas(args: &Args) -> Result<(), Failure> {
                 .map(|b| format!("{{{{{}}}}}", b.name))
                 .collect();
             return Err(Failure::Local(format!(
-                "persona `{name}` does not give {}: add `--var NAME=VALUE`. A persona gives {}",
+                "persona `{name}` does not give {}. Add `--var NAME=VALUE`. A persona gives {}.",
                 names.join(", "),
                 BLANKS
                     .iter()
@@ -234,7 +234,7 @@ fn report(
             .unwrap_or_default();
         let why = o.failed.as_deref().unwrap_or_default();
         let next = match why.ends_with(crate::commands::ANOTHER_BUILD) {
-            true => "; install that build again, or save the steps on this one",
+            true => ". Install that build again, or save the steps on this one.",
             false => "",
         };
         lines.push(format!("failed {}{dev}: {why}{next}{shot}", o.cell.id));

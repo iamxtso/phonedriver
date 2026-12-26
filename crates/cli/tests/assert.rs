@@ -142,7 +142,7 @@ async fn a_text_that_is_on_the_screen_passes_and_one_that_is_not_fails_naming_wh
     assert_eq!(e.data["code_name"], "assert_failed");
     assert!(
         e.message
-            .starts_with("assert failed: \"Receipt\" is not on the screen; it shows "),
+            .starts_with("assert failed: \"Receipt\" is not on the screen. It shows "),
         "{}",
         e.message
     );
@@ -238,7 +238,7 @@ async fn assert_storage_holds_the_apps_data_to_the_baseline_and_names_what_chang
     assert_eq!(e.data["code_name"], "refused", "{e:?}");
     assert!(
         e.message.contains("`storage` request with `begin: true`")
-            && e.message.contains("nothing was checked"),
+            && e.message.contains("Nothing was checked"),
         "{}",
         e.message
     );

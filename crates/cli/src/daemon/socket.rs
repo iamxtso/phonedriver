@@ -105,7 +105,7 @@ pub async fn connect(path: &Path) -> io::Result<Stream> {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!(
-                    "the process at {} runs as another user ({peer:?}), not this one",
+                    "the process at {} runs as another user, {peer:?}, not this one.",
                     path.display()
                 ),
             ));
@@ -130,7 +130,7 @@ fn private_to_me(dir: &Path) -> io::Result<()> {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!(
-                "{} is not a folder only this user can use (owner {}, mode {:o}); the daemon's socket must be in one with mode 0700",
+                "{} is not a folder only this user can use. Its owner is {} and its mode is {:o}. The daemon's socket must be in a folder with mode 0700.",
                 dir.display(),
                 meta.uid(),
                 meta.mode() & 0o777

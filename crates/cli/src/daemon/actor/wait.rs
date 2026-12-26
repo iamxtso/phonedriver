@@ -52,7 +52,7 @@ struct Checked {
 fn no_reading(step: usize) -> Error {
     Error::Refused {
         detail: format!(
-            "step {} is held to a reading this batch does not hold; nothing was read",
+            "step {} is held to a reading this batch does not hold. Nothing was read.",
             step + 1
         ),
     }
@@ -190,7 +190,7 @@ impl Actor {
             && let Some(f) = result.as_mut().and_then(|r| r.failed.as_mut())
             && let Some(said) = f.error["message"].as_str()
         {
-            f.error["message"] = json!(format!("{said}; looked in {}", without.join(", ")));
+            f.error["message"] = json!(format!("{said}. Looked in {}.", without.join(", ")));
         }
         result.ok_or_else(unreachable_state)
     }
@@ -212,11 +212,11 @@ impl Actor {
             let kind = steps.get(n - 1).and_then(|s| s["kind"].as_str());
             format!("step {n} ({})", kind.unwrap_or("step"))
         };
-        let (at, mut said) = match failed {
+        let (at, said) = match failed {
             Some(f) => (
                 f.step,
                 format!(
-                    "{} failed ({}), and the connection to {} was lost",
+                    "{} failed: {}. The connection to {} was lost.",
                     step(f.step),
                     f.error["message"].as_str().unwrap_or_default(),
                     self.id
@@ -227,7 +227,7 @@ impl Actor {
                 (
                     at,
                     format!(
-                        "the connection to {} was lost during {} ({why}), which may or may not have landed",
+                        "the connection to {} was lost during {} ({why}). It may or may not have landed.",
                         self.id,
                         step(at)
                     ),
@@ -241,19 +241,20 @@ impl Actor {
                 ),
             ),
         };
+        let mut said = said.trim_end_matches('.').to_string();
         let ran: Vec<String> = done
             .iter()
             .enumerate()
             .map(|(i, d)| format!("{}. {}", i + 1, d.summary))
             .collect();
         match ran.is_empty() {
-            true => said.push_str("; no step before it ran"),
-            false => said.push_str(&format!("; ran: {}", ran.join("; "))),
+            true => said.push_str(". No step before it ran"),
+            false => said.push_str(&format!(". Ran: {}", ran.join(". "))),
         }
         if at < steps.len() {
-            said.push_str(&format!("; not run: from step {} on", at + 1));
+            said.push_str(&format!(". Not run: from step {} on", at + 1));
         }
-        said.push_str("; run `phonedriver layout` before going on");
+        said.push_str(". Run `phonedriver layout` before going on.");
         Error::Interrupted { detail: said }
     }
 
@@ -360,7 +361,7 @@ impl Actor {
             let ready = self.may_go_on().and_then(|()| match anchored {
                 Some(kind) => Err(Error::Refused {
                     detail: format!(
-                        "a {kind} step is the first step of its batch: the row it names is bound to the screen this session was shown before the batch began, and step {i} ran before it; this step touched nothing"
+                        "a {kind} step is the first step of its batch. The row it names is bound to the screen this session was shown before the batch began, and step {i} ran before it. This step touched nothing."
                     ),
                 }),
                 None => Ok(()),
@@ -408,7 +409,7 @@ impl Actor {
                     let params = ActParams {
                         drawn: false,
                         action,
-                        settle: true,
+                        settle: p.settle,
                         timeout_ms: p.timeout_ms,
                         expect_change_ms: p.expect_change_ms,
                         on: None,
@@ -758,7 +759,7 @@ impl Actor {
                     let params = ActParams {
                         drawn: false,
                         action: Action::Press { key: "back".into() },
-                        settle: true,
+                        settle: p.settle,
                         timeout_ms: p.timeout_ms,
                         expect_change_ms: None,
                         on: None,
@@ -914,7 +915,7 @@ impl Actor {
                             step: i + 2,
                             error: Error::Refused {
                                 detail: format!(
-                                    "not run, because the text step {} typed did not land: {}; {}",
+                                    "not run, because the text step {} typed did not land: {}. {}.",
                                     i + 1,
                                     u.shows,
                                     u.hint
@@ -949,7 +950,7 @@ impl Actor {
         if let Some(mut first) = unset {
             if let Some(said) = first.error["message"].as_str() {
                 first.error["message"] = json!(format!(
-                    "{said}; the fields after it are as listed, and nothing after them ran"
+                    "{said}. The fields after it are as listed, and nothing after them ran."
                 ));
             }
             failed = Some(first);
@@ -1117,7 +1118,7 @@ impl Actor {
     async fn check_reading(&mut self, s: &mut Session, p: CheckParams) -> Result<Checked, Error> {
         if matches!(p.target, Target::Point { .. }) {
             return Err(Error::Refused {
-                detail: "a check reads an element, so its target is a text or a ref, not a point; nothing was read".into(),
+                detail: "a check reads an element, so its target is a text or a ref, not a point. Nothing was read.".into(),
             });
         }
         let step = journal::check(&p, s);
@@ -1134,7 +1135,7 @@ impl Actor {
         };
         let label = asked.map_or_else(|| format!("@{}", now.elements[i].r#ref), str::to_string);
         let reading = crate::daemon::check::read(&now, i, asked).map_err(|why| Error::Refused {
-            detail: format!("{why}; nothing was read"),
+            detail: format!("{why}. Nothing was read."),
         })?;
         if let Some(expected) = p.equals.as_deref().filter(|e| !reading.equals(e)) {
             let shows = reading.shown_against(expected);
@@ -1173,7 +1174,7 @@ impl Actor {
     ) -> Result<ActionResult, Error> {
         let value = crate::daemon::check::hold(held).map_err(|why| Error::Refused {
             detail: format!(
-                "step {earlier} read {why}, and a check_same holds a target to a whole value it read; nothing was read"
+                "step {earlier} read {why}, and a check_same holds a target to a whole value it read. Nothing was read."
             ),
         })?;
         let now = self.fresh(s).await?;
@@ -1188,12 +1189,12 @@ impl Actor {
             _ => None,
         };
         let reading = crate::daemon::check::read(&now, i, asked).map_err(|why| Error::Refused {
-            detail: format!("{why}; nothing was read"),
+            detail: format!("{why}. Nothing was read."),
         })?;
         let same =
             crate::daemon::check::same_value(value, &reading).map_err(|why| Error::Refused {
                 detail: format!(
-                    "{why}, so it cannot be held to what step {earlier} read; nothing was read"
+                    "{why}, so it cannot be held to what step {earlier} read. Nothing was read."
                 ),
             })?;
         if !same {
@@ -1475,7 +1476,7 @@ impl Actor {
         let Some(log) = self.device()?.requests() else {
             return Err(Error::Unsupported {
                 op: Op::Page,
-                reason: "this device's requests cannot be seen; on Android, those of a page in Chrome or in a debug build's web view can, and on the iOS Simulator those of an app launched with `net`",
+                reason: "this device's requests cannot be seen. On Android, those of a page in Chrome or a debug build's web view can be seen. On the iOS Simulator, those of an app launched with `net` can be seen.",
             });
         };
         let since = s.acted_at.map_or_else(Instant::now, |at| self.base + at);
@@ -1505,14 +1506,14 @@ impl Actor {
                     .find_map(|r| r.line_as(instead, now));
                 let seen = match (running, seen.len()) {
                     (Some(line), _) => line,
-                    (None, 0) if self.device()?.watches_launches() => "no request was seen since the last action: on an iOS Simulator and on an iPhone connected by the cable, requests are seen from an app launched with `net` (`launch <app> --expect net`); an iPhone does not show HTTP/3 (QUIC)".to_string(),
+                    (None, 0) if self.device()?.watches_launches() => "no request was seen since the last action. On an iOS Simulator and on an iPhone connected by the cable, requests are seen from an app launched with `net` (`launch <app> --expect net`). An iPhone does not show HTTP/3 (QUIC).".to_string(),
                     (None, 0) => "no request was seen since the last action: requests are seen from a page in Chrome or in a debug build's web view".to_string(),
                     (None, 1) => "1 other request was seen since the last action".to_string(),
                     (None, n) => format!("{n} other requests were seen since the last action"),
                 };
                 return Err(Error::Timeout {
                     waited_ms: started.elapsed().as_millis() as u32,
-                    condition: format!("a request to \"{text}\" to finish; {seen}"),
+                    condition: format!("a request to \"{text}\" to finish. {seen}"),
                 });
             }
         }
@@ -1550,7 +1551,7 @@ impl Actor {
                 return Err(Error::Timeout {
                     waited_ms: started.elapsed().as_millis() as u32,
                     condition: format!(
-                        "the VPN to be {}; last seen: {}",
+                        "the VPN to be {}. Last seen: {}",
                         if up { "up" } else { "down" },
                         if listed {
                             view.brief()
@@ -1692,7 +1693,7 @@ impl Actor {
                 return Err(Error::Timeout {
                     waited_ms: started.elapsed().as_millis() as u32,
                     condition: format!(
-                        "a new notification{}{}; {} up, none new that matched{}",
+                        "a new notification{}{}. {} up, none new that matched{}",
                         if words.is_empty() {
                             String::new()
                         } else {
@@ -1706,7 +1707,7 @@ impl Actor {
                         match seen.withheld.len() {
                             0 => String::new(),
                             n => format!(
-                                "; the words of {n} more apps' notifications are withheld, which `notifications` names"
+                                ". The words of {n} more apps' notifications are withheld. `notifications` names them."
                             ),
                         }
                     ),

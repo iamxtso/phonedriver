@@ -54,7 +54,7 @@ phonedriver 0.2.0
   ✓ Claude Code knows phonedriver; restart it (added, for every project)
   ✓ iPhone 17 · iOS 26.5 · SpringBoard · 13 elements · 5.0 s
 
-  try   phonedriver layout
+  try   phonedriver snapshot
         phonedriver tap "Maps"
         phonedriver live
 ```
@@ -143,7 +143,7 @@ The shell and PowerShell installers are in the [install guide](https://phonedriv
 Each screen arrives as a short numbered list. This is the Settings app on an Android emulator:
 
 ```console
-$ phonedriver layout
+$ phonedriver snapshot
 app com.android.settings (Settings)
 @e1 button "Search Settings"
 @e2 group scrollable↓
@@ -213,7 +213,7 @@ The repository is also a GitHub Action that boots an emulator or a Simulator, in
 <details>
 <summary>The MCP tools</summary>
 
-The MCP server exposes two tools: `layout` for the screen tree as JSON in the Android CLI shape, and `screen` for screen capture, annotation and `#N` label resolution. Everything else runs through the CLI or the SDK: actions, saved runs, device setup and test assertions. `phonedriver --help` lists the commands, and every command and argument is in the [reference](docs/reference.md). Everything new in each release is in the [changelog](CHANGELOG.md).
+The MCP server exposes three tools: `snapshot` for the screen as compact text with `@eN` refs, `layout` for the screen tree as JSON in the Android CLI shape, and `screen` for screen capture, annotation and `#N` label resolution. Everything else runs through the CLI or the SDK: actions, saved runs, device setup and test assertions. `phonedriver --help` lists the commands, and every command and argument is in the [reference](docs/reference.md). Everything new in each release is in the [changelog](CHANGELOG.md).
 
 </details>
 

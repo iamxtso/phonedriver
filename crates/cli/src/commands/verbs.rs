@@ -4,128 +4,257 @@ pub(super) const DIRECTIONS: [&str; 4] = ["up", "down", "left", "right"];
 
 #[derive(Subcommand, Clone)]
 pub(crate) enum Verb {
-    /// List devices, tier, capabilities and leases. `(default)` marks the one `start` saved, which a command that
-    /// names no device takes when several are connected.
+    /// List connected devices and their leases
+    ///
+    /// List each connected device with its tier, capabilities and leases. The entry marked
+    /// `(default)` is the device that `start` saved. A command that names no device uses that device
+    /// when several devices are connected.
     Devices,
-    /// Save a moment under a name (`checkpoint save <name>`), put one back (`checkpoint rewind
-    /// <name>`), or list (`checkpoint list`) or delete (`checkpoint rm <name>`) the saved ones.
-    /// `phonedriver checkpoint save signed-in --app Shop` saves that app's data: the app is stopped while its data is
-    /// copied, then started again. Without `--app`, an Android emulator saves its whole state (disk, memory and
-    /// running apps), and any other device the data of the app in front. A rewind replaces an app's data and starts
-    /// the app on its first screen, or an emulator's whole state, and the screen is the saved one: what is there now
-    /// is gone. On a phone only an app phonedriver installed is touched.
+    /// Save or restore the state of an app or a device
+    ///
+    /// `checkpoint save <name>` saves a named moment. `checkpoint rewind <name>` restores it.
+    /// `checkpoint list` lists saved moments and `checkpoint rm <name>` deletes one.
+    ///
+    /// `phonedriver checkpoint save signed-in --app Shop` stops the app, copies its data and starts
+    /// the app again. Without `--app`, an Android emulator saves its whole state: its disk, memory and
+    /// active apps. Other devices save the data of the app in front.
+    ///
+    /// `checkpoint rewind` replaces the app data and starts the app on its first screen. For an
+    /// emulator, it restores the whole state. The screen returns to the saved state. Changes made
+    /// after the checkpoint are lost. On a phone, phonedriver changes only an app that it installed.
     Checkpoint(CheckpointVerb),
-    /// Return the layout tree of the screen as JSON in the Android CLI's shape.
+    /// Print the screen as compact text with @eN refs
+    ///
+    /// Print the screen as compact text with `@eN` refs. Use `--diff` to print only what changed since
+    /// the last observation. The refs are targets for `tap`, `type` and other action commands.
+    Snapshot(SnapshotVerb),
+    /// Print the screen tree as JSON
+    ///
+    /// Print the layout tree of the screen as JSON in the Android CLI format.
     Layout(LayoutVerb),
-    /// Capture the screen or resolve `#N` labels in an annotated capture.
+    /// Capture the screen or resolve #N labels
+    ///
+    /// Capture the screen as a PNG, or resolve `#N` labels in an annotated capture to screen
+    /// coordinates. Use `screen capture --annotate` to label elements on the image.
     Screen(ScreenVerb),
-    /// Tap `@ref`, `#id`, `x,y` in screen coordinates (Android physical pixels, iOS points), or the element with this text.
+    /// Tap an element by ref, point or text
+    ///
+    /// Tap a target that is an `@ref`, an `#id`, a point such as `x,y`, or the text of an element. On
+    /// Android, `x,y` is in physical pixels. On iOS, `x,y` is in points.
     Tap(TapVerb),
-    /// Press at `from`, hold, drag to `to` and lift: reorder a list, move an item, drag a handle. Targets are `@ref`, `x,y` or text.
+    /// Press and drag a target to another point
+    ///
+    /// Press and hold at `from`, drag to `to`, then release. Use it to reorder a list, move an item or
+    /// drag a handle. The target is an `@ref`, a point such as `x,y`, or text.
     Drag(DragVerb),
-    /// Two fingers: `out` spreads them to zoom in, `in` closes them to zoom out. At the screen's center, or at `--at`.
+    /// Use two fingers to zoom in or out
+    ///
+    /// Zoom with two fingers. `out` spreads the fingers to zoom in. `in` closes the fingers to zoom
+    /// out. The gesture starts at the screen center, or at the point given with `--at`.
     Pinch(PinchVerb),
+    /// Open an app by name or package
+    ///
     /// Open an app by name or package and show its first screen.
     Launch(LaunchVerb),
+    /// Open a URL or deep link in its app
+    ///
     /// Open a web link or deep link in the app that handles it.
     Open(OpenVerb),
-    /// List the apps that can be launched, or `install <path>`, `stop`, `clear` (data) or `uninstall` one by name or id,
-    /// or `grant` or `revoke` its permissions: `phonedriver apps revoke Maps location`, or `notify` it: send it a push
-    /// notification to test how it handles one (the iOS Simulator only):
-    /// `phonedriver apps notify Mail '{"aps":{"alert":"Hi"}}'` or `--file payload.json`.
+    /// List and manage apps
+    ///
+    /// Use `apps` to list the apps that you can launch. Use `apps install <path>`, `apps stop`,
+    /// `apps clear`, `apps uninstall`, `apps grant` or `apps revoke` to manage an app by name or id.
+    ///
+    /// Use `apps notify` to send a push notification to the iOS Simulator. Pass the notification JSON
+    /// as an argument or with `--file payload.json`.
     Apps(AppsVerb),
-    /// Drag from the middle of the screen, or of `--from`, the way a finger does.
+    /// Swipe from the screen center or a point
+    ///
+    /// Drag from the middle of the screen, or from the point given with `--from`.
     Swipe(SwipeVerb),
-    /// Scroll the content so more of it shows in `direction`, or until `--until` text shows.
+    /// Scroll the screen or scroll until text appears
+    ///
+    /// Scroll the content in `direction` to show more of it. Use `--until` to scroll until the given
+    /// text appears.
     Scroll(ScrollVerb),
-    /// List the elements whose text contains this text, in any case.
+    /// List elements that contain the text
+    ///
+    /// List the elements whose text contains the given text. The search ignores case.
     Find(FindVerb),
-    /// Type text into a field. With `--into` the text replaces what the field holds. Secrets come from stdin or PHONEDRIVER_SECRET, never from arguments.
+    /// Type text into a text field
+    ///
+    /// Type text into a text field. With `--into`, the command replaces the text in the field.
+    /// Provide secrets through stdin or `PHONEDRIVER_SECRET`, not as an argument.
     Type(TypeVerb),
-    /// Empty a text field: `@ref`, `x,y` or the field's text.
+    /// Clear the text in a field
+    ///
+    /// Clear a text field. Give an `@ref`, a point such as `x,y`, or the text of the field.
     Clear(ClearVerb),
-    /// Run a command in the device's shell (Android: the agent's shell, no `adb` spawn, or `emu <command>` for an
-    /// emulator's console; Simulator: `simctl <subcommand> ...` with the device filled in, and programs only with
-    /// PHONEDRIVER_HOST_SHELL=1). Prints the exit code, trimmed output, and what changed on
-    /// screen. Secrets come from stdin or PHONEDRIVER_SECRET.
+    /// Run a shell command on the device
+    ///
+    /// Run a command in the device shell. On Android, the command runs in the agent shell and does
+    /// not start `adb`. A command that starts with `emu` goes to the emulator console. On the iOS
+    /// Simulator, `simctl <subcommand>` runs with the device id filled in. Other programs run only
+    /// when `PHONEDRIVER_HOST_SHELL=1`.
+    ///
+    /// The command prints the exit code, trimmed output and screen changes. Provide secrets through
+    /// stdin or `PHONEDRIVER_SECRET`.
     Shell(ShellVerb),
-    /// Save what this session has done so far as a steps file that `replay` runs again with no model. The
-    /// session's list of steps starts again empty. Saved as `paths/<app id>/<name>.steps` the run is a path of that
-    /// app: it ends by waiting for the screen it arrived on, `launch` names it, and a replay answers with the screen.
+    /// Save this session's actions as a steps file
+    ///
+    /// Save the actions that this session did as a steps file. `replay` can run the file again with no
+    /// model. The session starts a new step list after the save.
+    ///
+    /// The command saves the file as `paths/<app id>/<name>.steps`. The run then belongs to that app.
+    /// It ends by waiting for the screen that it arrived on. `launch` names the path. A replay answers
+    /// with the screen.
     Save(SaveVerb),
-    /// Run a steps file from `save`, in order, with no model. It stops at the first step that fails, or that
-    /// changes nothing where it changed the screen when saved, prints the screen and says how to go on.
+    /// Run a saved steps file again
+    ///
+    /// Run a steps file from `save` in order with no model. The command stops at the first step that
+    /// fails. It also stops at a step that changed the screen when saved but changes nothing now. It
+    /// then prints the screen and says how to continue.
     Replay(ReplayVerb),
-    /// Watch a person do a flow on the phone once and save it as a steps file that `replay` runs with no model.
-    /// Each touch prints as the step it became, named by what was under the finger; typed text becomes a blank with
-    /// what was typed as its example, and a password a secret the replay reads from its environment. Enter here or
-    /// `teach --stop` from another shell ends it.
+    /// Record a person's actions as steps
+    ///
+    /// Watch a person do a flow on the phone and save it as a steps file for `replay`. Each touch
+    /// becomes a step and takes the name of the element under the finger. Typed text becomes a blank
+    /// with the typed text as its example. A password becomes a secret that the replay reads from the
+    /// environment. Press Enter in this shell or run `teach --stop` from another shell to end the
+    /// recording.
     Teach(TeachVerb),
-    /// Record the screen to an MP4 file (Android and the iOS Simulator): `record start`, the actions to show, then `record stop`, which
-    /// prints the file and, beside it, a `.steps.jsonl` file of the actions done meanwhile with their times.
+    /// Record the screen to an MP4 file
+    ///
+    /// Record the screen to an MP4 file on Android and the iOS Simulator. Run `record start`, do the
+    /// actions to show, then run `record stop`. The command prints the video path and writes a
+    /// `.steps.jsonl` file beside the video with each action and its time.
     Record(RecordVerb),
-    /// A system setting without its screen (Android 17): `setting find dark` lists keys and what each accepts
-    /// (`find "dark theme|media volume"` runs several searches), `setting get <key>` reads one,
-    /// `setting set <key> <value> [<key> <value>...]` writes and prints the values afterwards,
-    /// `setting open <screen key>` shows a settings screen, and `setting restore [<key>...]` writes back what the
-    /// keys (all of them without one) were before phonedriver first changed them on this device.
+    /// Read or change system settings
+    ///
+    /// Read or change a system setting on Android 17 without its screen.
+    ///
+    /// `setting find dark` lists keys and accepted values. `setting find "dark theme|media volume"`
+    /// runs several searches. `setting get <key>` reads one value. `setting set <key> <value>` writes
+    /// one or more values and prints them again.
+    ///
+    /// `setting open <screen key>` shows a settings screen. `setting restore [<key>...]` writes back
+    /// the values that the keys had before phonedriver first changed them on this device. Without
+    /// keys, it restores all changed keys.
     Setting(SettingVerb),
-    /// Press a button or key: home, back, recents, notifications, lock, volume-up, volume-down, enter, hide-keyboard.
-    /// `landscape` turns the screen on its side and `portrait` upright (on Android auto-rotate goes off).
-    /// On an Android emulator, `fingerprint` touches the fingerprint sensor with the enrolled finger and
-    /// `wrong-fingerprint` with another. On an iOS Simulator they show Face ID a face that matches or one that
-    /// does not.
+    /// Press a key, device button or rotation command
+    ///
+    /// Press a key or a device button: `home`, `back`, `recents`, `notifications`, `lock`,
+    /// `volume-up`, `volume-down`, `enter` or `hide-keyboard`.
+    ///
+    /// Use `landscape` or `portrait` to turn the screen. On Android, this turns off auto-rotate.
+    ///
+    /// On an Android emulator, `fingerprint` touches the fingerprint sensor with the enrolled finger.
+    /// `wrong-fingerprint` uses another finger. On an iOS Simulator, these actions show Face ID with
+    /// a face that matches or with a face that does not match.
     Press(PressVerb),
-    /// Run steps in order and print one diff at the end; stops at the first step that fails. Each step is a
-    /// command line in quotes, such as `batch "tap @e3" "type hello --submit" "press enter"`.
+    /// Run a list of commands in order
+    ///
+    /// Run steps in order and print one diff at the end. The command stops at the first step that
+    /// fails. Quote each step as a command line. For example:
+    /// `batch "tap @e3" "type hello --submit" "press enter"`.
     Batch(BatchVerb),
-    /// End this session's hold on the device, putting back the settings it changed and finishing any recording.
+    /// Release this session's hold on the device
+    ///
+    /// End this session's hold on the device. The command restores the settings that the session
+    /// changed and finishes any recording.
     Release,
-
-    /// Write a bug report from the device's last calls as one HTML page: the screen's video to scrub, each call with
-    /// its reply and where it touched, the screen now with the code line behind each element, the requests that failed
-    /// and the steps that replay the run (`phonedriver replay <file>`, from the app's last launch with `--restart`).
-    /// The steps file goes beside the page. Nothing is sent anywhere.
+    /// Write an HTML bug report
+    ///
+    /// Write a bug report from the last device calls as one HTML page. The page includes the screen
+    /// video, each call and its reply, and where each call touched. It also shows the current screen
+    /// with the source line for each element, failed requests, and the steps that replay the run.
+    ///
+    /// Run `phonedriver replay <file>` from the app's last launch with `--restart`. The command saves
+    /// the steps file beside the page. Nothing is sent to a server.
     Bug(BugVerb),
-    /// Run the daemon in the foreground or detached; `daemon stop` ends the running one.
+    /// Run or stop the local daemon
+    ///
+    /// Run the daemon in the foreground or detached. `daemon stop` stops the active daemon.
     Daemon(DaemonVerb),
-    /// The hosts of phonedriver.toml, whose devices work like local ones (`--device host/android:emulator-5554`):
-    /// `farm up` connects, `farm down` closes the links, `farm status` shows each host.
+    /// Manage remote phonedriver hosts
+    ///
+    /// Use the hosts in `phonedriver.toml` as local devices with
+    /// `--device host/android:emulator-5554`. `farm up` connects to each host. `farm down` closes the
+    /// links. `farm status` shows each host.
     Farm(FarmVerb),
-    /// Check adb, Android devices and their agent, Xcode, booted simulators and their runners, attached iPhones, and the daemon socket; each line says ok, warn or fail, with a fix. Emulators and Simulators that no live session holds are probed; a physical phone or tablet, or a device another session holds, is listed and left alone. With `--device`, only that device is probed.
+    /// Check adb, Xcode, devices and the daemon
+    ///
+    /// Check adb, Android devices and their agent, Xcode, booted simulators and their runners,
+    /// connected iPhones, and the daemon socket. Each line says `ok`, `warn` or `fail` and gives a
+    /// fix.
+    ///
+    /// The command probes emulators and simulators that no live session holds. It lists a physical
+    /// phone or tablet, or a device held by another session, and does not probe it. With `--device`,
+    /// it probes only that device.
     Doctor(DoctorVerb),
-    /// Reach a phone without its cable: `wifi pair` and `wifi untether` for an Android phone, `wifi on` and `wifi off`
-    /// for an iPhone or iPad.
+    /// Connect a phone over Wi-Fi
+    ///
+    /// Connect a phone without a cable. For an Android phone, use `wifi pair` or `wifi untether`.
+    /// For an iPhone or iPad, use `wifi on` or `wifi off`.
     Wifi(WifiVerb),
-    /// Add phonedriver to every agent on this machine, then check the devices.
+    /// Add phonedriver to agents on this machine
     ///
-    /// Claude Code and Codex are asked with their own `mcp add`; Cursor, VS Code and Gemini CLI get the entry in their JSON file. An agent that already has it is left as it is. Run through `npx phonedriver init` the entry is `npx -y phonedriver mcp`, otherwise this binary.
+    /// Add phonedriver to each agent on this machine and check the devices.
+    ///
+    /// Claude Code and Codex use their own `mcp add` command. Cursor, VS Code and Gemini CLI get an
+    /// entry in their JSON file. If an agent already has the entry, the command leaves it unchanged.
+    /// When you run it through `npx phonedriver init`, the entry is `npx -y phonedriver mcp`. In other
+    /// cases, the entry uses this binary.
     Init(InitVerb),
-    /// From nothing to a phone that answers, in one command.
+    /// Set up a device and check that it answers
     ///
-    /// Finds the connected devices; with none, starts a default Simulator on a Mac or Android virtual device elsewhere. Then runs the checks of `doctor`, the agents of `init`, and reads the screen once. Anything that downloads, pairs, signs or changes a setting is asked first, with a default of no; without a terminal nothing is asked and `start` stops at the first question, naming the command that answers it.
+    /// Set up a machine and a phone that answers in one command.
+    ///
+    /// The command finds connected devices. When none are connected, it starts a default Simulator on
+    /// a Mac or an Android virtual device on other systems. Then it runs the `doctor` checks, adds
+    /// phonedriver to agents as `init` does, and reads the screen once.
+    ///
+    /// The command asks before it downloads, pairs, signs or changes a setting. The default answer is
+    /// no. Without a terminal, it asks nothing. `start` stops at the first question and names the
+    /// command that answers it.
     Start(StartVerb),
-    /// Serve one page on this machine only, where you watch every phone as an agent drives it.
+    /// View phones in a local browser
     ///
-    /// Prints an address with a key in it; open that address in a browser on this machine. Nothing else on this machine or the network can use the page.
+    /// Serve one page on this machine only. Use the page to watch each phone while an agent controls
+    /// it.
+    ///
+    /// The command prints an address with a key. Open that address in a browser on this machine. No
+    /// other machine or network client can use the page.
     Live(LiveVerb),
-    /// Serve the tools over MCP on stdio.
+    /// Serve phonedriver tools over MCP on stdio
+    ///
+    /// Serve the phonedriver tools over MCP on stdio.
     Mcp,
-    /// Print SKILL.md, the instructions an agent reads before it uses phonedriver.
+    /// Print the agent instructions for phonedriver
+    ///
+    /// Print `SKILL.md`, the instructions that an agent reads before it uses phonedriver.
     Skill,
-    /// Prepare a physical iOS device: `setup` checks the signing team, pairing, Developer Mode and the developer disk image; `register` adds a new device to the team. `phonedriver wifi on` drops the cable.
+    /// Set up a physical iPhone or iPad
+    ///
+    /// Set up a physical iOS device. `setup` checks the signing team, pairing, Developer Mode and the
+    /// developer disk image. `register` adds a device to the team. Run `phonedriver wifi on` to remove
+    /// the cable.
     Ios(IosVerb),
-    /// Print the version.
+    /// Print the phonedriver version
     Version,
-    /// Print what the actions of this session cost the app in front: frames drawn, janky frames, the worst frame and
-    /// memory, for the actions run under `--expect perf` (Android; on iOS the memory only). A reply names an action only
-    /// when it was notable.
+    /// Show the frame and memory cost of actions
+    ///
+    /// Print what the actions in this session cost the app in front: frames drawn, janky frames, the
+    /// worst frame and memory. The command reports actions run with `--expect perf`. On Android it
+    /// includes frame data. On iOS it includes memory data only. A reply names an action only when it
+    /// is notable.
     Perf,
 }
 
 #[derive(Subcommand, Clone)]
 pub(crate) enum DaemonCommand {
-    /// Stop the running daemon and the iOS runners it started. Succeeds when none is running.
+    /// Stop the running daemon and the iOS runners that it started. The command succeeds when no
+    /// daemon runs.
     Stop,
 }
 
@@ -133,41 +262,53 @@ pub(crate) enum DaemonCommand {
 pub(crate) enum ScreenCommand {
     /// Capture the screen as a PNG.
     Capture(ScreenCaptureVerb),
-    /// Replace `#N` labels in a string with the center coordinates of the matching box in an annotated screenshot.
+    /// Replace each `#N` label in a string with the screen coordinates of its box in an annotated
+    /// screenshot.
     Resolve(ScreenResolveVerb),
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum IosCommand {
-    /// Check the signing team and each attached device, and do what needs no one at the device: show the Developer Mode switch, mount the
-    /// developer disk image with Xcode's tool (the only step that talks to Apple). Then build, install and start the runner, so the next command answers at once. Prints `ok` for steps already done.
+    /// Check the signing team and each connected device. Do the steps that need no action on the
+    /// device: show the Developer Mode switch and mount the developer disk image with Xcode's tool.
+    /// The disk image mount is the only step that contacts Apple. Then build, install and start the
+    /// runner so that the next command answers at once. The command prints `ok` for steps that are
+    /// already done.
     ///
-    /// Without Xcode (Windows, Linux) there is no signing team: phonedriver mounts the image itself from Xcode's files and starts the runner you installed with Sideloadly.
+    /// Without Xcode on Windows or Linux, there is no signing team. phonedriver mounts the image from
+    /// Xcode's files and starts the runner that you installed with Sideloadly.
     Setup {
-        /// Without Xcode: download the image files once from github.com/doronz88/DeveloperDiskImage at a pinned commit, checked against pinned SHA-256 hashes.
+        /// Without Xcode, download the image files once from
+        /// github.com/doronz88/DeveloperDiskImage at a pinned commit. The command checks the files
+        /// against pinned SHA-256 hashes.
         #[arg(long)]
         download_ddi: bool,
-        /// Without Xcode: mount the image from this folder, which holds Xcode's BuildManifest.plist, Image.dmg and Image.dmg.trustcache.
+        /// Without Xcode, mount the image from this folder. The folder holds Xcode's
+        /// BuildManifest.plist, Image.dmg and Image.dmg.trustcache.
         #[arg(long, value_name = "FOLDER")]
         ddi: Option<std::path::PathBuf>,
     },
     /// Add a device to the Apple developer account of the signing team and build the runner for it.
     ///
-    /// Needed once for a device that team has never signed for; the error that asks for it says so. Xcode does the registration. An account holds 100 iPhones a year. With more than one device pass `--device ios:<udid>`.
+    /// Run this once for a device that the team has never signed. The error that asks for it says so.
+    /// Xcode does the registration. An account can hold 100 iPhones a year. With more than one
+    /// device, pass `--device ios:<udid>`.
     Register,
 }
 
 #[derive(Subcommand, Clone)]
 pub(crate) enum FarmCommand {
-    /// Connect to every host in phonedriver.toml and keep the links up, so their devices work like local ones: `--device host/android:emulator-5554`.
+    /// Connect to every host in phonedriver.toml and keep the links up. Remote devices then work
+    /// like local devices with `--device host/android:emulator-5554`.
     Up {
-        /// The file to read, instead of the nearest phonedriver.toml.
+        /// Read this file instead of the nearest phonedriver.toml.
         #[arg(long, value_name = "FILE")]
         config: Option<PathBuf>,
     },
-    /// Close the links `farm up` made. The daemons on the hosts keep running and end on their own when idle.
+    /// Close the links that `farm up` made. The daemons on the hosts keep running and stop when they
+    /// are idle.
     Down,
-    /// Show each host of the farm: up or down, its version and devices, and why it is down.
+    /// Show each host: up or down, its version and devices, and why it is down.
     Status,
 }
 
@@ -175,18 +316,27 @@ pub(crate) enum FarmCommand {
 pub(crate) enum WifiCommand {
     /// Pair an Android 11+ phone over Wi-Fi with a QR code.
     ///
-    /// Shows a QR code. On the phone open Developer options > Wireless debugging > Pair device with QR code and scan it; the phone is paired and connected. Needs adb's mDNS and the phone on the same Wi-Fi; otherwise pair with the code (see docs/reference.md).
+    /// Show a QR code. On the phone, open Developer options, then Wireless debugging, then Pair
+    /// device with QR code. Scan the code to pair and connect the phone. This needs adb's mDNS and
+    /// the phone on the same Wi-Fi network. If the phone cannot use the QR code, pair with the code
+    /// as described in docs/reference.md.
     #[cfg(feature = "android")]
     Pair,
     /// Make an Android phone reachable over any network, such as Tailscale.
     ///
-    /// Runs `adb tcpip 5555` on the phone (USB or Wi-Fi), lists its addresses by interface and connects to the first that answers. adb then listens on every network the phone joins until it reboots, so use it only on networks you trust or with Tailscale; `adb usb` or a reboot turns it off.
+    /// Run `adb tcpip 5555` on the phone over USB or Wi-Fi. The command lists the phone's addresses
+    /// by interface and connects to the first address that answers. adb then listens on every
+    /// network that the phone joins until the phone reboots. Use this only on networks that you
+    /// trust or with Tailscale. Run `adb usb` or reboot the phone to turn it off.
     #[cfg(feature = "android")]
     Untether,
-    /// Let an iPhone or iPad answer this computer over Wi-Fi, so the cable can come off.
+    /// Let an iPhone or iPad answer this computer over Wi-Fi, so you can remove the cable.
     ///
-    /// Needs the device on the cable once. It sets the switch Finder shows as "Show this iPhone when on Wi-Fi". The device then answers only computers it already trusts, on the networks it joins. With more than one device pass `--device ios:<udid>`.
+    /// Connect the device with a cable once. The command sets the option that Finder shows as
+    /// "Show this iPhone when on Wi-Fi". The device then answers only computers that it already
+    /// trusts, on the networks that it joins. With more than one device, pass
+    /// `--device ios:<udid>`.
     On,
-    /// Stop an iPhone or iPad answering this computer over Wi-Fi.
+    /// Stop an iPhone or iPad from answering this computer over Wi-Fi.
     Off,
 }

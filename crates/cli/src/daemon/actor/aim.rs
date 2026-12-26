@@ -50,7 +50,7 @@ pub(super) async fn exit_of(device: &dyn Device, app: &str, since: Duration) -> 
 /// A crash known only by the signal the log names.
 pub(super) fn only_the_signal(signal: &str) -> String {
     format!(
-        "exited on {signal} (from the Simulator's log; macOS's report with the function is not written yet)"
+        "exited on {signal}. This is from the Simulator's log. macOS's report with the function is not written yet."
     )
 }
 
@@ -375,7 +375,7 @@ impl Actor {
         let app = package.map_or_else(|| "the app".to_string(), |p| self.app_called(&p));
         let shows = shows.map_or_else(String::new, |t| format!(", the one showing \"{t}\""));
         self.refusal(format!(
-            "input focus is in another window of {app}{shows}, so the field cannot get the keys; close that window or type into a field in it"
+            "input focus is in another window of {app}{shows}, so the field cannot get the keys. Close that window or type into a field in it."
         ))
     }
 
@@ -434,7 +434,7 @@ impl Actor {
     pub(super) fn refusal(&self, what: String) -> Error {
         let more = if self.aimed_sent > 0 { "more " } else { "" };
         Error::Refused {
-            detail: format!("{what}; nothing {more}was sent"),
+            detail: format!("{what}. Nothing {more}was sent."),
         }
     }
 

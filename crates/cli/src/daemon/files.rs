@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 /// device, and no other call reaches that device until the transfer ends.
 pub const LIMIT: u64 = 64 * 1024 * 1024;
 
-const HOW: &str = "set PHONEDRIVER_FILES to the one folder files may go to and come from (an absolute path; for the MCP server, in its `env`)";
+const HOW: &str = "Set PHONEDRIVER_FILES to the one folder where files may go and come from. It must be an absolute path. In the MCP server, set it in the server's `env`.";
 
 /// The folder the client's environment named, with every link in it resolved.
 pub fn folder(given: Option<&Path>) -> Result<PathBuf, String> {
@@ -64,7 +64,7 @@ pub fn source(folder: &Path, name: &str) -> Result<PathBuf, String> {
 pub fn too_large(name: &str, bytes: u64) -> Result<(), String> {
     if bytes > LIMIT {
         return Err(format!(
-            "{name} is {bytes} bytes, over the limit of {LIMIT} (64 MiB): the daemon holds a file in memory whole"
+            "{name} is {bytes} bytes, over the limit of {LIMIT} bytes. The daemon holds a whole file in memory."
         ));
     }
     Ok(())

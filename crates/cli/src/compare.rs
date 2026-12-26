@@ -547,7 +547,7 @@ pub fn compare_without(
         decode(after_png).map_err(|e| format!("the second picture cannot be read: {e}"))?;
     if (before.width, before.height) != (after.width, after.height) {
         return Err(format!(
-            "the pictures are {}x{} and {}x{}; compare two screenshots of one device",
+            "the pictures are {}x{} and {}x{}. Compare two screenshots of one device.",
             before.width, before.height, after.width, after.height
         ));
     }

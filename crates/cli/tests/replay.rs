@@ -810,7 +810,7 @@ async fn a_control_told_by_its_id_is_refused_where_the_app_the_kind_or_the_row_d
             "a label the saved screen had elsewhere",
             named("com.example", &[("b4", "b4"), ("b7", "b5"), ("b6", "b6")]),
             saved_b7(),
-            "the control carrying the id the step saved (id b7) is now \"b5\", which was on the screen",
+            "the control carrying the id the step saved (id b7) is now \"b5\". It was on the screen",
         ),
         (
             "a file saved before this was kept",

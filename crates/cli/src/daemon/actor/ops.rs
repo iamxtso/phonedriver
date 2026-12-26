@@ -55,7 +55,7 @@ impl Actor {
                 several => {
                     let names: Vec<&str> = several.iter().map(|a| a.0.as_str()).collect();
                     format!(
-                        "installed, but {} packages are new ({}) and phonedriver cannot tell which is this app, so it records none of them",
+                        "installed, but {} packages are new ({}). phonedriver cannot tell which one is this app, so it records none of them.",
                         several.len(),
                         names.join(", ")
                     )
@@ -65,14 +65,14 @@ impl Actor {
             if let Some(found) = &cut {
                 let names: Vec<&str> = found.iter().map(|a| a.0.as_str()).collect();
                 summary.push_str(&format!(
-                    "; the connection dropped during the install, and {} {} found installed once the device was back",
+                    ". The connection dropped during the install, and {} {} found installed once the device was back.",
                     names.join(", "),
                     if names.len() == 1 { "was" } else { "were" }
                 ));
             }
             if gone {
                 summary.push_str(
-                    "; phonedriver could not connect to it again yet: `phonedriver layout` shows the screen",
+                    ". phonedriver could not connect to it again yet. `phonedriver layout` shows the screen.",
                 );
             } else if let Some((app, before)) = front
                 && device
@@ -159,7 +159,7 @@ impl Actor {
         self.need(
             Capabilities::SHELL,
             Op::Shell,
-            "an iPhone or iPad has no shell for anyone to run commands in; use launch, open, type and the other verbs, or a Simulator",
+            "an iPhone or iPad has no shell for anyone to run commands in. Use launch, open, type and the other verbs, or use a Simulator.",
         )?;
         let settle = p.settle && !shell::only_reads(&p.command);
         let mut cfg = Config::action();
@@ -257,7 +257,7 @@ impl Actor {
                     .contains(&copy_key(&path))
                 {
                     return refused(&format!(
-                        "the copy of the last recording to {} is still being made; wait for its `record stop` answer or record to another path",
+                        "the copy of the last recording to {} is still being made. Wait for its `record stop` answer, or record to another path.",
                         path.display()
                     ));
                 }
@@ -267,7 +267,7 @@ impl Actor {
                     .map_err(|e| match (e, &self.recording) {
                         (Error::Refused { .. }, Some(running)) => Error::Refused {
                             detail: format!(
-                                "a recording is already running to {}; `record stop` ends it",
+                                "a recording is already running to {}. `record stop` ends it.",
                                 running.path.display()
                             ),
                         },
@@ -313,7 +313,7 @@ impl Actor {
                 }
                 let Some(taping) = self.recording.take() else {
                     return Err(Error::Refused {
-                        detail: "no recording is running; `record start` begins one".into(),
+                        detail: "no recording is running. `record start` begins one.".into(),
                     });
                 };
                 self.finish_recording(&*device, taping).await
@@ -331,7 +331,7 @@ impl Actor {
         let Some(done) = stopped? else {
             return Err(Error::Refused {
                 detail: format!(
-                    "the recording ended when the connection to the device did; {} holds the video up to then",
+                    "the recording ended when the connection to the device did. {} holds the video up to then.",
                     taping.path.display()
                 ),
             });
@@ -410,7 +410,7 @@ impl Actor {
     ) -> String {
         let began = tokio::time::Instant::now();
         let mut elsewhere = None;
-        let was = format!("; it was the app in front ({})", app.0);
+        let was = format!(". It was the app in front ({}).", app.0);
         let mut lost = false;
         while began.elapsed() < BACK_WITHIN {
             let read = device.foreground().await;
@@ -468,7 +468,7 @@ impl Actor {
         if p.net {
             let log = device.requests().ok_or(Error::Unsupported {
                 op: Op::Page,
-                reason: "this device's requests cannot be seen; on Android, those of a page in Chrome or in a debug build's web view can, and on the iOS Simulator those of an app launched with `net`",
+                reason: "this device's requests cannot be seen. On Android, those of a page in Chrome or a debug build's web view can be seen. On the iOS Simulator, those of an app launched with `net` can be seen.",
             })?;
             let now = Instant::now();
             let hidden = !p.paths && self.paths_hidden(s);
@@ -498,7 +498,7 @@ impl Actor {
                 let front = now.header.app.as_ref().map(|a| a.id.clone());
                 AppId(front.ok_or(Error::Unsupported {
                     op: Op::Logs,
-                    reason: "no app is in front; name one with `app`",
+                    reason: "no app is in front. Name one with `app`.",
                 })?)
             }
         };
@@ -526,7 +526,7 @@ impl Actor {
             return Ok(json!({
                 "app": app.0,
                 "output": format!(
-                    "no line of {total} from {}{whose} in the last {since} s matches \"{grep}\"; {widen}",
+                    "no line of {total} from {}{whose} in the last {since} s matches \"{grep}\". {widen}",
                     app.0
                 ),
                 "omitted": 0,
@@ -649,11 +649,11 @@ impl Actor {
                 return Err(Error::Refused {
                     detail: if near.is_empty() {
                         format!(
-                            "no settings screen has the key {name:?}; `find` lists screens as `screen <key>`"
+                            "no settings screen has the key {name:?}. `find` lists screens as `screen <key>`."
                         )
                     } else {
                         format!(
-                            "no settings screen has the key {name:?}; open one of: {}",
+                            "no settings screen has the key {name:?}. Open one of: {}.",
                             near.join(", ")
                         )
                     },
@@ -662,7 +662,7 @@ impl Actor {
             let screen = found.key.clone();
             let link = found.link.clone().ok_or_else(|| Error::Refused {
                 detail: format!(
-                    "the settings screen {screen} cannot be opened by key: it shows one item (an app, a SIM) the device must be told; `shell` with `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<id>` opens an app's page"
+                    "the settings screen {screen} cannot be opened by key. It shows one item, such as an app or a SIM, and the device must be told which one. Run `shell` with `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<id>` to open an app's page."
                 ),
             })?;
             let act = ActParams {
@@ -691,10 +691,10 @@ impl Actor {
                 .collect();
             Error::Refused {
                 detail: if close.is_empty() {
-                    format!("no setting has the key {key:?}; `find` with a word lists keys")
+                    format!("no setting has the key {key:?}. `find` with a word lists keys.")
                 } else {
                     format!(
-                        "no setting has the key {key:?}; closest: {}",
+                        "no setting has the key {key:?}. Closest: {}.",
                         close.join(", ")
                     )
                 },
@@ -864,7 +864,7 @@ impl Actor {
                     format!("phonedriver did not change {key} on this device, or any other setting")
                 } else {
                     format!(
-                        "phonedriver did not change {key} on this device; it changed {}",
+                        "phonedriver did not change {key} on this device. It changed {}.",
                         changed.join(", ")
                     )
                 },
@@ -1332,7 +1332,7 @@ impl Actor {
                 if b.w <= 0.0 || b.h <= 0.0 || right <= x || bottom <= y {
                     return Err(Error::Refused {
                         detail: format!(
-                            "@{r} is not on the screen, so there is no picture of it; scroll to it first"
+                            "@{r} is not on the screen, so there is no picture of it. Scroll to it first."
                         ),
                     });
                 }

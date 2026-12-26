@@ -194,7 +194,7 @@ fn placed(now: &Rendered, rows: &Rows, near: &Value, role: Role, name: &str) -> 
             Verdict::Healed {
                 index: *one,
                 why: format!(
-                    "{name} is gone; the {} now called {}{id} sits {between}, where it was",
+                    "{name} is gone. The {} now called {}{id} sits {between}, where it was.",
                     role.name(),
                     quote(&label)
                 ),
@@ -259,7 +259,7 @@ fn kept_by_id(
     }
     if fold(&label) != fold(own) && saved.contains(&fold(&label)) {
         return Some(Verdict::Refused(format!(
-            "{name} is gone, and the control carrying the id the step saved{shown} is now {}, which was on the screen the run was saved on, elsewhere: another control, not the one renamed",
+            "{name} is gone, and the control carrying the id the step saved{shown} is now {}. It was on the screen the run was saved on, elsewhere. It is another control, not the one renamed.",
             quote(&label)
         )));
     }
@@ -289,7 +289,7 @@ fn kept_by_id(
     Some(Verdict::Healed {
         index: *one,
         why: format!(
-            "{name} is gone; the {} now called {}{shown} carries the id the step saved, and the rest of its row reads as it read",
+            "{name} is gone. The {} now called {}{shown} carries the id the step saved, and the rest of its row reads as it read.",
             role.name(),
             quote(&label)
         ),

@@ -1588,6 +1588,6 @@
    "reply": "screenshot"
   }
  ],
- "unwrapped_tools": [],
+ "unwrapped_tools": ["snapshot"],
  "not_in_sdk": {}
 }

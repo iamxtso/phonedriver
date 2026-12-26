@@ -377,7 +377,7 @@ pub(super) fn unexpected_exit(step: &Value, reply: &Value) -> Option<String> {
         return Some("it ran past its time limit and was stopped".into());
     }
     let exit = reply["exit"].as_i64()?;
-    (exit != expected).then(|| format!("it exited {exit}; the step expects {expected}"))
+    (exit != expected).then(|| format!("it exited {exit}. The step expects {expected}."))
 }
 
 /// `Error::Interrupted`: the step may or may not have landed.

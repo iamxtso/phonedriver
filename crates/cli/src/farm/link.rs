@@ -213,7 +213,7 @@ impl Link {
         let name = &self.0.name;
         match self.state() {
             State::Down { why, .. } => format!(
-                "host {name} is down: {why}. phonedriver reconnects by itself; to see why ssh fails, run `ssh {}`, and `phonedriver farm status` shows each host",
+                "host {name} is down: {why}. phonedriver reconnects by itself. To see why ssh fails, run `ssh {}`. `phonedriver farm status` shows each host.",
                 self.0.dest
             ),
             State::Closed => format!("the link to {name} is closed: run `phonedriver farm up`"),
@@ -272,7 +272,7 @@ impl Link {
         .await
         .map_err(|_| {
             format!(
-                "{} did not answer within {} s; run `ssh {}` to see what it says",
+                "{} did not answer within {} s. Run `ssh {}` to see what it says.",
                 self.0.dest,
                 HELLO_WAIT.as_secs(),
                 self.0.dest
@@ -583,7 +583,7 @@ async fn ended(dest: &str, stderr: &Mutex<Vec<String>>, noise: &[String], name: 
         .filter(|l| !l.is_empty())
         .collect();
     if lines.is_empty() {
-        return format!("ssh to {dest} ended with no message; run `ssh {dest}` to see why");
+        return format!("ssh to {dest} ended with no message. Run `ssh {dest}` to see why.");
     }
     let last = &lines[lines.len().saturating_sub(2)..];
     format!("ssh to {dest} ended: {}", last.join(" | "))

@@ -79,11 +79,11 @@ const RUN_SHOWS: Duration = Duration::from_millis(1500);
 const FIELD_STILL: Duration = Duration::from_secs(2);
 
 pub(super) const SECRET_AS_KEYS: &str =
-    " (as keys: an app that came to the front meanwhile could have received some of the secret)";
+    " (as keys, an app that came to the front meanwhile could have received some of the secret)";
 
 pub(super) fn no_field_for_secret() -> Error {
     Error::Refused {
-        detail: "nothing was typed: on a Simulator a secret is set on its field, never sent as keys that an app coming up could receive, and no field was found to set it on; name it with into".into(),
+        detail: "nothing was typed. On a Simulator, a secret is set on its field and never sent as keys that an app coming up could receive. No field was found to set it on. Name it with `into`.".into(),
     }
 }
 
@@ -93,13 +93,13 @@ pub(super) const NO_FIELD_THERE: &str =
 pub(super) fn not_set(field: Ref, why: &str) -> Error {
     Error::Refused {
         detail: format!(
-            "nothing was typed: @{field} could not be set on the app's own field ({why}), and a secret sent as keys could reach an app that comes up meanwhile. Put it in a single-line or password field if the app has one. To type it into this one as keys: `phonedriver daemon stop`, then set PHONEDRIVER_SIM_SECRET_KEYS=1 where the daemon is started (an MCP client: the server's env), and keep other apps from coming to the front while it types"
+            "nothing was typed. @{field} could not be set on the app's own field ({why}), and a secret sent as keys could reach an app that comes up meanwhile. Put it in a single-line or password field if the app has one. To type it as keys, run `phonedriver daemon stop`, then start the daemon with PHONEDRIVER_SIM_SECRET_KEYS=1 set. In an MCP client, set it in the server's env. Keep other apps from coming to the front while it types."
         ),
     }
 }
 
 /// What a reply adds when the field should hold more than iOS reads back.
-pub(super) const REST_UNREAD: &str = "; iOS reads back only the first 512 characters of a field, so what lies past the first 512 is not checked";
+pub(super) const REST_UNREAD: &str = ". iOS reads back only the first 512 characters of a field, so it does not check what lies past the first 512.";
 
 /// Nothing can be added to a field whose value was cut; `whole` when the field would be written as one value, from
 /// what was read of it (decision D803).
@@ -125,7 +125,7 @@ pub(super) fn no_adding(field: Ref, whole: bool) -> Error {
 pub(super) fn may_replace(field: Ref) -> Error {
     Error::Refused {
         detail: format!(
-            "nothing was typed: the tap for it changed what @{field} holds, as Safari's closed address bar does, so all of it may be selected and the text would take its place, and its value cannot be set here. Give the whole text with `type --into` without `--append`"
+            "nothing was typed. The tap for it changed what @{field} holds, as Safari's closed address bar does, so all of it may be selected and the text would take its place. Its value cannot be set here. Give the whole text with `type --into` without `--append`."
         ),
     }
 }
@@ -133,14 +133,14 @@ pub(super) fn may_replace(field: Ref) -> Error {
 pub(super) fn no_erasing(field: Ref) -> Error {
     Error::Refused {
         detail: format!(
-            "nothing was erased or typed: iOS reads back only the first 512 characters of @{field}, which holds that many or more, and this device empties a field with one backspace for each character read, which would leave the rest. Select all it holds (hold the field, `Select All`), then `type` with no target"
+            "nothing was erased or typed. iOS reads back only the first 512 characters of @{field}, which holds that many or more. This device empties a field with one backspace for each character read, which would leave the rest. Select all it holds by holding the field and choosing `Select All`, then run `type` with no target."
         ),
     }
 }
 
 pub(super) fn too_long_for_runs() -> Error {
     Error::Refused {
-        detail: "nothing was typed: the field would hold more than the 512 characters iOS reads back, and on a Simulator long text goes in short runs that each wait for the field to show the one before. `--mode paste` sends it in one piece without waiting (an app that came to the front meanwhile could receive part of it), and what lies past the first 512 is then not checked".into(),
+        detail: "nothing was typed. The field would hold more than the 512 characters iOS reads back, and on a Simulator long text goes in short runs that each wait for the field to show the one before. `--mode paste` sends it in one piece without waiting, but an app that came to the front meanwhile could receive part of it. What lies past the first 512 is then not checked.".into(),
     }
 }
 
@@ -280,7 +280,7 @@ impl Actor {
                     front.map_or_else(String::new, |other| format!(" ({other} came to the front)"));
                 return Err(Error::Refused {
                     detail: format!(
-                        "@{field} did not show the {chars} characters just sent{came}, so the rest was not typed: {sent} of {total} characters were sent. If another app came up while they went, at most those {chars} reached it; a field that changes or cuts what is typed into it stops here too"
+                        "@{field} did not show the {chars} characters just sent{came}, so the rest was not typed. {sent} of {total} characters were sent. If another app came up while they went, at most those {chars} reached it. A field that changes or cuts what is typed into it stops here too."
                     ),
                 });
             }
@@ -340,10 +340,10 @@ impl Actor {
     ) -> Result<ActionResult, Error> {
         let id = self.id.clone();
         let ended = |why: String| Error::Interrupted {
-            detail: format!("the connection to {id} dropped while typing ({lost}): {why}"),
+            detail: format!("the connection to {id} dropped while typing ({lost}). {why}"),
         };
         crate::daemon::progress::say(format!(
-            "the connection to {id} dropped while typing ({lost}); reading the field once it is back"
+            "the connection to {id} dropped while typing ({lost}). Reading the field once it is back."
         ));
         let typing = self.typing.take();
         let display = self.live.take().map_or(DisplayMode::Main, |l| l.display);
@@ -391,7 +391,7 @@ impl Actor {
                 .map(|i| &now.elements[i])
             else {
                 return Ok(Err(
-                    "no field can be read back, so nothing more was sent; check what the screen shows".into(),
+                    "no field can be read back, so nothing more was sent. Check what the screen shows.".into(),
                 ));
             };
             let shows = field.value.clone().unwrap_or_default();
@@ -404,7 +404,7 @@ impl Actor {
                     && shows.chars().all(|c| c == '\u{2022}');
                 if !landed {
                     return Ok(Err(
-                        "a password or secret is never typed again, and the field does not show one dot for each character in a field that was empty, so check it before you go on".into(),
+                        "a password or secret is never typed again. The field does not show one dot for each character in a field that was empty, so check it before you go on.".into(),
                     ));
                 }
             } else if shows != wants {
@@ -451,7 +451,7 @@ impl Actor {
     async fn once_more(&mut self, s: &mut Session, p: ActParams) -> Result<ActionResult, Error> {
         let mut done = Box::pin(self.act_now(s, p)).await?;
         done.summary
-            .push_str(" · the connection dropped before the text landed; typed once more");
+            .push_str(" · the connection dropped before the text landed. Typed once more.");
         Ok(done)
     }
 }

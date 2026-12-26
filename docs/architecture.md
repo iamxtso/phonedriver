@@ -7,7 +7,7 @@ phonedriver lets an AI agent see and operate a real or virtual phone or tablet: 
 The design starts here. Everything below exists to make this loop fast, exact, and hard to misuse.
 
 ```console
-$ phonedriver layout
+$ phonedriver snapshot
 device android:emulator-5554 · Pixel 9 · Android 17 · 412x915pt · portrait
 app com.android.settings (Settings)
 @e1 searchbox "Search settings"
@@ -533,7 +533,8 @@ phonedriver start [--yes]                    from nothing to a phone that answer
 phonedriver devices [--clear-default]        list devices, tier, capabilities, leases
 phonedriver checkpoint save <name> [--app A]   save one app's data (the app in front by default); `checkpoint list`, `checkpoint rm <name>` (D160)
 phonedriver checkpoint rewind <name>           put the saved data back, start the app on its first screen and print it (D160)
-phonedriver layout [--flat] [--full] [--no-idle] [-o PATH]
+phonedriver snapshot [--diff] [--interactive] [--within @ref] [--max-lines N]
+phonedriver layout [--flat] [--full]
 phonedriver screen capture [-a|--annotate] [-o PATH] [--debug] [tuning flags]
 phonedriver screen resolve --screenshot PATH --string TEXT
 phonedriver find <text> [--role R]           refs matching text
@@ -637,9 +638,9 @@ Text targets resolve by: exact label, then the same label in any case and spacin
 
 Tool calls and tool listings share one MCP state per process. Before reusing a daemon connection, the client checks for closure without writing. Unix checks the buffered reader once. Windows retains the bounded 1 ms wait. A detected closure starts a fresh connection before dispatch. Losing a response never causes the MCP bridge to resend the request (D984, D1333).
 
-`phonedriver mcp` on stdio exposes exactly two tools, `layout` and `screen` (`daemon::mcp`). `layout` calls the daemon's `layout` RPC and returns its JSON text; `screen` captures through the daemon's `screen` RPC (which uses `Device::screenshot(Quality(100))` and `phonedriver-vision` for annotation), writes the PNG to the requested output, and resolves `#N` labels in strings from annotated screenshots. Both take the optional `device`; the old MCP tool router, approval guard, expose/lean/compact profiles and tool hints were removed.
+`phonedriver mcp` on stdio exposes three tools, `snapshot`, `layout` and `screen` (`daemon::mcp`). `snapshot` calls the daemon's `snapshot` RPC and returns its compact text with `@eN` refs; `layout` calls the daemon's `layout` RPC and returns its JSON text; `screen` captures through the daemon's `screen` RPC (which uses `Device::screenshot(Quality(100))` and `phonedriver-vision` for annotation), writes the PNG to the requested output, and resolves `#N` labels in strings from annotated screenshots. All three take the optional `device`; the old MCP tool router, approval guard, expose/lean/compact profiles and tool hints were removed.
 
-The server instructions and `SKILL.md` cover how to use the tools together. Tool descriptions and argument docs cover individual calls. The server exposes only `layout` and `screen`; the old tool table, hints and profiles were removed.
+The server instructions and `SKILL.md` cover how to use the tools together. Tool descriptions and argument docs cover individual calls. The server exposes only `snapshot`, `layout` and `screen`; the old tool table, hints and profiles were removed.
 
 
 

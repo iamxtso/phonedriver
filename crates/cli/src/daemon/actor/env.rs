@@ -116,7 +116,7 @@ impl Actor {
                         .map_err(|detail| Error::Transport { detail })?
                         .is_some_and(|r| !r.scoped) =>
             {
-                json!({"state": "pinned", "line": "env: that pin is a person's; left as it is"})
+                json!({"state": "pinned", "line": "env: that pin is a person's. Left as it is."})
             }
             Some(EnvAction::Restore) => self.env_restore(&device, &store).await?,
         };
@@ -154,7 +154,7 @@ impl Actor {
         }
         let done = self.env_restore(device, store).await?;
         Ok(Some(format!(
-            "env: a replay that ended left {} pinned; {}",
+            "env: a replay that ended left {} pinned. {}",
             said(&record.pins),
             done["line"].as_str().unwrap_or_default()
         )))
@@ -224,7 +224,7 @@ impl Actor {
             && (p.scoped || r.scoped)
         {
             return Err(refused(format!(
-                "env is pinned already ({}); an `env` restore request puts it back first, or replay with `--no-env`",
+                "env is pinned already ({}). Run an `env` restore request to put it back first, or replay with `--no-env`.",
                 said(&r.pins)
             )));
         }
@@ -284,7 +284,7 @@ impl Actor {
                         .to_string();
                     self.env_unpin(device, store, &mut record, &added).await;
                     return Err(refused(format!(
-                        "{key}={want}: the device says {got} after the write; nothing from this call is pinned"
+                        "{key}={want}: the device says {got} after the write. Nothing from this call is pinned."
                     )));
                 }
             }
@@ -379,7 +379,7 @@ impl Actor {
         match sets.iter().find(|(k, w)| !kept(k, w, &after)) {
             Some((key, want)) => Err(Error::Transport {
                 detail: format!(
-                    "env: {key}={} did not come back after `demo {}`; an `env` restore request puts everything back",
+                    "env: {key}={} did not come back after `demo {}`. Run an `env` restore request to put everything back.",
                     env::shown(want),
                     if on { "on" } else { "off" }
                 ),
@@ -430,7 +430,7 @@ impl Actor {
         let stored = |detail| Error::Transport { detail };
         let Some(mut record) = envlock::read(&self.home, store).map_err(stored)? else {
             return Ok(
-                json!({"state": "free", "line": "env: nothing pinned; nothing to put back"}),
+                json!({"state": "free", "line": "env: nothing pinned. Nothing to put back."}),
             );
         };
         let mut parts: Vec<String> = Vec::new();
@@ -466,7 +466,7 @@ impl Actor {
             envlock::write(&self.home, store, Some(&record)).map_err(stored)?;
             Err(Error::Transport {
                 detail: format!(
-                    "env: {}; those stay pinned, and an `env` restore request tries again",
+                    "env: {}. Those stay pinned, and an `env` restore request tries again.",
                     failed.join("; ")
                 ),
             })

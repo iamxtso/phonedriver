@@ -11,7 +11,7 @@ pub(super) async fn scenes_verb(
     let act = |action: Value| act_params(g, action);
     match verb {
         Verb::Save(SaveVerb { file, .. }) if blank_name(&file) => Err(Failure::Local(
-            "save needs a file name and this one is blank; nothing was saved".into(),
+            "save needs a file name, and this one is blank. Nothing was saved.".into(),
         )),
         Verb::Save(SaveVerb { file, people }) if !people.is_empty() => {
             save_scene(client, &with, &file, &people, g).await
@@ -82,7 +82,7 @@ pub(super) async fn scenes_verb(
                 .find(|(name, _)| people.iter().all(|(known, _)| known != name))
             {
                 return Err(Failure::Local(format!(
-                    "no step ran and no profile was made: `--profile {name}` is for a person of a scene, and no `--as {name}=<device>` binds {name}"
+                    "no step ran and no profile was made. `--profile {name}` is for a person in a scene, and no `--as {name}=<device>` binds {name}."
                 )));
             }
             if !persona.is_empty() {
@@ -97,7 +97,7 @@ pub(super) async fn scenes_verb(
                     || !invariants.is_empty()
                 {
                     return Err(Failure::Local(
-                        "`--persona` replays the whole file once for each persona: it takes `--var` and nothing else of `replay`'s options".into(),
+                        "`--persona` replays the whole file once for each persona. It takes `--var` and no other `replay` option.".into(),
                     ));
                 }
                 return crate::matrix::run(
@@ -116,7 +116,7 @@ pub(super) async fn scenes_verb(
                 && std::env::var("PHONEDRIVER_DEVICE").ok() != g.device
             {
                 return Err(Failure::Local(
-                    "`--as` gives each person of the scene a device: leave out `--device`".into(),
+                    "`--as` gives each person in the scene a device. Leave out `--device`.".into(),
                 ));
             }
             let mut run = Replay::read(&steps_file(&file), from, vars)?;
@@ -136,7 +136,7 @@ pub(super) async fn scenes_verb(
                     .to_string();
                 if crate::chaos::Platform::of(&id).is_none() {
                     return Err(Failure::Local(
-                        "--chaos shakes an Android emulator or an iOS Simulator: a phone is its owner's. Environment pins and `replay` run on both".into(),
+                        "--chaos works on an Android emulator or an iOS Simulator. A phone belongs to its owner. Environment pins and `replay` work on both.".into(),
                     ));
                 }
                 run.chaos = Some(crate::chaos::parse(spec).map_err(Failure::Local)?);
@@ -193,7 +193,7 @@ pub(super) async fn scenes_verb(
             let mut d = client.call("why", with(json!({}))).await?;
             if d["calls"].as_array().is_none_or(Vec::is_empty) {
                 return Err(Failure::Local(format!(
-                    "{} has no recorded activity yet: `bug` reports the calls the daemon kept since it took the device up, and a restarted daemon starts with none. Make a call on the device, such as `phonedriver layout`, or name another with `--device`",
+                    "{} has no recorded activity yet. `bug` reports the calls the daemon kept since it took the device. A restarted daemon starts with none. Make a call on the device, such as `phonedriver snapshot`, or name another device with `--device`.",
                     d["device"].as_str().unwrap_or("the device")
                 )));
             }
@@ -203,7 +203,7 @@ pub(super) async fn scenes_verb(
                     (Some(format!("video {} ({took})", path.display())), None)
                 }
                 (Some(path), Some(Err(why))) => {
-                    let why = format!("no {} was written: {why}", path.display());
+                    let why = format!("phonedriver did not write {}: {why}", path.display());
                     (Some(why.clone()), Some(why))
                 }
                 _ => (None, None),
@@ -246,7 +246,7 @@ pub(super) async fn scenes_verb(
             let page = match text {
                 true => output.unwrap_or_else(|| crate::why::default_name(now).into()),
                 false => crate::bug::page_path(output, now)
-                    .map_err(|e| Failure::Local(format!("cannot write the report: {e}")))?,
+                    .map_err(|e| Failure::Local(format!("cannot write the bug report: {e}")))?,
             };
             let file = kept.map(|_| page.with_extension("steps"));
             if let Some(file) = &file {
@@ -310,7 +310,7 @@ fn video_name(path: &std::path::Path) -> Result<(), String> {
     match raw_stream(path) {
         Some(_) => Ok(()),
         None => Err(format!(
-            "--video writes a .mp4 or a .h264 file, and {} is neither",
+            "--video writes a .mp4 or a .h264 file. {} is neither.",
             path.display()
         )),
     }
@@ -333,7 +333,7 @@ fn save_video(path: &std::path::Path, video: &Value) -> Result<String, String> {
     };
     let units: Vec<&Value> = video["units"].as_array().into_iter().flatten().collect();
     if units.is_empty() {
-        return Err("no video was kept for this device".into());
+        return Err("phonedriver kept no video for this device.".into());
     }
     let config = bytes(&video["config"]);
     let at = |u: &Value| u["t"].as_u64().unwrap_or(0);
@@ -360,7 +360,7 @@ fn save_video(path: &std::path::Path, video: &Value) -> Result<String, String> {
             let picture = decoder.decode(&unit).ok().flatten()?;
             Some((picture.width, picture.height))
         })
-        .ok_or("the video's size cannot be read from it: write it as .h264 instead")?;
+        .ok_or("the video's size cannot be read from it. Write it as .h264 instead.")?;
     let mut recording = Recording::create(path, width, height).map_err(cannot)?;
     let unit = |u: &Value, config: bool, data: Vec<u8>| AccessUnit {
         pts_us: u["pts"].as_u64().unwrap_or(0),

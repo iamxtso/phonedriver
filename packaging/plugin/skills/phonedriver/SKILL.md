@@ -5,7 +5,7 @@ description: "Use when the task needs a phone, tablet, iPhone, iPad, Android dev
 
 # phonedriver
 
-MCP exposes `layout` and `screen`; actions run through `phonedriver <verb>`. `--help`, server instructions and error hints hold parameters. This file holds task judgment.
+On the command line, `phonedriver snapshot` reads the screen as compact `@eN` text; `phonedriver layout` returns machine JSON. MCP exposes `snapshot`, `layout` and `screen`; actions run through `phonedriver <verb>`. `--help`, server instructions and error hints hold parameters. This file holds task judgment.
 
 ## Fewer calls
 
@@ -16,7 +16,7 @@ MCP exposes `layout` and `screen`; actions run through `phonedriver <verb>`. `--
 
 ## Reading the screen
 
-- Android coordinates are physical pixels; iOS coordinates are points. `layout`, `screen capture`, `screen resolve` and `tap x,y` share that space.
+- Android coordinates are physical pixels; iOS coordinates are points. `snapshot` `@eN` refs, `layout`, `screen capture`, `screen resolve` and `tap x,y` share that space.
 - Text targets match a whole label or whole words of a short one. A row and its switch can share a label: tap the switch.
 - `[free @e15]` in web text is a link. Quote `#id` targets in a shell.
 - `alert <package>: "<question>"` is a system dialog. `under-keyboard` lines sit behind the keyboard; `tap` hides it first.

@@ -253,7 +253,7 @@ pub fn file(
         ));
     }
     Err(match listed(folder, app) {
-        Some(line) => format!("{shown} has no path {name}; {line}"),
+        Some(line) => format!("{shown} has no path {name}. {line}"),
         None => format!(
             "{shown} has no path {name}, and no other: a run saved as {DIR}/{app}/<name>.steps is one"
         ),

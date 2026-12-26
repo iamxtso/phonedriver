@@ -116,7 +116,7 @@ pub fn tidy(stdout: &str, stderr: &str, grep: Option<&str>, head: usize) -> Tidy
     let mut text = all.join("\n");
     if omitted > 0 {
         text.push_str(&format!(
-            "\n… {omitted} more lines (narrow it with grep, or set head to 0 for all)"
+            "\n… {omitted} more lines. Narrow it with grep, or set head to 0 for all."
         ));
     }
     if let Some(n) = note {

@@ -787,7 +787,7 @@ async fn a_cut_batch_does_not_repeat_a_secret_its_steps_typed() {
         serde_json::to_string(&cut.data).unwrap()
     );
     assert!(
-        said.contains("step 2 (wait)") && said.contains("ran: 1."),
+        said.contains("step 2 (wait)") && said.contains("Ran: 1."),
         "{said}"
     );
     assert!(!said.contains(SECRET), "{said}");

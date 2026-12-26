@@ -69,24 +69,24 @@ fn block<'a>(file: &str, step: &'a Value, line: usize) -> Result<Option<&'a [Val
         .ok_or_else(|| at(format!("\"{TOGETHER}\" is a list of steps, not {block}")))?;
     if steps.is_empty() {
         return Err(at(
-            "this together block is empty: give it the steps to run at once".into(),
+            "this together block is empty. Give it the steps to run at once.".into(),
         ));
     }
     let mut seen: Vec<&str> = Vec::new();
     for inner in steps {
         if inner.get(TOGETHER).is_some() {
-            return Err(at("a together block holds steps, not another block".into()));
+            return Err(at("a together block holds steps, not another block.".into()));
         }
         within(file, inner, line)?;
         if let Some(what) = inner["manual"].as_str() {
             return Err(at(format!(
-                "this together block holds a step done by hand ({what}): give it a line of its own"
+                "this together block holds a step done by hand ({what}). Give it a line of its own."
             )));
         }
         let method = inner["method"].as_str().unwrap_or_default();
         if !AT_ONCE.contains(&method) {
             return Err(at(format!(
-                "a together block runs {} steps, and this one has {}: give that step a line of its own",
+                "a together block runs {} steps, and this one has {}. Give that step a line of its own.",
                 AT_ONCE.join(", "),
                 match method {
                     "" => "a step with no method".to_string(),
@@ -97,12 +97,12 @@ fn block<'a>(file: &str, step: &'a Value, line: usize) -> Result<Option<&'a [Val
         match inner[WHO].as_str().filter(|n| is_name(n)) {
             None => {
                 return Err(at(format!(
-                    "a step of this together block names nobody: each says who does it, as \"{WHO}\": \"alice\""
+                    "a step of this together block names nobody. Each step says who does it, as \"{WHO}\": \"alice\"."
                 )));
             }
             Some(name) if seen.contains(&name) => {
                 return Err(at(format!(
-                    "{name} has two steps in one together block: a person does one thing at a time, so give each person one step"
+                    "{name} has two steps in one together block. A person does one thing at a time, so give each person one step."
                 )));
             }
             Some(name) => seen.push(name),
@@ -117,13 +117,13 @@ fn within(file: &str, step: &Value, line: usize) -> Result<(), String> {
     };
     if ms.as_u64().is_none_or(|ms| ms == 0) {
         return Err(format!(
-            "line {line} of {file}: \"{WITHIN}\" is a number of milliseconds from 1, not {ms}"
+            "line {line} of {file}: \"{WITHIN}\" is a number of milliseconds from 1, not {ms}."
         ));
     }
     match step["method"].as_str() {
         Some("wait" | "check" | "assert") => Ok(()),
         _ => Err(format!(
-            "line {line} of {file}: \"{WITHIN}\" bounds a wait, a check or an assert, and this step is none of them"
+            "line {line} of {file}: \"{WITHIN}\" bounds a wait, a check or an assert. This step is none of them."
         )),
     }
 }
@@ -158,12 +158,12 @@ pub(crate) fn names(file: &str, steps: &[Value], lines: &[usize]) -> Result<Vec<
             Some(_) => {}
             None if step.get(WHO).is_none() => {
                 return Err(format!(
-                    "line {line} of {file} names nobody: in a scene every step says who does it, as \"{WHO}\": \"alice\""
+                    "line {line} of {file} names nobody. In a scene every step says who does it, as \"{WHO}\": \"alice\"."
                 ));
             }
             None => {
                 return Err(format!(
-                    "line {line} of {file} has \"{WHO}\": {}, which is not a name: use letters, digits, `_` or `-`",
+                    "line {line} of {file} has \"{WHO}\": {}, which is not a name. Use letters, digits, `_` or `-`.",
                     step[WHO]
                 ));
             }
@@ -288,7 +288,7 @@ pub(crate) async fn bind(
         };
         if let Some((other, _)) = devices.iter().find(|(_, d)| **d == id) {
             return Err(refused(&format!(
-                "{other} and {name} are both on {}: a scene needs a device for each",
+                "{other} and {name} are both on {}. A scene needs a device for each person.",
                 id.as_str().unwrap_or(given)
             )));
         }
@@ -301,7 +301,7 @@ pub(crate) async fn bind(
         .collect();
     if !unbound.is_empty() {
         return Err(refused(&format!(
-            "{file} has steps for {} and no `--as` gives {} a device",
+            "{file} has steps for {}, and no `--as` gives {} a device.",
             and(&unbound),
             if unbound.len() == 1 { "it" } else { "them" }
         )));
@@ -342,7 +342,7 @@ pub(crate) fn name_screens(steps: &mut [Value], cast: &Cast) {
             }
             None => {
                 let who = step[WHO].clone();
-                *step = json!({"manual": format!("a screenshot of {device}, which is not one of this scene's devices, was put in front of the camera here: do it again with `sensor camera show --from <device>`"), WHO: who});
+                *step = json!({"manual": format!("a screenshot of {device}, which is not one of this scene's devices, was put in front of the camera here. Do it again with `sensor camera show --from <device>`."), WHO: who});
             }
         }
     }

@@ -23,6 +23,7 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Skill
         | Verb::Version => None,
         Verb::Checkpoint(..)
+        | Verb::Snapshot(..)
         | Verb::Layout(..)
         | Verb::Screen(..)
         | Verb::Tap(..)
@@ -285,10 +286,10 @@ pub(super) fn secret_text(verb: &Verb) -> Result<Option<String>, String> {
     };
     match (secret, text) {
         (true, Some(_)) => Err(
-            "with --secret the text must come from stdin or PHONEDRIVER_SECRET, not from the command line (arguments show in `ps` and shell history)\nexample: echo -n \"$PW\" | phonedriver type --secret --into @e3".into(),
+            "with --secret the text must come from stdin or PHONEDRIVER_SECRET, not from the command line. Arguments show in `ps` and shell history.\nExample: echo -n \"$PW\" | phonedriver type --secret --into @e3".into(),
         ),
-        (false, None) if matches!(verb, Verb::Shell(..)) => Err("shell needs a command\nexample: phonedriver shell \"cmd uimode night yes\"".into()),
-        (false, None) => Err("type needs the text to type\nexample: phonedriver type \"hello\" --into @e3".into()),
+        (false, None) if matches!(verb, Verb::Shell(..)) => Err("shell needs a command\nExample: phonedriver shell \"cmd uimode night yes\"".into()),
+        (false, None) => Err("type needs the text to type\nExample: phonedriver type \"hello\" --into @e3".into()),
         (true, None) => read_secret().map(Some),
         (false, Some(_)) => Ok(None),
     }
@@ -314,7 +315,7 @@ pub(super) fn secret_of(text: &str) -> Result<String, String> {
         .or_else(|| text.strip_suffix('\n'))
         .unwrap_or(text);
     if secret.is_empty() {
-        return Err("the secret is empty: stdin gave nothing and PHONEDRIVER_SECRET is empty or not set; nothing was typed\nexample: echo -n \"$PW\" | phonedriver type --secret --into @e3".into());
+        return Err("the secret is empty: stdin gave nothing and PHONEDRIVER_SECRET is empty or not set. Nothing was typed.\nExample: echo -n \"$PW\" | phonedriver type --secret --into @e3".into());
     }
     Ok(secret.to_string())
 }

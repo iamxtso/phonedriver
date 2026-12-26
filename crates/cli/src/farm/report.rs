@@ -234,7 +234,7 @@ pub fn status() -> ExitCode {
     };
     rt.block_on(Box::pin(async {
         let Ok(mut client) = running().await else {
-            println!("the farm is not up: no daemon is running; run `phonedriver farm up`");
+            println!("the farm is not up: no daemon is running. Run `phonedriver farm up`.");
             return ExitCode::from(1);
         };
         match client.call("farm_status", json!({})).await {
@@ -247,7 +247,7 @@ pub fn status() -> ExitCode {
                     ExitCode::from(u8::from(!all_up))
                 }
                 None => {
-                    println!("the farm is not up; run `phonedriver farm up`");
+                    println!("the farm is not up. Run `phonedriver farm up`.");
                     ExitCode::from(1)
                 }
             },

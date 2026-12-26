@@ -55,7 +55,7 @@ impl Actor {
                 .await?
                 .map(|front| front.0)
                 .ok_or_else(|| Error::Refused {
-                    detail: "no app is in front to save; name one with `app`".into(),
+                    detail: "No app is in front to save. Name one with `app`.".into(),
                 })?,
         };
         let app = self.app_for_data(&query).await?;
@@ -119,12 +119,12 @@ impl Actor {
                 return Err(Error::Refused {
                     detail: if saved.is_empty() {
                         format!(
-                            "no checkpoint named \"{name}\" on {}; none is saved",
+                            "No checkpoint named \"{name}\" is on {}. None is saved.",
                             self.id
                         )
                     } else {
                         format!(
-                            "no checkpoint named \"{name}\" on {}; saved: {}",
+                            "No checkpoint named \"{name}\" is on {}. Saved: {}.",
                             self.id,
                             saved.join(", ")
                         )

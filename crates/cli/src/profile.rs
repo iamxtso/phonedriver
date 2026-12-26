@@ -28,7 +28,7 @@ pub(crate) fn ended(reply: &Value) -> (Vec<String>, Vec<String>) {
                 None => format!("a profile may be left on {device}"),
             };
             format!(
-                "{who}: {}; remove the profile with a `profile` rm request for {device}",
+                "{who}. {} Remove the profile with a `profile` rm request for {device}.",
                 p["error"].as_str().unwrap_or_default()
             )
         })
@@ -38,7 +38,8 @@ pub(crate) fn ended(reply: &Value) -> (Vec<String>, Vec<String>) {
 
 /// `--profile bob=com.example.chat,com.example.pay`.
 pub(crate) fn parse(text: &str) -> Result<(String, Vec<String>), String> {
-    let wrong = || "expected NAME=PACKAGE[,PACKAGE], NAME being a person `--as` binds".to_string();
+    let wrong =
+        || "expected NAME=PACKAGE[,PACKAGE]. NAME must be a person that `--as` binds.".to_string();
     let (name, apps) = text.split_once('=').ok_or_else(wrong)?;
     let apps: Vec<String> = apps
         .split(',')
@@ -125,7 +126,7 @@ impl ForARun {
             match client.call("profile", params).await {
                 Ok(_) => removed.push(format!("removed Android user {} of {}", made.user, made.name)),
                 Err(e) => left.push(format!(
-                    "Android user {} of {} is still on the device: {}; remove it with a `profile` rm request for {}",
+                    "Android user {} of {} is still on the device. {} Remove it with a `profile` rm request for {}.",
                     made.user,
                     made.name,
                     e.message(),

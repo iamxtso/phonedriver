@@ -23,7 +23,7 @@ impl Actor {
                 let front = now.header.app.as_ref().map(|a| a.id.clone());
                 front.map(AppId).ok_or(Error::Unsupported {
                     op,
-                    reason: "no app is in front; name one",
+                    reason: "no app is in front. Name one.",
                 })
             }
         }
@@ -137,7 +137,7 @@ impl Actor {
                 let idle = Duration::from_secs(idle.unwrap_or(IDLE_S).min(MAX_IDLE_S));
                 device.button(Button::Home).await?;
                 crate::daemon::progress::say(format!(
-                    "{} is in the background; reading its counters again in {} s",
+                    "{} is in the background. Reading its counters again in {} s.",
                     app.0,
                     idle.as_secs()
                 ));
@@ -195,7 +195,7 @@ impl Actor {
                 if crate::daemon::progress::client_gone() {
                     return Err(Error::Refused {
                         detail: format!(
-                            "the client went away; the fuzzer stopped after {sent} inputs"
+                            "the client went away. The fuzzer stopped after {sent} inputs."
                         ),
                     });
                 }
@@ -219,7 +219,7 @@ impl Actor {
                 if crash.is_none() && gone && !waited && !never_came {
                     waited = true;
                     crate::daemon::progress::say(format!(
-                        "{} ended; waiting up to {} s for its crash report",
+                        "{} ended. Waiting up to {} s for its crash report.",
                         app.0,
                         late.as_secs()
                     ));

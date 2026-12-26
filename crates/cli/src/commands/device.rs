@@ -58,15 +58,14 @@ pub(super) async fn device_verb(
                 ("save" | "rewind" | "rm", Some(name)) => (action.as_str(), Some(name)),
                 _ => {
                     return Err(Failure::Local(
-                        "checkpoint takes `save <name>`, `rewind <name>`, `list`, or `rm <name>`"
+                        "Use `checkpoint save <name>`, `checkpoint rewind <name>`, `checkpoint list`, or `checkpoint rm <name>`."
                             .into(),
                     ));
                 }
             };
             if action == "rewind" && app.is_some() {
                 return Err(Failure::Local(
-                    "`checkpoint rewind` puts back what the checkpoint holds: leave `--app` out"
-                        .into(),
+                    "`checkpoint rewind` restores the checkpoint, so leave `--app` out".into(),
                 ));
             }
             let r = client
@@ -97,7 +96,7 @@ pub(super) async fn device_verb(
                 && let Some(flag) = fps.map(|_| "--fps").or(ripples.then_some("--ripples"))
             {
                 return Err(Failure::Local(format!(
-                    "`record stop` takes no `{flag}`: say it at `record start`"
+                    "`record stop` does not take `{flag}`. Set it at `record start`."
                 )));
             }
             if let Some(fps) = fps {
@@ -109,7 +108,7 @@ pub(super) async fn device_verb(
             if let Some(out) = output {
                 if action == "stop" {
                     return Err(Failure::Local(
-                        "`record stop` takes no file: the recording goes where `record start` said"
+                        "`record stop` does not take a file. The recording goes where `record start` said."
                             .into(),
                     ));
                 }
@@ -141,7 +140,7 @@ pub(super) async fn device_verb(
                 ("get", _) => return Err(Failure::Local("setting get takes one key".into())),
                 ("set", _) => {
                     return Err(Failure::Local(
-                        "setting set takes keys, each followed by its value\nexample: phonedriver setting set dark_ui_mode/dark_ui_activated true".into(),
+                        "setting set takes key and value pairs\nExample: phonedriver setting set dark_ui_mode/dark_ui_activated true".into(),
                     ));
                 }
                 _ => return Err(Failure::Local("setting open takes one screen key".into())),
@@ -174,13 +173,13 @@ pub(super) async fn device_verb(
                 "released".to_string()
             } else {
                 format!(
-                    "released\nsettings phonedriver changed and has not put back: {}\n`setting restore` writes them back; leave them when the change was the task",
+                    "released\nsettings phonedriver changed and has not put back: {}\n`setting restore` writes them back. Leave them when the change was the task",
                     left.join(", ")
                 )
             };
             if let Some(path) = r["recording_ended"]["path"].as_str() {
                 text.push_str(&format!(
-                    "\nthe recording ended with the release and is saved to {path}; `record stop` prints its details"
+                    "\nthe recording ended with the release and is saved to {path}. `record stop` prints its details"
                 ));
             }
             let (removed, left) = crate::profile::ended(&r);
@@ -239,13 +238,13 @@ pub(super) fn with_default_device(
             -32001,
             format!("device {id} is not connected"),
             json!({"code_name": "no_device",
-                   "hint": "`phonedriver devices` with no `--device` lists what is connected."}),
+                   "hint": "`phonedriver devices` without `--device` lists the connected devices."}),
         ))),
         None => Ok(table),
     }
 }
 
-pub(super) const NO_DEVICES: &str = "no devices\nhint: Connect a device or start an emulator; `phonedriver doctor` says what is missing.";
+pub(super) const NO_DEVICES: &str = "no devices\nhint: Connect a device or start an emulator. `phonedriver doctor` says what is missing.";
 
 pub(super) fn off_devices(boot: &Value) -> Vec<phonedriver_core::error::DeviceSummary> {
     serde_json::from_value(boot["off"].clone()).unwrap_or_default()
@@ -256,7 +255,7 @@ pub(super) fn no_devices(boot: &Value) -> String {
     match off_devices(boot).as_slice() {
         [] => NO_DEVICES.into(),
         off => format!(
-            "no devices\ncan be started: {}\nhint: Start one in Xcode or Android Studio, then run `phonedriver devices`.",
+            "no devices\ncan be started: {}\nhint: Start one in Xcode or Android Studio. Then run `phonedriver devices`.",
             phonedriver_core::error::can_be_started(off)
         ),
     }
@@ -389,7 +388,7 @@ pub(crate) fn show_shell(result: &Value, json: bool) -> Result<String, Failure> 
             .trim_start_matches(" · ");
         let seen: Vec<&str> = seen
             .lines()
-            .filter(|l| !l.starts_with("hint: nothing changed;"))
+            .filter(|l| !l.starts_with("hint: nothing changed."))
             .collect();
         out.push_str("\nscreen: ");
         out.push_str(&seen.join("\n"));
@@ -398,4 +397,4 @@ pub(crate) fn show_shell(result: &Value, json: bool) -> Result<String, Failure> 
 }
 
 /// The last line of a reply whose screen gives nothing to act on. The MCP server attaches the picture in its place.
-pub(crate) const EMPTY_SCREEN: &str = "hint: this screen gives no element list; `phonedriver screen capture` shows it, and `tap x,y` taps a point on the picture";
+pub(crate) const EMPTY_SCREEN: &str = "hint: this screen gives no element list. `phonedriver screen capture` shows it, and `tap x,y` taps a point on the picture.";

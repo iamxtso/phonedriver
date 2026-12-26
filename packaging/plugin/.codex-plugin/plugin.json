@@ -1,7 +1,7 @@
 {
   "name": "phonedriver",
   "version": "0.2.1",
-  "description": "Lets an agent see and operate Android phones and iPhones: layout trees, annotated screen capture, and touch, type, wait and replay actions. Bundles the phonedriver MCP server (layout and screen) and its skill.",
+  "description": "Lets an agent see and operate Android phones and iPhones: layout trees, annotated screen capture, and touch, type, wait and replay actions. Bundles the phonedriver MCP server (snapshot, layout and screen) and its skill.",
   "author": {
     "name": "Hridya Agrawal",
     "url": "https://github.com/hridaya423"
@@ -25,7 +25,7 @@
   "interface": {
     "displayName": "phonedriver",
     "shortDescription": "Let your agent use a phone",
-    "longDescription": "phonedriver lets an agent see and operate Android phones, Android emulators, the iOS Simulator and iPhones. It exposes layout (the screen tree as JSON) and screen (screen capture, annotated visual labels and #N to tap resolution) over MCP, plus the full CLI. No execution gates. It sends no telemetry.",
+    "longDescription": "phonedriver lets an agent see and operate Android phones, Android emulators, the iOS Simulator and iPhones. It exposes snapshot (compact screen text with refs), layout (the screen tree as JSON) and screen (screen capture, annotated visual labels and #N to tap resolution) over MCP, plus the full CLI. No execution gates. It sends no telemetry.",
     "developerName": "Hridya Agrawal",
     "category": "Developer Tools",
     "capabilities": [

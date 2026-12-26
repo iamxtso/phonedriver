@@ -83,7 +83,7 @@ async fn a_command_that_only_reads_returns_exit_and_trimmed_output_without_a_scr
     .await;
     assert_eq!(
         r["output"],
-        "row 9\nrow 90\nrow 91\n… 8 more lines (narrow it with grep, or set head to 0 for all)"
+        "row 9\nrow 90\nrow 91\n… 8 more lines. Narrow it with grep, or set head to 0 for all."
     );
 }
 

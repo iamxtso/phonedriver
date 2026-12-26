@@ -187,7 +187,7 @@ impl Scope {
     pub fn verdict(&self, id: &str) -> Verdict {
         if let Some(why) = &self.daemon {
             return Verdict::Skip(format!(
-                "the daemon did not answer ({why}), so doctor cannot tell whether the device list hides it or a session holds it"
+                "the daemon did not answer: {why}. Doctor cannot tell whether the device list hides it or a session holds it."
             ));
         }
         if self.only.is_some() {
@@ -199,9 +199,7 @@ impl Scope {
             ));
         }
         if physical_id(id) && !self.all {
-            return Verdict::Skip(
-                "a physical device, which doctor leaves alone unless asked".into(),
-            );
+            return Verdict::Skip("a physical device. Doctor leaves it alone unless asked.".into());
         }
         Verdict::Probe
     }
@@ -235,7 +233,7 @@ pub fn run(
     json: bool,
 ) -> ExitCode {
     if json && install_adb {
-        eprintln!("error: `doctor --install-adb` prints as it downloads; run it without --json");
+        eprintln!("error: `doctor --install-adb` prints as it downloads. Run it without --json.");
         return ExitCode::from(2);
     }
     let Ok(rt) = tokio::runtime::Builder::new_current_thread()
@@ -427,7 +425,7 @@ async fn offer_adb(home: &Path, install: bool) {
         AdbNeed::Installed(adb) => {
             if install {
                 println!(
-                    "adb is already installed at {}; nothing was downloaded.\n",
+                    "adb is already installed at {}. Nothing was downloaded.\n",
                     adb.display()
                 );
             }
@@ -437,7 +435,7 @@ async fn offer_adb(home: &Path, install: bool) {
         AdbNeed::Missing(None) => {
             if install {
                 println!(
-                    "Google publishes no Platform-Tools for this machine; install your system's adb package.\n"
+                    "Google publishes no Platform-Tools for this machine. Install your system's adb package.\n"
                 );
             }
             return;
@@ -451,7 +449,7 @@ async fn offer_adb(home: &Path, install: bool) {
             return;
         }
         print!(
-            "adb is not installed. Android needs it; iOS does not.\n{offer}\nInstall it? [y/N] "
+            "adb is not installed. Android needs it. iOS does not.\n{offer}\nInstall it? [y/N] "
         );
         let _ = std::io::stdout().flush();
         let mut answer = String::new();
@@ -521,7 +519,7 @@ pub async fn ios(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Check> {
                 Status::Fail,
                 "simulators",
                 format!("`simctl list` failed: {e:?}"),
-                "Check that `xcrun simctl list` runs; Xcode's command line tools must be selected.",
+                "Check that `xcrun simctl list` runs. Xcode's command line tools must be selected.",
             ));
             Vec::new()
         }
@@ -559,7 +557,7 @@ pub async fn ios(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Check> {
                 Status::Fail,
                 "runner build",
                 format!("{e:?}"),
-                "Build for the iOS Simulator once in Xcode to accept the license and install components (`sudo xcodebuild -license accept`, `xcodebuild -runFirstLaunch`).",
+                "Build for the iOS Simulator once in Xcode to accept the license and install components. Run `sudo xcodebuild -license accept` and `xcodebuild -runFirstLaunch`.",
             ));
             return checks;
         }
@@ -584,7 +582,7 @@ fn xctest_log_check(udid: &str, state: phonedriver_ios::device::XctestLog) -> Op
         XctestLog::OffByUs => Some(Check::ok(
             "xctest log",
             format!(
-                "off on sim:{udid}: phonedriver turns XCTest's log off while it uses the Simulator, so XCTest writes no field value into it (D633); releasing the device or `phonedriver daemon stop` puts it back"
+                "off on sim:{udid}. phonedriver turns XCTest's log off while it uses the Simulator, so XCTest writes no field value into it. Releasing the device or running `phonedriver daemon stop` puts it back."
             ),
         )),
         XctestLog::OffByOther => Some(Check::bad(
@@ -689,7 +687,7 @@ pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Sco
             Status::Warn,
             "android devices",
             "none connected",
-            "Connect a phone with USB debugging on, pair an Android 11+ phone over Wi-Fi with `phonedriver wifi pair`, or start an emulator in Android Studio; `adb devices` lists what adb sees.",
+            "Connect a phone with USB debugging on. Pair an Android 11+ phone over Wi-Fi with `phonedriver wifi pair`, or start an emulator in Android Studio. `adb devices` lists what adb sees.",
         ));
     }
     if let Some(only) = only
@@ -703,11 +701,11 @@ pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Sco
             Status::Fail,
             only,
             format!(
-                "adb does not list it{}",
+                "adb does not list it. It lists {}",
                 if listed.is_empty() {
-                    String::new()
+                    "nothing".to_string()
                 } else {
-                    format!("; it lists {}", listed.join(", "))
+                    listed.join(", ")
                 }
             ),
             "Pass `--device` an id that `adb devices` lists, or leave `--device` out to check every device.",
@@ -722,7 +720,7 @@ pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Sco
             .collect();
         if !probed.is_empty() {
             eprintln!(
-                "starting the agent on {}; `--device <id>` checks only one",
+                "starting the agent on {}. `--device <id>` checks only one.",
                 probed.join(", ")
             );
         }
@@ -756,7 +754,7 @@ async fn adb_check(adb: &Adb, home: &Path) -> (Check, bool) {
 }
 
 #[cfg(feature = "android")]
-const ADB_STUCK: &str = "Run `adb kill-server && adb start-server`, then `adb devices`. If that fails, another program holds port 5037: find it with `lsof -i :5037` (macOS, Linux) or `netstat -ano | findstr 5037` (Windows).";
+const ADB_STUCK: &str = "Run `adb kill-server` then `adb start-server`, and run `adb devices`. If that fails, another program holds port 5037. Find it with `lsof -i :5037` on macOS or Linux, or `netstat -ano | findstr 5037` on Windows.";
 
 #[cfg(feature = "android")]
 fn adb_server(
@@ -770,8 +768,8 @@ fn adb_server(
         (Err(e), Some(spec)) => Check::bad(
             Status::Fail,
             "adb server",
-            format!("cannot reach ADB_SERVER_SOCKET={spec}: {e}"),
-            "Open the tunnel that ADB_SERVER_SOCKET points at (for example `ssh -N -L 5038:127.0.0.1:5037 <host>`), or unset it to use the local adb.",
+            format!("cannot reach ADB_SERVER_SOCKET={spec}. {e}"),
+            "Open the tunnel that ADB_SERVER_SOCKET points at, such as `ssh -N -L 5038:127.0.0.1:5037 <host>`. Or unset it to use the local adb.",
         ),
         (Err(e), None) if installed => Check::bad(
             Status::Warn,
@@ -784,7 +782,7 @@ fn adb_server(
             "adb",
             "not installed",
             format!(
-                "Only Android needs it. In a terminal, `phonedriver doctor` offers to download it. An agent asks the person first, then runs `phonedriver doctor --install-adb`, which downloads Platform-Tools {} from Google; running it means they accept Google's Android SDK License Agreement ({}). Or install the Android platform-tools yourself.",
+                "Only Android needs adb. In a terminal, `phonedriver doctor` offers to download it. An agent asks the person first, then runs `phonedriver doctor --install-adb`. That command downloads Platform-Tools {} from Google, and running it means they accept Google's Android SDK License Agreement ({}). Or install Android platform-tools yourself.",
                 phonedriver_android::platform_tools::VERSION,
                 phonedriver_android::platform_tools::TERMS
             ),
@@ -801,7 +799,7 @@ fn device_state(d: &AdbDevice) -> Check {
             Status::Fail,
             name,
             "unauthorized",
-            "Unlock the phone and accept the USB debugging prompt on the phone; tick \"Always allow\" to keep it.",
+            "Unlock the phone and accept the USB debugging prompt on the phone. Tick \"Always allow\" to keep it.",
         ),
         DeviceState::Offline if d.serial.contains(':') && !d.serial.starts_with("emulator-") => {
             Check::bad(
@@ -809,7 +807,7 @@ fn device_state(d: &AdbDevice) -> Check {
                 name,
                 "offline (Wi-Fi)",
                 format!(
-                    "The phone left the network or its wireless debugging port changed. Check that Wireless debugging is on and both are on the same Wi-Fi, then run `adb connect <ip>:<port>` with the address on the Wireless debugging screen, or `phonedriver wifi pair` to pair again with a QR code. If it keeps going offline, run `adb disconnect {}` first.",
+                    "The phone left the network or its wireless debugging port changed. Check that Wireless debugging is on, and that the phone and this computer are on the same Wi-Fi. Then run `adb connect <ip>:<port>` with the address on the Wireless debugging screen. Or run `phonedriver wifi pair` to pair again with a QR code. If it keeps going offline, run `adb disconnect {}` first.",
                     d.serial
                 ),
             )
@@ -890,11 +888,11 @@ fn answered(id: &str, r: &serde_json::Value, took: f64) -> Vec<Check> {
         ),
         Check::ok(
             format!("uiautomation {id}"),
-            "connected, the screen tree reads; while phonedriver holds it, `uiautomator dump` and other UiAutomation clients are killed (`phonedriver daemon stop` frees it)",
+            "connected, the screen tree reads. While phonedriver holds it, `uiautomator dump` and other UiAutomation clients are killed. `phonedriver daemon stop` frees it.",
         ),
         Check::ok(
             format!("requests {id}"),
-            "a page's requests are named in replies in Chrome and in a debug build's web views; not on native screens or in release web views",
+            "a page's requests are named in replies in Chrome and in a debug build's web views. They are not named on native screens or in release web views.",
         ),
     ];
     match r["crash_watch"].as_bool() {
@@ -906,7 +904,7 @@ fn answered(id: &str, r: &serde_json::Value, took: f64) -> Vec<Check> {
             Status::Warn,
             format!("crash watch {id}"),
             "another tool holds Android's activity controller, or the device refused it: crashes are read from the log after an action, and an app that stops answering is not named",
-            "Stop the other tool (`am monitor`, `monkey`); phonedriver takes the controller within 15 s of its end.",
+            "Stop the other tool, such as `am monitor` or `monkey`. phonedriver takes the controller within 15 s of its end.",
         )),
         None => {}
     }
@@ -990,7 +988,7 @@ fn runner_log_fix(home: &Path, id: &str) -> String {
 
 fn profile_fix(profile: &Path) -> String {
     format!(
-        "`security cms -D -i {}` prints the profile; its ExpirationDate says when it ends.",
+        "`security cms -D -i {}` prints the profile. Its ExpirationDate says when it ends.",
         profile.display()
     )
 }
@@ -1006,7 +1004,7 @@ pub fn socket_permissions(path: &Path) -> Option<Check> {
             return Some(Check::ok(
                 name,
                 format!(
-                    "{} does not exist; the daemon starts on first use",
+                    "{} does not exist. The daemon starts on first use.",
                     path.display()
                 ),
             ));
@@ -1025,7 +1023,7 @@ pub fn socket_permissions(path: &Path) -> Option<Check> {
                 Status::Fail,
                 name,
                 format!(
-                    "{} mode {file:03o} in a directory of mode {dir:03o}; other users can reach it",
+                    "{} mode {file:03o} in a directory of mode {dir:03o}. Other users can reach it.",
                     path.display()
                 ),
                 format!(
@@ -1048,7 +1046,7 @@ pub fn socket_permissions(path: &Path) -> Option<Check> {
 /// runner does it all.
 async fn simio_reads(home: &Path, udid: &str) -> Check {
     let name = format!("simio sim:{udid}");
-    let fix = "The runner does the same work, a few seconds slower to start. An Xcode update can change the private frameworks simio loads; `phonedriver daemon stop` and a new call try again, and `PHONEDRIVER_SIM_RUNNER=1` makes every Simulator use the runner alone.";
+    let fix = "The runner does the same work, a few seconds slower to start. An Xcode update can change the private frameworks simio loads. Run `phonedriver daemon stop`, then run a new call to try again. Set `PHONEDRIVER_SIM_RUNNER=1` to make every Simulator use the runner alone.";
     match phonedriver_ios::simio::SimIo::start(home, udid).await {
         Ok(io) => match io.translator {
             Ok(()) => Check::ok(name, "reads the tree and presses home without the runner"),
@@ -1133,7 +1131,7 @@ pub async fn touch_on(client: &mut Client, id: &str, named: bool) -> Check {
                         called(&front)
                     ),
                     format!(
-                        "`phonedriver doctor --device {id}` checks it: it presses Home, swipes down and brings the app back."
+                        "Run `phonedriver doctor --device {id}` to check it. The check presses Home, swipes down and brings the app back."
                     ),
                 );
             }
@@ -1221,7 +1219,7 @@ async fn act_on(client: &mut Client, id: &str, action: serde_json::Value) -> Res
 fn boot_again(id: &str) -> String {
     let udid = id.trim_start_matches("sim:");
     format!(
-        "Shut the Simulator down and boot it again: `xcrun simctl shutdown {udid}`, then `xcrun simctl boot {udid}`. Its apps start over. In a terminal, doctor offers to do it."
+        "Shut the Simulator down, then boot it again: `xcrun simctl shutdown {udid}`, then `xcrun simctl boot {udid}`. Its apps start over. In a terminal, doctor offers to do it."
     )
 }
 
@@ -1308,7 +1306,7 @@ async fn offer_boot_again(checks: &[Check]) {
         .await;
         match booted {
             Ok(()) => {
-                println!("booted again; `phonedriver doctor --device sim:{udid}` checks the touch.")
+                println!("booted again. `phonedriver doctor --device sim:{udid}` checks the touch.")
             }
             Err(e) => println!("not booted again: {e}"),
         }
@@ -1335,7 +1333,7 @@ pub async fn physical(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Che
     if !XCODE && only.is_none_or(|o| o.starts_with("ios:")) {
         checks.push(Check::ok(
             "ios usbmuxd",
-            format!("answers; {} iPhone or iPad attached", attached.len()),
+            format!("answers. {} iPhone or iPad attached.", attached.len()),
         ));
         let remembered = phonedriver_ios::lan::remembered(home);
         for udid in phonedriver_ios::transport::network_only()
@@ -1416,9 +1414,9 @@ pub async fn physical(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Che
                         format!("{name} developer disk image"),
                         "not mounted",
                         if XCODE {
-                            "Run `phonedriver ios setup`; it mounts the image with Xcode's tool."
+                            "Run `phonedriver ios setup`. It mounts the image with Xcode's tool."
                         } else {
-                            "Run `phonedriver ios setup`; it mounts the image (the first time add `--download-ddi`, or `--ddi <folder>` with Xcode's files). A restart of the device unmounts it."
+                            "Run `phonedriver ios setup` to mount the image. The first time, add `--download-ddi`, or add `--ddi <folder>` with Xcode's files. A device restart unmounts it."
                         },
                     )
                 });
@@ -1441,26 +1439,26 @@ fn wifi_only(name: &str, remembered: bool) -> Check {
         false => Check::bad(
             Status::Warn,
             name,
-            "usbmuxd sees it on Wi-Fi, but phonedriver reaches a device on Wi-Fi only after `phonedriver wifi on` ran on the cable",
+            "usbmuxd sees it on Wi-Fi, but phonedriver reaches a device on Wi-Fi only after `phonedriver wifi on` ran on the cable.",
             "Plug it in, unlock it, run `phonedriver wifi on`, then unplug it.",
         ),
         true => Check::bad(
             Status::Warn,
             name,
-            "usbmuxd sees it on Wi-Fi, but phonedriver found no announcement from it on this network within 2 s",
-            "Wake and unlock it. If it still is not listed, check that the firewall lets multicast DNS (UDP port 5353) in on this network.",
+            "usbmuxd sees it on Wi-Fi, but phonedriver found no announcement from it on this network within 2 s.",
+            "Wake it and unlock it. If it still is not listed, check that the firewall allows multicast DNS traffic on UDP port 5353 on this network.",
         ),
     }
 }
 
 #[cfg(target_os = "linux")]
-const USBMUXD_FIX: &str = "Install usbmuxd (`sudo apt install usbmuxd` on Debian or Ubuntu); it starts when an iPhone or iPad is plugged in. Then unlock the device and tap Trust. phonedriver has not been tried on an iPhone from Linux yet.";
+const USBMUXD_FIX: &str = "Install usbmuxd with `sudo apt install usbmuxd` on Debian or Ubuntu. It starts when an iPhone or iPad is plugged in. Then unlock the device and tap Trust. phonedriver has not been tried on an iPhone from Linux yet.";
 #[cfg(not(target_os = "linux"))]
-const USBMUXD_FIX: &str = "Install Apple Devices from the Microsoft Store (or iTunes), which runs the Apple Mobile Device Service that reaches an iPhone or iPad on the cable, then plug the device in, unlock it and tap Trust.";
+const USBMUXD_FIX: &str = "Install Apple Devices from the Microsoft Store or iTunes. It runs the Apple Mobile Device Service that reaches an iPhone or iPad on the cable. Then plug in the device, unlock it and tap Trust.";
 
 fn install_runner_fix() -> String {
     format!(
-        "Download {} and install it on the device with Sideloadly (sideloadly.io), signed with your Apple ID; Sideloadly signs it again before the 7 days of a free Apple ID run out. Then turn on Developer Mode if the device asks.",
+        "Download {} and install it on the device with Sideloadly (sideloadly.io), signed with your Apple ID. Sideloadly signs it again before the 7 days of a free Apple ID run out. Then turn on Developer Mode if the device asks.",
         phonedriver_ios::runner::RUNNER_IPA
     )
 }
@@ -1505,7 +1503,7 @@ fn runner_expiry(name: &str, home: &Path) -> Check {
             Status::Warn,
             label,
             "not built for devices yet",
-            "Run any phonedriver command on the device; the first one builds and signs the runner. `phonedriver ios setup` checks the signing team, pairing and Developer Mode first.",
+            "Run any phonedriver command on the device. The first one builds and signs the runner. `phonedriver ios setup` checks the signing team, pairing and Developer Mode first.",
         );
     }
     match profile_expiry(&profile) {
@@ -1616,7 +1614,7 @@ pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
             if status.image_mounted {
                 println!("ok    {name} developer disk image");
             } else if XCODE && ddi.is_none() {
-                println!("      {name} developer disk image: mounting with Xcode's devicectl (talks to Apple's signing server)");
+                println!("      {name} developer disk image: mounting with Xcode's devicectl. It talks to Apple's signing server.");
                 match phonedriver_ios::setup::mount_image(&name).await {
                     Ok(()) => println!("ok    {name} developer disk image"),
                     Err(e) => {
@@ -1638,7 +1636,7 @@ pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
                     }
                     (None, None) => {
                         println!(
-                            "need  {name} developer disk image: without Xcode, phonedriver needs Xcode's image files. Run `phonedriver ios setup --download-ddi` to download them once from {} (checked against pinned hashes), or `phonedriver ios setup --ddi <folder>` with the three files from a Mac's Xcode",
+                            "need  {name} developer disk image: without Xcode, phonedriver needs Xcode's image files. Run `phonedriver ios setup --download-ddi` to download them once from {}. The download is checked against pinned hashes. Or run `phonedriver ios setup --ddi <folder>` with the three files from a Mac's Xcode.",
                             phonedriver_ios::ddi::source()
                         );
                         all_ok = false;
@@ -1652,7 +1650,7 @@ pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
                         continue;
                     }
                     Ok(files) => {
-                        println!("      {name} developer disk image: mounting (asks Apple's signing server for this device's ticket)");
+                        println!("      {name} developer disk image: mounting. It asks Apple's signing server for this device's ticket.");
                         phonedriver_ios::setup::mount_files(&device, home, &files).await
                     }
                     Err(e) => Err(e),
@@ -1670,7 +1668,7 @@ pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
                 continue;
             }
             if XCODE {
-                println!("      {name} runner: building, installing and starting it (a few minutes the first time)");
+                println!("      {name} runner: building, installing and starting it. The first time takes a few minutes.");
             } else {
                 match find_runner(&device, home).await {
                     Ok(Some(bundle)) => {

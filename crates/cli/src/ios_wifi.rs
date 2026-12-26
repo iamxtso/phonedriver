@@ -27,14 +27,14 @@ fn pick<'a>(attached: &'a [Attached], wanted: Option<&str>) -> Result<&'a Attach
     if let Some(wanted) = wanted {
         let udid = wanted.strip_prefix("ios:").unwrap_or(wanted);
         return attached.iter().find(|d| d.udid == udid).ok_or_else(|| {
-            format!("no iOS device {wanted} is attached; `phonedriver devices` lists them")
+            format!("no iOS device {wanted} is attached. `phonedriver devices` lists them.")
         });
     }
     match attached {
         [one] => Ok(one),
-        [] => Err("no iOS device is attached. Plug it in with the cable, unlock it and tap Trust, then run this again".into()),
+        [] => Err("no iOS device is attached. Plug it in with the cable, unlock it and tap Trust, then run this again.".into()),
         many => Err(format!(
-            "more than one iOS device is attached ({}); pass --device with one of them",
+            "more than one iOS device is attached ({}). Pass --device with one of them.",
             many.iter().map(name).collect::<Vec<_>>().join(", ")
         )),
     }
@@ -44,7 +44,7 @@ fn done(device: &Attached, on: bool) -> String {
     let id = name(device);
     match (on, matches!(device.link, Link::Usb { .. })) {
         (true, true) => format!(
-            "{id} now answers this computer over Wi-Fi. Unplug the cable; the device stays in `phonedriver devices` while both are on the same network.\nThe device answers only computers it already trusts. `phonedriver wifi off` turns this off."
+            "{id} now answers this computer over Wi-Fi. Unplug the cable. The device stays in `phonedriver devices` while both are on the same network.\nThe device answers only computers it already trusts. `phonedriver wifi off` turns this off."
         ),
         (true, false) => format!("{id} already answers this computer over Wi-Fi."),
         (false, true) => {
@@ -165,7 +165,7 @@ async fn register_flow(home: &Path, wanted: Option<&str>) -> Result<String, Stri
     let attached = attached(home).await?;
     let device = pick(&attached, wanted)?;
     println!(
-        "registering {} with team {team}: Xcode adds the device to that Apple developer account and builds the runner for it",
+        "registering {} with team {team}. Xcode adds the device to that Apple developer account and builds the runner for it.",
         name(device)
     );
     phonedriver_ios::runner::register(home, &team, &device.udid)

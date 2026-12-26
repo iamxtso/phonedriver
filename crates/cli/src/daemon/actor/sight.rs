@@ -103,8 +103,7 @@ impl Actor {
         let now = self.fresh(s).await?;
         let found = s.resolve_read(&p.target, &now)?;
         let e = found.element.ok_or_else(|| Error::Refused {
-            detail: "`where` names an element: a point is not one; give its @ref or its text"
-                .into(),
+            detail: "`where` names an element, not a point. Give its @ref or its text.".into(),
         })?;
         let line = found.line.unwrap_or_else(|| now.line(&e));
         let no = |why: String| Error::Refused {
@@ -120,7 +119,7 @@ impl Actor {
                 e.id.as_deref()
                     .map(|i| i.split_once(":id/").map_or(i, |(_, n)| n));
             match id.filter(|i| !i.is_empty()) {
-                Some(id) => no(format!("{why}; search the project for its id `{id}`")),
+                Some(id) => no(format!("{why}. Search the project for its id `{id}`.")),
                 None => no(why),
             }
         })?;
@@ -128,7 +127,7 @@ impl Actor {
             Ok(spot) => Ok(json!({"line": spot.line(), "element": line})),
             Err(Unplaced::NotMade) => Err(no(match &note {
                 Some(note) => {
-                    format!("no widget of the app's own code has its id or its text; {note}")
+                    format!("no widget of the app's own code has its id or its text. {note}")
                 }
                 None => "no widget of the app's own code has its id or its text".into(),
             })),

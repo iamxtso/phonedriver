@@ -114,7 +114,7 @@ pub const ACTOR_METHODS: &[&str] = &[
 pub use farm::routed_to_a_host;
 
 /// What a command line is told when another process uses the session `default` at the same time (decision D1285).
-const SHARED_DEFAULT: &str = "another process is using the session `default` too, so the two share one device lease, one set of refs and one baseline; give each agent its own with PHONEDRIVER_SESSION=<name>";
+const SHARED_DEFAULT: &str = "another process is using the session `default` too, so the two share one device lease, one set of refs and one baseline. Give each agent its own session with PHONEDRIVER_SESSION=<name>.";
 const IDLE_EXIT: Duration = Duration::from_secs(15 * 60);
 const NEEDS_USER: i32 = -32005;
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(500);
@@ -443,13 +443,13 @@ pub(crate) fn names(id: &str, requested: &str) -> bool {
 fn unread_line(unread: phonedriver_core::raw::Unread, device: &str, app: &str) -> String {
     match unread {
         phonedriver_core::raw::Unread::Stalled => format!(
-            "hint: {app} stopped answering the iPhone's accessibility service, which since answers for no app, so the screen is read from its picture; reads come back when the app answers or closes, and `phonedriver launch {app} --restart` closes it"
+            "hint: {app} stopped answering the iPhone's accessibility service, so the service now answers for no app. The screen is read from its picture instead. Reads come back when the app answers or closes. Run `phonedriver launch {app} --restart` to close it."
         ),
-        phonedriver_core::raw::Unread::App => "hint: this app gave no elements with nothing installed, so the screen is read from its picture; `phonedriver ios setup` installs the runner, which reads them".into(),
+        phonedriver_core::raw::Unread::App => "hint: this app gave no elements because nothing is installed. The screen is read from its picture instead. Run `phonedriver ios setup` to install the runner, which reads the elements.".into(),
         phonedriver_core::raw::Unread::Service => {
             let udid = device.strip_prefix("ios:").unwrap_or(device);
             format!(
-                "hint: the iPhone's accessibility service answers for no app, so the screen is read from its picture; ending it with the person's yes brings it back: `xcrun devicectl device process terminate --device {udid} --kill --pid $(xcrun devicectl device info processes --device {udid} | awk '/axauditd/{{print $1}}')`"
+                "hint: the iPhone's accessibility service answers for no app, so the screen is read from its picture. Ask the device owner to allow ending the service, then run: `xcrun devicectl device process terminate --device {udid} --kill --pid $(xcrun devicectl device info processes --device {udid} | awk '/axauditd/{{print $1}}')`."
             )
         }
     }
@@ -692,7 +692,7 @@ impl Daemon {
                         "The CLI restarts the daemon on a version mismatch.".to_string()
                     } else {
                         format!(
-                            "Another client of phonedriver {VERSION} is using this daemon (an MCP server in an editor, or another terminal). Run the same version in both, or run `phonedriver daemon stop` to end that daemon and the sessions it holds."
+                            "Another client of phonedriver {VERSION} is using this daemon, such as an MCP server in an editor or another terminal. Run the same version in both. Or run `phonedriver daemon stop` to end that daemon and its sessions."
                         )
                     };
                     return Err(RpcError::new(
@@ -841,7 +841,7 @@ impl Daemon {
                         let p: ShellParams = rpc::params(params)?;
                         if p.time_limit_s.is_some_and(|s| s > MAX_TIME_LIMIT_S) {
                             return Err(RpcError::invalid_params(format!(
-                                "a shell command can run for at most {MAX_TIME_LIMIT_S} seconds; lower `time_limit_s`"
+                                "a shell command can run for at most {MAX_TIME_LIMIT_S} seconds. Lower `time_limit_s`."
                             )));
                         }
                         Call::Shell(p)
@@ -861,7 +861,7 @@ impl Daemon {
                         let named = [&p.push, &p.pull, &p.list];
                         if named.iter().filter(|n| n.is_some()).count() > 1 {
                             return Err(RpcError::invalid_params(
-                                "files takes one of `push` (a file in the allowed folder), `pull` (a path under the device's Download, Pictures or DCIM) or `list` (one of those folders); with none it lists all three",
+                                "files takes one of `push` for a file in the allowed folder, `pull` for a path under the device's Download, Pictures or DCIM, or `list` for one of those folders. With none set, it lists all three.",
                             ));
                         }
                         Call::Files(p)
@@ -900,7 +900,7 @@ impl Daemon {
                         ];
                         if asked.iter().filter(|a| **a).count() != 1 {
                             return Err(RpcError::invalid_params(
-                                "setting needs one of `find` (words), `key` (with `value` to write), `values` ({key: value}) or `open` (a screen's key)",
+                                "setting needs one of `find` with words, `key` with a `value` to write, `values` as {key: value}, or `open` with a screen key.",
                             ));
                         }
                         Call::Setting(p)
@@ -980,7 +980,7 @@ impl Daemon {
                             return Err(e.into());
                         };
                         progress::say(format!(
-                            "the connection to {id} dropped ({e}); running `{method}` once more"
+                            "the connection to {id} dropped ({e}). Running `{method}` once more."
                         ));
                         let id = self.resolve(Some(&id)).await?;
                         let earlier = call.resume_wait(sending.elapsed());
@@ -1168,7 +1168,7 @@ impl Daemon {
         if device.starts_with("sim:") || device.starts_with("ios:") {
             return Err(Error::Refused {
                 detail: format!(
-                    "a lane is a second screen on an Android phone or emulator, and {device} has no lanes: leave `+{lane}` off"
+                    "a lane is a second screen on an Android phone or emulator, and {device} has no lanes. Leave `+{lane}` off."
                 ),
             });
         }
@@ -1206,7 +1206,7 @@ impl Daemon {
             }
             if !std::mem::replace(&mut told, true) {
                 progress::say(format!(
-                    "{} is no longer listed; waiting up to {} s for it to come back",
+                    "{} is no longer listed. Waiting up to {} s for it to come back.",
                     away.join(", "),
                     BACK_WAIT.as_secs()
                 ));
@@ -1269,7 +1269,7 @@ impl Daemon {
                         several => {
                             return Err(Error::Refused {
                                 detail: format!(
-                                    "{} Simulators are called \"{r}\": {}; name one by its id",
+                                    "{} Simulators are called \"{r}\": {}. Name one by its id.",
                                     several.len(),
                                     several.join(", ")
                                 ),
@@ -1412,11 +1412,11 @@ impl Daemon {
         };
         let Some(Booted { device, already }) = booted else {
             let startable = match self.source.off().await.as_slice() {
-                [] => "nothing can be started".into(),
-                off => format!("can be started: {}", can_be_started(off)),
+                [] => "Nothing can be started.".into(),
+                off => format!("Can start: {}", can_be_started(off)),
             };
             return Err(Error::Refused {
-                detail: format!("no device named \"{name}\" is off; {startable}"),
+                detail: format!("no device named \"{name}\" is off. {startable}"),
             });
         };
         let mut reply = json!(device);
@@ -1906,11 +1906,11 @@ impl Daemon {
         });
         match self.send(device, session, DisplayMode::Main, restore).await {
             Ok(r) => eprintln!(
-                "the client that pinned the environment of {device} went away: {}",
+                "the client that pinned the environment of {device} went away. {}",
                 r["line"].as_str().unwrap_or_default()
             ),
             Err(e) => eprintln!(
-                "the client that pinned the environment of {device} went away, and putting it back failed: {e}"
+                "the client that pinned the environment of {device} went away, and putting it back failed: {e}."
             ),
         }
     }
@@ -1924,10 +1924,10 @@ impl Daemon {
         });
         match self.send(device, session, DisplayMode::Main, clear).await {
             Ok(_) => eprintln!(
-                "the client that put {device} on a network for a run went away: its network is the device's own again"
+                "the client that put {device} on a network for a run went away. Its network is the device's own again."
             ),
             Err(e) => eprintln!(
-                "the client that put {device} on a network for a run went away, and putting the network back failed: {e}"
+                "the client that put {device} on a network for a run went away, and putting the network back failed: {e}."
             ),
         }
     }
@@ -1939,7 +1939,7 @@ impl Daemon {
             .await
         {
             eprintln!(
-                "the client that made a profile on {device} went away, and removing it failed: {e}"
+                "the client that made a profile on {device} went away, and removing it failed: {e}."
             );
         }
     }
@@ -2055,7 +2055,7 @@ fn act_error(e: &serde_json::Error, params: &Value) -> RpcError {
     let message = e.to_string();
     if message.starts_with(&format!("unknown variant `{kind}`")) && kind.len() <= 32 {
         return RpcError::invalid_params(format!(
-            "this daemon does not know the action `{kind}`: it is older than the client, so run `phonedriver daemon stop` and repeat the command to start a new one"
+            "this daemon does not know the action `{kind}`. It is older than the client. Run `phonedriver daemon stop`, then repeat the command to start a new daemon."
         ));
     }
     if message.starts_with("unknown variant")
@@ -2064,7 +2064,7 @@ fn act_error(e: &serde_json::Error, params: &Value) -> RpcError {
     {
         let expected = message.split("expected one of").nth(1).unwrap_or_default();
         return RpcError::invalid_params(format!(
-            "the {kind} action has a value that is not allowed; expected one of{}",
+            "the {kind} action has a value that is not allowed. Expected one of{}",
             expected.split(" at line").next().unwrap_or_default()
         ));
     }

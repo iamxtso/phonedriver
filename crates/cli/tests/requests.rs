@@ -166,7 +166,7 @@ async fn a_secret_typed_in_the_session_does_not_come_back_through_a_url() {
     );
 }
 
-const PATHS_NOTE: &str = "paths left out: a password or code field was on screen; `logs` with `net` and `paths` shows them";
+const PATHS_NOTE: &str = "paths left out: a password or code field was on screen. Use `logs` with `net` and `paths` to see them.";
 
 #[tokio::test(start_paused = true)]
 async fn once_a_password_field_was_on_screen_request_paths_are_left_out_unless_asked() {

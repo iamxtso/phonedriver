@@ -131,7 +131,7 @@ impl Actor {
         if let Some(t) = &self.teaching {
             return Err(Error::Refused {
                 detail: format!(
-                    "this device is already being taught (session {}); `phonedriver teach --stop` ends that first",
+                    "this device is already being taught by session {}. `phonedriver teach --stop` ends that first.",
                     t.session
                 ),
             });
@@ -225,7 +225,7 @@ impl Actor {
                     t.touches = None;
                 }
                 self.tell(
-                    "the device stopped sending its touches; `phonedriver teach --stop` keeps what was taught".into(),
+                    "the device stopped sending its touches. `phonedriver teach --stop` keeps what was taught.".into(),
                 );
             }
             Event::Quiet => self.teach_read().await,
@@ -299,7 +299,7 @@ impl Actor {
         if let Some(t) = &mut self.teaching {
             t.unmapped += 1;
         }
-        self.tell(format!("  ? {why}; not saved"));
+        self.tell(format!("  ? {why}. Not saved."));
     }
 
     /// Tells the touches the screen showed nothing under. Where `now`, read since, has the keyboard over one, it may

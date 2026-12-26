@@ -1,4 +1,4 @@
-//! The MCP server on stdio: two tools, `layout` and `screen`, both answered by the daemon.
+//! The MCP server on stdio: `snapshot`, `layout` and `screen`, all answered by the daemon.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,20 +11,35 @@ use crate::client::{Client, Failure};
 use crate::commands;
 use crate::output;
 
-const TOOLS: &str = "layout, screen";
+const TOOLS: &str = "snapshot, layout, screen";
+
+fn snapshot_tool() -> Value {
+    json!({
+        "name": "snapshot",
+        "description": "Prints what is on screen as compact text with @eN refs that tap and type targets accept. The header names the device, app, keyboard, settle state and alerts; indented lines name each element. Use this to read a screen; use layout only when machine JSON is needed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "device": { "type": "string", "description": "The device id, such as android:emulator-5554 or sim:<udid>" },
+                "diff": { "type": "boolean", "description": "Print only what changed since the last observation" },
+                "interactive": { "type": "boolean", "description": "Print only the elements that can be tapped, typed into or scrolled" },
+                "within": { "type": "string", "description": "Print only this element's subtree, its own text uncut: @ref" },
+                "max_lines": { "type": "integer", "description": "Cut the output to this many lines" }
+            }
+        }
+    })
+}
 
 fn layout_tool() -> Value {
     json!({
         "name": "layout",
-        "description": "Returns the layout tree of the screen as JSON in the Android CLI's shape. Each window lists its elements with class, resource-id, text, content-desc, interactions, state, bounds, center and children. `flat` returns a flat list, `full` includes non-interactive and hidden elements, `no_idle` reads at once without waiting for Android's UI to be idle, `pretty` indents the JSON.",
+        "description": "Returns the layout tree of the screen as JSON in the Android CLI's shape. Each window lists its elements with class, resource-id, text, content-desc, interactions, state, bounds, center and children. `flat` returns a flat list and `full` includes non-interactive and hidden elements. Use snapshot for compact text with refs.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "device": { "type": "string", "description": "The device id, such as android:emulator-5554 or sim:<udid>" },
                 "flat": { "type": "boolean", "description": "Return a flat list instead of a tree" },
-                "full": { "type": "boolean", "description": "Return the full tree, including non-interactive and hidden elements" },
-                "no_idle": { "type": "boolean", "description": "Do not wait for the UI to be idle before reading the layout" },
-                "pretty": { "type": "boolean", "description": "Pretty-print the returned JSON" }
+                "full": { "type": "boolean", "description": "Return the full tree, including non-interactive and hidden elements" }
             }
         }
     })
@@ -116,11 +131,43 @@ impl Server {
             .or_else(|| self.device.clone())
     }
 
+    async fn snapshot(&mut self, args: &Value) -> Value {
+        let mut params = json!({
+            "diff": args.get("diff").and_then(Value::as_bool).unwrap_or(false),
+            "interactive": args.get("interactive").and_then(Value::as_bool).unwrap_or(false),
+        });
+        if let Some(max) = args.get("max_lines").and_then(Value::as_u64) {
+            params["max_lines"] = json!(max);
+        }
+        if let Some(w) = args.get("within").and_then(Value::as_str) {
+            params["within"] = json!(w.trim_start_matches('@'));
+        }
+        if let Some(device) = self.device_from(args) {
+            params["device"] = json!(device);
+        }
+        display_param(&mut params);
+        match self.call("snapshot", params).await {
+            Ok(reply) => {
+                let mut text = reply
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or("no change")
+                    .to_string();
+                if reply.get("empty").and_then(Value::as_bool).unwrap_or(false) {
+                    text.push('\n');
+                    text.push_str(commands::EMPTY_SCREEN);
+                }
+                text_reply(text)
+            }
+            Err(e) => error_reply(e),
+        }
+    }
+
     async fn layout(&mut self, args: &Value) -> Value {
         let mut params = json!({
             "flat": args.get("flat").and_then(Value::as_bool).unwrap_or(false),
             "full": args.get("full").and_then(Value::as_bool).unwrap_or(false),
-            "no_idle": args.get("no_idle").and_then(Value::as_bool).unwrap_or(false),
         });
         if let Some(device) = self.device_from(args) {
             params["device"] = json!(device);
@@ -129,14 +176,6 @@ impl Server {
         match self.call("layout", params).await {
             Ok(reply) => {
                 let text = reply.get("json").and_then(Value::as_str).unwrap_or("[]");
-                let text = if args.get("pretty").and_then(Value::as_bool) == Some(true) {
-                    serde_json::from_str::<Value>(text)
-                        .ok()
-                        .and_then(|v| serde_json::to_string_pretty(&v).ok())
-                        .unwrap_or_else(|| text.to_string())
-                } else {
-                    text.to_string()
-                };
                 text_reply(text)
             }
             Err(e) => error_reply(e),
@@ -265,6 +304,7 @@ impl Server {
             .cloned()
             .unwrap_or_else(|| json!({}));
         match name {
+            "snapshot" => self.snapshot(&args).await,
             "layout" => self.layout(&args).await,
             "screen" => self.screen(&args).await,
             other => error_reply(format!("unknown tool `{other}`: this server has {TOOLS}")),
@@ -289,7 +329,7 @@ async fn handle(server: &mut Server, request: &Value) -> Option<Value> {
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": [layout_tool(), screen_tool()] }),
+        "tools/list" => json!({ "tools": [snapshot_tool(), layout_tool(), screen_tool()] }),
         "tools/call" => server.call_tool(&params).await,
         other => {
             return Some(json!({

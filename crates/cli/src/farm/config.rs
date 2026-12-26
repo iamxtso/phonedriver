@@ -84,7 +84,7 @@ pub fn parse(text: &str) -> Result<File, String> {
                 checked(name, field, v, spaces).map_err(|e| {
                     if e.contains("' '") {
                         format!(
-                            "{e}; set `shell` to say how {name}'s shell quotes a path with a space"
+                            "{e}. Set `shell` to say how {name}'s shell quotes a path with a space."
                         )
                     } else {
                         e

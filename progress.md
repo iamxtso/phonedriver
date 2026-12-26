@@ -16542,3 +16542,131 @@ Evidence: `git diff --check` rc 0; `python3 -c "import tomllib; tomllib.load(ope
 `crates/cli/tests/network.rs` now runs `layout` instead of the removed `snapshot` verb in its sandboxed CLI sequence, and `README.md` names `layout` in that test's command list and MCP call (the MCP server exposes `layout` and `screen`).
 
 Evidence: `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo test --offline -p phonedriver --test all network::` -> 2 passed; `git diff --check` rc 0.
+
+## 2026-12-26. Restore snapshot as the agent screen read, trim layout, and enforce global flags (D1433)
+
+Changed:
+- Added `phonedriver snapshot [--diff] [--interactive] [--within @ref] [--max-lines N]`: calls daemon `snapshot`, prints compact `@eN` text, passes `no_settle`, `timeout_ms` and `elements` for `--json`, and appends `EMPTY_SCREEN` when `empty`.
+- `layout` now prints raw compact JSON for both plain and `--json`; `--pretty` and `--output` are removed; `--no-idle` stays accepted as a hidden debug flag.
+- Added `save` to `TAKES_EXPECT`; added missing `snapshot`, `perf`, `checkpoint`, `record`, `save`, `teach`, `bug`, `init`, `live` and `mcp --display` entries to `UNUSED_GLOBALS`.
+- Added `settle` (default true) to `BatchParams`, sent it from `run_batch`, and passed it to both batch `ActParams` sites so `batch --no-settle` works.
+- Updated `docs/reference.md`, `docs/architecture.md`, `docs/decisions.md` (D1433), `SKILL.md`, `packaging/plugin/skills/phonedriver/SKILL.md`, `README.md`, `start` hint and CLI examples.
+
+Evidence:
+- `cargo fmt --all -- --check` rc 0.
+- `cargo check --workspace --all-targets` rc 0.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` rc 0; `target/debug/phonedriver snapshot --help` lists `--diff`, `--interactive`, `--within`, `--max-lines`; `layout --help` lists only `--flat`, `--full`; top-level help lists `snapshot` and `layout`.
+- `layout --pretty` -> rc 2 `unexpected argument '--pretty'`; `layout -o /tmp/x.json` -> rc 2 `unexpected argument '-o'`; `snapshot --expect-change 100` -> rc 2 `` `snapshot` does nothing with `--expect-change`: leave it out ``.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed; `cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored (needs PHONEDRIVER_TEST_DEVICE).
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` rc 0; `cmp -s SKILL.md packaging/plugin/skills/phonedriver/SKILL.md` rc 0.
+
+Not done: MCP still exposes `layout` and `screen` with its existing `pretty`/`no_idle` schema; a live device run of `snapshot` was not made. No commit was made.
+
+## 2026-12-26. Align MCP with snapshot as the default screen read
+
+Changed:
+- `crates/cli/src/mcp.rs`: added `snapshot` tool (`diff`, `interactive`, `within`, `max_lines`) as the first listed tool; `layout` tool now exposes only `device`, `flat`, `full` and returns raw JSON; `TOOLS` is `snapshot, layout, screen`.
+- `packaging/sdk/verbs.json`: listed `snapshot` under `unwrapped_tools`.
+- Updated MCP/tool descriptions in `docs/reference.md`, `docs/architecture.md`, `docs/decisions.md` (D1433), `SKILL.md`, plugin copy, plugin READMEs/manifests and `packaging/sdk/README.md`.
+- Extended the existing MCP network test to assert the `snapshot` tool is listed.
+
+Evidence:
+- `cargo fmt --all && cargo check --workspace --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- `target/debug/phonedriver mcp` `tools/list` returns `snapshot`, `layout`, `screen`; `snapshot` schema has `device`, `diff`, `interactive`, `within`, `max_lines`; `layout` schema has only `device`, `flat`, `full`.
+- `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` exit 0.
+- `cargo test -p phonedriver --test all network::` -> 2 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` exit 0.
+- `cmp -s SKILL.md packaging/plugin/skills/phonedriver/SKILL.md` exit 0.
+
+Open: no live device run of MCP `snapshot`; no commit made.
+
+## 2026-12-26. Group top-level verbs and shorten `--help` lines
+
+Changed:
+- `crates/cli/src/commands/verbs.rs`: kept each verb's full prose as `long_about` and added a one-line `about` summary.
+- `crates/cli/src/commands/cli.rs`: added `COMMAND_GROUPS` with nine git-style task phrases; within groups `screen` and `apps` lead their groups, device state commands stay together, setup starts with `init`, and cleanup/remote commands come last; root `--help` renders one command per line with its one-line description like git/gh/docker, set `override_usage` so usage remains `phonedriver [OPTIONS] <COMMAND>`, and simplified the no-argument usage to point to `--help`. Global option help is one concise line each, the footer lists each exit code on its own line with its meaning and one docs URL, and decision D1434 is recorded.
+
+Evidence:
+- `cargo fmt --all && cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- Inspected local `git --help`, `gh --help`, `docker --help`, `cargo --help` and `uv --help`: grouped help uses one command per line with a description, never bare-name rows; within groups the order follows the task flow rather than declaration order.
+- `target/debug/phonedriver --help` lists all 38 verbs once under 9 headings with one line each (82 lines total); `target/debug/phonedriver snaphsot` exits 2 and prints `Usage: phonedriver [OPTIONS] <COMMAND>`; no-arg usage now prints only the command and `--help` pointer.
+- `target/debug/phonedriver version` prints `phonedriver 0.2.1`; `phonedriver snapshot --help`, `screen --help` and `devices --help` still work.
+- `cargo fmt --all -- --check` exit 0; `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` exit 0; `cargo test -p phonedriver --lib` 49 passed; `cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` 152 passed, 4 ignored.
+- `docs/reference.md` now starts with the same nine-group Commands table using the same task phrases, links it from the 0.1 note, and uses `snapshot` in the start, iPhone setup, farm and forwarded-socket examples. The help footer's Docs URL now points to `https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md`.
+- No live device needed; help output and the updated reference table were inspected directly.
+
+## 2026-12-26. Command help text follows technical-writing and ASD-STE100
+
+Changed:
+- `crates/cli/src/commands/verbs.rs`: rewrote the short and long descriptions of all 38 top-level commands and the daemon, screen, iOS, farm and Wi-Fi subcommands.
+- `crates/cli/src/commands/verb_fields.rs`: rewrote all 118 option and argument help entries for every command and subcommand in the same short, active style. The shared global-options pointer now reads "Run `phonedriver --help` for the global options that apply to every command." Sentences are short and in present tense. The text uses plain words, keeps articles, avoids semicolons and slash lists, and gives one name to each action.
+
+Evidence:
+- `cargo fmt --all && cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- `target/debug/phonedriver --help`, `snapshot --help`, `checkpoint --help`, `tap --help`, `apps --help`, `replay -h`, `doctor -h`, `ios --help` and `wifi --help` were inspected directly.
+- A script over the doc comments in `verbs.rs`, `verb_fields.rs` and `cli.rs` found no sentence longer than 25 words.
+- `cargo test -p phonedriver --lib` -> 49 passed.
+
+## 2026-12-26. Help flags use compact Unix option formatting
+
+Changed:
+- `crates/cli/src/commands/cli.rs`: made every subcommand help flag use `HelpShort` and the help text `Print help`. `phonedriver <command> --help` and `-h` now print one aligned option per line, as cargo and docker do. The long prose descriptions stay in `verbs.rs` and docs, but the short help shows the one-line command summary plus options.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- `target/debug/phonedriver snapshot --help` and `target/debug/phonedriver ios --help` were inspected: options are aligned one per line and end with `-h, --help  Print help`.
+- `cargo test -p phonedriver --lib` -> 49 passed.
+
+## 2026-12-26. Help text wraps with continuation indent on narrow terminals
+
+Changed:
+- `crates/cli/Cargo.toml` enabled clap's `wrap_help` feature, which adds `terminal_size`. Narrow terminals now wrap option descriptions with the continuation aligned under the description instead of hard-wrapping at column 0.
+- `Cargo.lock` adds `terminal_size 0.4.4`.
+
+Evidence:
+- PTY runs at 80 and 100 columns showed aligned continuation lines for `snapshot --help`; at 80 columns the line breaks after `last` and continues at the description column with `observation`.
+- A PTY run at 80 columns checked all 51 help pages: the root command, 38 top-level commands and 12 subcommands. Every line was at most 80 columns, no page used long-help next-line layout, and every page ended with `Print help`.
+- `cargo fmt --all -- --check`, `cargo check -p phonedriver --all-targets` and `cargo test -p phonedriver --lib` (49 passed) passed.
+
+## 2026-12-26. Error messages and hints follow technical-writing rules
+
+Changed:
+- `crates/core/src/error.rs`: rewrote `Error` messages, `UserAction::message()` and `UserAction::hint()`, and every `Error::hint()` branch into short active sentences. Semicolon clauses became separate sentences. Hints now start with a verb, and the `VERBS` contract test covers the new opening verbs.
+- `crates/cli/src/commands/*`: rewrote local `Failure::Local` diagnostics and `hint:` lines in `look`, `device`, `show`, `save`, `scenes`, `screens`, `steps`, `teach`, `run`, and `environment`. Split long clauses, removed semicolon and slash lists, and kept each command's next action explicit.
+- `crates/cli/src/daemon/*`: rewrote runtime diagnostics and hints in `mod.rs`, `rpc.rs`, `verify.rs`, `actor.rs`, actor modules, `farm`, `files`, `android`, `ios`, `forks`, `heal`, `session`, `socket`, `secrets`, `shell`, `checkpoint`, `demo`, `env`, `typing`, `wait`, `ops`, `set`, `pick`, `reach`, and `assert`.
+- Rewrote `doctor.rs`, `client.rs`, `start.rs`, `ios_wifi.rs`, `wireless.rs`, `init.rs`, `init/remove.rs`, `farm/link.rs`, `farm/report.rs`, `scene.rs`, `matrix.rs`, `profile.rs`, `paths.rs`, `camera.rs`, `ocr.rs`, `assertion.rs`, `storeshots.rs`, `live/mod.rs`, and `wire.rs` user-facing validation errors.
+- Updated existing assertions that locked the old punctuation: `tests/assert.rs`, `tests/cli.rs`, `tests/daemon.rs`, `tests/init.rs`, `tests/replay.rs`, `tests/requests.rs`, `tests/roaming.rs`, `tests/shell.rs`, `tests/start.rs`.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- `cargo test -p phonedriver-core --lib` -> 38 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- Sample local errors:
+  - `target/debug/phonedriver type --secret hunter2` -> `error: with --secret the text must come from stdin or PHONEDRIVER_SECRET, not from the command line. Arguments show in `ps` and shell history.` followed by `Example: ...`; exit 2.
+  - `target/debug/phonedriver --json doctor --install-adb` -> `error: `doctor --install-adb` prints as it downloads. Run it without --json.`; exit 2.
+  - `PHONEDRIVER_HOME=$(mktemp -d) target/debug/phonedriver --device sim:BAD snapshot` -> `error: connection error: ...` and `hint: Run `phonedriver doctor` to check the connection.`; exit 1.
+
+## 2026-12-26. Bug report and HTML page text follows technical-writing rules
+
+Changed:
+- `crates/cli/src/why.rs`: rewrote the text report labels and the replay notes. Split clauses with semicolons into separate sentences, made instructions active, and replaced `Noted about the device` and `The screen at the end` with `Device notes` and `The last screen`.
+- `crates/cli/src/bug.rs`: rewrote the Markdown fallback for failed requests into an active sentence.
+- `crates/cli/src/why/page.html`: rewrote the page's legend, empty-state labels, stale-picture messages, copy tooltip, and replay instructions. Removed semicolon joins and long sentences, and used active present-tense sentences.
+- `crates/cli/src/commands/scenes.rs`: updated `bug`'s local diagnostics, including the hint to use `phonedriver snapshot` instead of `phonedriver layout`.
+- Updated exact quoted output in `docs/reference.md`, `docs/decisions.md` (D3960, D4566, D641/D7278).
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- why:: replay::bug_writes replay::what_why_and_bug` -> 5 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `phonedriver why --help` remains unknown on purpose: `why` is a daemon RPC method, and the CLI command is `phonedriver bug`.

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) const NOTHING_PINNED: &str = "nothing pinned; nothing to put back";
+pub(super) const NOTHING_PINNED: &str = "nothing is pinned, so there is nothing to put back";
 
 /// `internet` is `internet.steps` when no file has the bare name.
 /// Pins the pairs of a run's `.env` file for the length of the run (decision D466). The reply is the line the replay
@@ -27,7 +27,7 @@ pub(crate) async fn pin_for_a_run(
                 Ok(line) | Err(line) => format!("\n{line}"),
             };
             return Err(Failure::Local(format!(
-                "no step ran: {} could not be pinned: {}{after}",
+                "no step ran: {} could not be pinned. {}{after}",
                 file.display(),
                 f.message()
             )));
@@ -98,7 +98,7 @@ pub(crate) async fn put_back_after_a_run(
         })
         .map_err(|f| {
             format!(
-                "env is still pinned: {}; an `env` restore request tries again",
+                "env is still pinned: {}. Run an `env` restore request to try again.",
                 f.message()
             )
         })

@@ -367,7 +367,7 @@ impl Client {
                 Err(e) if tokio::time::Instant::now() >= deadline => {
                     let remote = std::env::var_os("PHONEDRIVER_SOCKET").map_or_else(String::new, |v| {
                         format!(
-                            " (PHONEDRIVER_SOCKET={}; if it is an ssh forward, check that the ssh process is still running)",
+                            "\nPHONEDRIVER_SOCKET is {}. If it is an SSH forward, check that the SSH process is still running.",
                             v.to_string_lossy()
                         )
                     });
@@ -663,7 +663,7 @@ fn lost(message: String) -> RpcError {
         -32603,
         message,
         json!({"hint": format!(
-            "{} says why the daemon stopped; the next command starts a new one",
+            "{} says why the daemon stopped. The next command starts a new one.",
             log_path().display()
         )}),
     )
@@ -693,7 +693,7 @@ fn lost_in(method: &str, mut e: RpcError) -> RpcError {
     if went && !ONLY_READS.contains(&method) {
         let hint = e.data["hint"].as_str().unwrap_or_default().to_string();
         e.data["hint"] = json!(format!(
-            "{hint}. The call may have acted before it stopped: run `phonedriver layout` before you repeat it"
+            "{hint} The call may have acted before it stopped. Run `phonedriver layout` before you repeat it."
         ));
     }
     e
@@ -718,8 +718,8 @@ pub async fn stop_daemon(path: &Path) -> Result<Option<Value>, Failure> {
         && !wait_until_exited(pid).await
     {
         return Err(Failure::Local(format!(
-            "the daemon (pid {pid}) closed its socket but had not exited within 5 s; a call now would start a \
-             second one, so wait for it to end or end it"
+            "the daemon (pid {pid}) closed its socket but did not exit within 5 s. A call now would start a \
+             second daemon. Wait for it to end or end it."
         )));
     }
     Ok(Some(reply))

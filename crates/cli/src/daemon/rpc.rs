@@ -202,7 +202,7 @@ pub fn known<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Unknown> {
         Ok(parsed)
     } else {
         Err(Unknown::Keys(format!(
-            "no such option: {}; `phonedriver --help` and docs/protocol.md list each method's",
+            "no such option: {}. `phonedriver --help` and docs/protocol.md list each method's options.",
             extra.join(", ")
         )))
     }

@@ -11,11 +11,11 @@ use crate::client::Failure;
 use crate::wire::Assertion;
 
 /// The limits `assert perf` takes.
-pub const LIMITS: &str = "`jank<=5` (percent of the frames that were janky), `slow_ui<=5` (percent in which the app's UI thread ran late), `worst_ms<=32`, `mem_mb<=250`, or (iOS) `cpu<=50` (percent of one core the app's processes use) and `threads<=40`; `=` reads as `<=`";
+pub const LIMITS: &str = "`jank<=5` for the percent of janky frames, `slow_ui<=5` for the percent where the app's UI thread ran late, `worst_ms<=32`, `mem_mb<=250`, and on iOS `cpu<=50` for the percent of one core the app's processes use and `threads<=40`. An `=` reads as `<=`.";
 
 /// The checks `assert storage` takes.
 pub const CHECKS: &str =
-    "`clean` (nothing changed since the storage baseline), `max-added=N` or `no-secrets`";
+    "`clean` for no change since the storage baseline, `max-added=N`, or `no-secrets`";
 
 /// The conditions `replay --invariant` takes.
 pub const INVARIANTS: &str = "`text:TEXT`, `no-text:TEXT`, `screen:TEXT`, `audit`, `net-clean`, `perf:LIMIT[,LIMIT]` or `storage:CHECK[,CHECK]`";
@@ -31,7 +31,7 @@ fn perf_params(specs: &[&str]) -> Result<Value, String> {
     let mut limits = Limits::default();
     let mut any = false;
     for spec in words_of(specs) {
-        let bad = || format!("assert perf takes {LIMITS}, not `{spec}`");
+        let bad = || format!("assert perf takes {LIMITS}. `{spec}` is not valid.");
         let (key, value) = spec
             .split_once("<=")
             .or_else(|| spec.split_once('='))
@@ -63,7 +63,9 @@ fn perf_params(specs: &[&str]) -> Result<Value, String> {
         any = true;
     }
     if !any {
-        return Err(format!("assert perf takes at least one limit: {LIMITS}"));
+        return Err(format!(
+            "assert perf needs at least one limit. It takes {LIMITS}."
+        ));
     }
     serde_json::to_value(Assertion::Perf { limits }).map_err(|e| e.to_string())
 }
@@ -71,7 +73,7 @@ fn perf_params(specs: &[&str]) -> Result<Value, String> {
 fn storage_params(specs: &[&str]) -> Result<Value, String> {
     let (mut clean, mut max_added, mut no_secrets) = (false, None, false);
     for spec in words_of(specs) {
-        let bad = || format!("assert storage takes {CHECKS}, not `{spec}`");
+        let bad = || format!("assert storage takes {CHECKS}. `{spec}` is not valid.");
         match spec.split_once('=') {
             None if spec == "clean" => clean = true,
             None if spec == "no-secrets" => no_secrets = true,
@@ -80,7 +82,7 @@ fn storage_params(specs: &[&str]) -> Result<Value, String> {
         }
     }
     if !clean && max_added.is_none() && !no_secrets {
-        return Err(format!("assert storage takes {CHECKS}"));
+        return Err(format!("assert storage needs a check. It takes {CHECKS}."));
     }
     serde_json::to_value(Assertion::Storage {
         clean,
@@ -105,7 +107,7 @@ impl Invariant {
 
 pub fn invariant(spec: &str) -> Result<Invariant, String> {
     let (kind, rest) = spec.split_once(':').unwrap_or((spec, ""));
-    let bad = || format!("`{spec}` is not an invariant: it is {INVARIANTS}");
+    let bad = || format!("`{spec}` is not an invariant. It takes {INVARIANTS}.");
     let params = match kind {
         "text" | "no-text" | "screen" if !rest.is_empty() => json!({"that": kind, "text": rest}),
         "audit" | "net-clean" if rest.is_empty() => json!({"that": kind}),
@@ -146,7 +148,7 @@ pub fn beside(name: &str) -> Result<(), String> {
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
         return Err(format!(
-            "the baseline {name} is outside the steps file's folder; a saved run keeps its pictures beside it or below it"
+            "the baseline {name} is outside the steps file's folder. A saved run keeps its pictures beside it or below it."
         ));
     }
     Ok(())

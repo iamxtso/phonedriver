@@ -26,7 +26,7 @@ pub fn read(home: &Path, device: &str) -> Result<Option<Record>, String> {
     match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
             format!(
-                "{} is not a record phonedriver can read ({e}); fix or delete it",
+                "{} is not a record phonedriver can read: {e}. Fix or delete it.",
                 path.display()
             )
         }),

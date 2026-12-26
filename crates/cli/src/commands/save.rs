@@ -35,7 +35,7 @@ pub(super) fn missing_variables(file: &str, missing: &[variables::Blank]) -> Fai
         .collect();
     if let Some(data) = error.data.as_object_mut() {
         data.insert("hint".into(), json!(format!(
-            "Add {} (MCP: vars). {{{{{}}}}} is filled in by phonedriver; variables are not secrets, so they may show in replies.",
+            "Add {} (MCP: vars). {{{{{}}}}} is filled in by phonedriver. Variables are not secrets, so they may show in replies.",
             give.join(" "),
             variables::RUN
         )));
@@ -245,15 +245,14 @@ pub(super) fn secret_hint(why: &NoSecret, n: usize, total: usize) -> String {
     };
     let rest = if n < total {
         format!(
-            "then replay the same file from step {} for the {} left.",
+            " Then replay the same file from step {} for the {} left.",
             n + 1,
             plural((total - n) as u64, "step")
         )
     } else {
-        "it is the last step.".into()
+        String::new()
     };
-    let sep = if n < total { "," } else { ";" };
-    format!("{first}, or type the secret yourself with `type --secret`{sep} {rest}")
+    format!("{first}, or type the secret yourself with `type --secret`.{rest}")
 }
 
 /// Gives each typed secret of the steps about to be saved the name of the environment variable a replay reads it
@@ -294,12 +293,12 @@ pub(super) async fn save_scene(
     let shown = file.display().to_string();
     if people.len() < 2 {
         return Err(Failure::Local(
-            "`save --as` saves a scene of two or more devices; save one device's steps with `--device`".into(),
+            "`save --as` saves a scene of two or more devices. Save one device's steps with `--device`.".into(),
         ));
     }
     if paths::named(file).is_some() {
         return Err(Failure::Local(format!(
-            "a scene is not a path of one app: save it outside {}/",
+            "a scene is not a path of one app. Save it outside {}/ instead.",
             paths::DIR
         )));
     }
@@ -452,7 +451,7 @@ pub(crate) fn replay_notes(steps: &[Value]) -> Vec<String> {
         .collect();
     if !names.is_empty() {
         notes.push(format!(
-            "the secret text is not in the file: set {} before replaying (rename a variable in the file if you like)",
+            "the secret text is not in the file: set {} before replaying, or rename the variable in the file",
             names.join(", ")
         ));
     }
@@ -482,7 +481,7 @@ pub(super) async fn arrival(
     if !was_in.contains(app) {
         let apps: Vec<&str> = was_in.into_iter().collect();
         return Err(Failure::Local(format!(
-            "{} would be a path of {app}, and this run was never in {app}: it was in {}. Name the folder after the app's id.",
+            "{} cannot be a path of {app}. This run was never in {app}. It was in {}. Name the folder after the app's id.",
             file.display(),
             apps.join(", ")
         )));
@@ -493,7 +492,7 @@ pub(super) async fn arrival(
     )
     .ok_or_else(|| {
         Failure::Local(format!(
-            "{} was not saved: a path ends by waiting for the screen it arrived on, and this screen shows no text to tell it by. End the run on a screen with a title, or save it outside {}/ as plain steps.",
+            "{} was not saved. A path ends by waiting for the screen it arrived on, and this screen shows no text to identify it. End the run on a screen with a title, or save it outside {}/ as plain steps.",
             file.display(),
             paths::DIR
         ))

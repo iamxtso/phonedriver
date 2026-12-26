@@ -88,7 +88,7 @@ fn reads_the_screen(that: &Assertion) -> bool {
 
 fn unchecked(why: String) -> Error {
     Error::Refused {
-        detail: format!("{why}; nothing was checked"),
+        detail: format!("{why}. Nothing was checked."),
     }
 }
 
@@ -341,7 +341,7 @@ impl Actor {
                 if s.find(&now, text, None).is_empty() {
                     no(
                         format!(
-                            "{} is not on the screen; it shows {}",
+                            "{} is not on the screen. It shows {}.",
                             quote(text),
                             shows(&now)
                         ),
@@ -397,7 +397,7 @@ impl Actor {
                             _ => "the target".into(),
                         };
                         return Ok(no(
-                            format!("{name} is not on the screen; it shows {}", shows(&now)),
+                            format!("{name} is not on the screen. It shows {}.", shows(&now)),
                             format!("{name} = {}", quote(equals)),
                             format!("{name} not on the screen"),
                         ));
@@ -409,7 +409,7 @@ impl Actor {
                     .as_ref()
                     .and_then(|e| now.index_of(e.r#ref))
                     .ok_or_else(|| Error::Refused {
-                        detail: "an assert value reads an element, so its target is a text or a ref, not a point; nothing was read".into(),
+                        detail: "an assert value reads an element, so its target is a text or a ref, not a point. Nothing was read.".into(),
                     })?;
                 let asked = match target {
                     Target::Text { text, .. } => Some(text.as_str()),
@@ -417,7 +417,7 @@ impl Actor {
                 };
                 let reading =
                     crate::daemon::check::read(&now, i, asked).map_err(|why| Error::Refused {
-                        detail: format!("{why}; nothing was read"),
+                        detail: format!("{why}. Nothing was read."),
                     })?;
                 if reading.equals(equals) {
                     s.set_last(Some(now));
@@ -622,7 +622,7 @@ impl Actor {
         let Some(log) = self.device()?.requests() else {
             return Err(Error::Unsupported {
                 op: Op::Page,
-                reason: "this device's requests cannot be seen; those of a page in Chrome or in a debug build's web view on Android can, and those of an app launched with `launch <app> --expect net` on an iOS Simulator or an iPhone on the cable",
+                reason: "this device's requests cannot be seen. On Android, those of a page in Chrome or a debug build's web view can be seen. On an iOS Simulator or an iPhone on the cable, those of an app launched with `launch <app> --expect net` can be seen.",
             });
         };
         let since = s.acted_at.map_or(self.base, |at| self.base + at);
@@ -683,7 +683,7 @@ impl Actor {
                     Some(line) => Held::Yes(format!("asserted a request was seen: {line}")),
                     None => no(
                         format!(
-                            "no request with {} was seen since the last action; {} other seen",
+                            "No request with {} was seen since the last action. {} other requests were seen.",
                             quote(text),
                             shown.len()
                         ),
@@ -816,7 +816,7 @@ impl Actor {
         };
         let Some(kept) = p.baseline_png.as_deref() else {
             return Err(Error::Refused {
-                detail: format!("there is no baseline at {baseline}; nothing was checked"),
+                detail: format!("There is no baseline at {baseline}. Nothing was checked."),
             });
         };
         let kept = base64::engine::general_purpose::STANDARD
@@ -863,7 +863,7 @@ impl Actor {
             let here = format!("{}x{} {here_theme} on {os}", now.width, now.height);
             return Ok(no(
                 format!(
-                    "{baseline} was taken on another screen: baseline was {was}, this device is {here}; keep one for this device with --update"
+                    "{baseline} was taken on another screen. The baseline was {was}, and this device is {here}. Keep one for this device with --update."
                 ),
                 was,
                 here,
@@ -954,7 +954,7 @@ fn landmark(now: &Rendered, text: &str) -> Option<(String, String)> {
         }
         None => (
             format!(
-                "no label on the screen is that text; it shows {}",
+                "No label on the screen is that text. It shows {}.",
                 shows(now)
             ),
             shows(now),

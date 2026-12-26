@@ -2,6 +2,22 @@
 
 Moved out of the README. Commands use the current binary name, `phonedriver`.
 
+## Commands
+
+`phonedriver --help` lists the commands grouped by task, each with a one-line description, then the global options. `phonedriver <command> --help` prints a command's description and options.
+
+| Group | Commands |
+|---|---|
+| read the screen | `screen` `snapshot` `layout` `find` |
+| touch, type and press | `tap` `swipe` `scroll` `drag` `pinch` `type` `clear` `press` |
+| open and manage apps | `apps` `launch` `open` |
+| manage devices and sessions | `devices` `setting` `shell` `checkpoint` `release` |
+| save and replay runs | `save` `replay` `teach` `batch` `record` |
+| check and diagnose | `doctor` `perf` `bug` |
+| set up a machine | `init` `start` `wifi` `ios` |
+| run services and hosts | `daemon` `mcp` `live` `farm` |
+| help and version | `skill` `version` |
+
 ## Install
 
 One line gets you the prebuilt binary. Each artifact has the Android agent inside.
@@ -22,7 +38,7 @@ claude mcp add phonedriver -- npx -y phonedriver mcp      # or add it to Claude 
 2. `doctor`'s checks of adb and Xcode, and its offer to download adb when none is installed (asked only where there is no Xcode: on a Mac only Android needs adb).
 3. Starting the first device that can be started: a Simulator on a Mac, an Android virtual device elsewhere. `--device <name>` starts that one. With no devices connected and no name supplied, `start` has been tested on a Mac with a Simulator and on Windows with a cold Android 17 emulator.
 4. `init`'s agents: each agent found gets the server, as `init --register-only` does.
-5. One layout read. When it fails, `doctor`'s checks of that device follow with their fixes.
+5. One snapshot read. When it fails, `doctor`'s checks of that device follow with their fixes.
 
 ```console
 $ phonedriver start
@@ -32,7 +48,7 @@ phonedriver 0.2.0
   ✓ Claude Code knows phonedriver; restart it (added, for every project)
   ✓ iPhone 17 · iOS 26.5 · SpringBoard · 13 elements · 5.0 s
 
-  try   phonedriver layout
+  try   phonedriver snapshot
         phonedriver tap "Maps"
         phonedriver live
 ```
@@ -77,7 +93,7 @@ Codex        already there · skill written to /Users/you/.agents/skills/phonedr
 Cursor       added to /Users/you/.cursor/mcp.json · skill already at /Users/you/.agents/skills/phonedriver/SKILL.md
 ```
 
-A `SKILL.md` that is already there with other text is left as it is, and the line says to delete it first. Plain `init` installs no skill, because the MCP server lists `layout` and `screen` with their arguments and descriptions. The skill is for an agent that drives the `phonedriver` command line with no MCP server, which has no other guide, and for anyone who wants it.
+A `SKILL.md` that is already there with other text is left as it is, and the line says to delete it first. Plain `init` installs no skill, because the MCP server lists `snapshot`, `layout` and `screen` with their arguments and descriptions. The skill is for an agent that drives the `phonedriver` command line with no MCP server, which has no other guide, and for anyone who wants it.
 
 The installers below put a permanent `phonedriver` on your `PATH` instead.
 
@@ -142,9 +158,9 @@ The CLI runs the same loop. `phonedriver skill` prints [`SKILL.md`](../SKILL.md)
 
 ```sh
 phonedriver devices
-phonedriver layout
+phonedriver snapshot
 phonedriver tap "Dark theme"
-phonedriver layout
+phonedriver snapshot
 ```
 
 ### Start a simulator or an emulator
@@ -186,7 +202,7 @@ A physical iOS device needs the runner signed with your Apple developer team (a 
 
 ```sh
 phonedriver ios setup                  # signing team, pairing, Developer Mode, developer disk image, then the runner
-phonedriver --device ios:<udid> layout
+phonedriver --device ios:<udid> snapshot
 ```
 
 phonedriver reads the team from this Mac's Apple Development certificate. To make one, sign in under Xcode > Settings > Accounts, choose Manage Certificates and add an Apple Development certificate. With certificates for several teams, set `PHONEDRIVER_TEAM` to the ID of the one to use. The ID is the certificate's organizational unit. It is not the ID in parentheses that `security find-identity` prints after your name.
@@ -213,7 +229,7 @@ Tested on an iPhone 13 Pro Max (iOS 27.0.1) on one network. An iPhone 14 Plus (i
 
 ### Command lines of 0.1
 
-0.2.0 folded duplicate verbs into one each (D1111), and later releases removed more (D1428). `--help` lists the current commands. Removed top-level verbs, including the folded `pair`, `untether` and `ios wifi` forms, are not forwarded and exit 2 as unknown subcommands.
+0.2.0 folded duplicate verbs into one each (D1111), and later releases removed more (D1428). The [Commands](#commands) table and `phonedriver --help` list the current commands. Removed top-level verbs, including the folded `pair`, `untether` and `ios wifi` forms, are not forwarded and exit 2 as unknown subcommands.
 
 ## Environment variables
 
@@ -297,17 +313,21 @@ When something does not work:
 
 Exit codes: `0` done, `1` the command failed, `2` the command line is wrong, `3` a person must act on the device (unlock, trust or allow), `4` no matching device or it was disconnected, `6` an assertion failed. On a terminal, a first command that takes more than a second says what it is doing (building the runner, starting the agent).
 
-## Reading the screen: layout and screen
+## Reading the screen: snapshot, layout and screen
 
-`phonedriver layout` and `phonedriver screen capture|resolve` read the screen. The MCP server exposes exactly these two operations as the tools `layout` and `screen`, over one daemon connection; all other commands are CLI or SDK verbs.
+`phonedriver snapshot` is the agent-facing read: compact text with `@eN` refs that the action verbs accept. `phonedriver layout` returns the screen tree as machine JSON. `phonedriver screen capture|resolve` takes and annotates a PNG. The MCP server exposes `snapshot`, `layout` and `screen` over one daemon connection.
+
+### `snapshot`
+
+`phonedriver snapshot [--diff] [--interactive] [--within @ref] [--max-lines N]` prints the daemon's compact snapshot text: a header line with the device, app, keyboard, settle state and alerts, then indented element lines such as `@e4 button "Continue"`. `@eN` refs are targets for `tap`, `type` and the other action verbs. `--diff` prints only what changed since the session last saw the screen (or the whole screen when nothing was seen). `--interactive` keeps only controls that can be tapped, typed into or scrolled. `--within @ref` prints that element's subtree with its own text uncut. `--max-lines N` cuts the output after N lines. The global `--no-settle` and `--timeout` control the settle wait; `--json` returns the daemon's Observation object, including its `elements` array. The screen is read with the global `--device` and Android `--display`. The command runs OCR automatically when the tree is empty or a WebView has no children, marking those lines `(ocr)`.
 
 ### `layout`
 
-`phonedriver layout [--flat] [--full] [--no-idle] [-p|--pretty] [-o PATH]` reads the current tree and prints the Android CLI-layout JSON. On Android it waits up to 5 seconds for UI to be idle first; `--no-idle` reads immediately. An idle timeout fails with `Could not obtain idle state: …; pass --no-idle` rather than a partial tree. On iOS the device tree is wrapped in one synthetic `APPLICATION` window.
+`phonedriver layout [--flat] [--full]` reads the current tree and prints the Android CLI-layout JSON. It always returns compact JSON; the global `--json` produces the same JSON. The hidden debug option `--no-idle` skips Android's UI-idle wait. On Android the read otherwise waits up to 5 seconds for UI to be idle first; an idle timeout fails with `Could not obtain idle state: …; pass --no-idle` rather than a partial tree. On iOS the device tree is wrapped in one synthetic `APPLICATION` window.
 
-The JSON is an array of windows. Each window has `window-title` (empty when it has none), optional `package`, `type` (`APPLICATION`, `SYSTEM`, `INPUT_METHOD`, `ACCESSIBILITY_OVERLAY`, `SPLIT_SCREEN_DIVIDER` or another type uppercased), optional `active` and `focused` when true, `layer`, `bounds` formatted `[left,top][right,bottom]`, and `content` (the tree's nodes). A node has `class`, optional `resource-id`, `text`, `content-desc`, `interactions` in the order `PASSWORD`, `SCROLLABLE`, `CHECKABLE`, `CLICKABLE`, `LONG_CLICKABLE`, `FOCUSABLE`, `EDITABLE`, optional `state` (`CHECKED`, `SELECTED`, `FOCUSED`), `bounds` and `center` when visible and non-empty, `disabled: true` unless enabled, and `children` unless `--flat` is given. By default only visible, non-zero-area nodes with text, a description, an interaction or a state are kept; `--full` includes non-interactive, hidden and zero-area nodes and marks them `hidden: true` and/or `off-screen: true`. `--flat` puts all kept nodes in one flat `content` list without `children`. `--pretty` indents the JSON. `-o PATH` writes to that file (or `layout.json` in an existing directory) and prints `Layout written to <path>` instead of printing JSON. The device is chosen with `--device`, and Android's screen with the global `--display` mode (`main` or `hidden`); no separate display selector is accepted.
+The JSON is an array of windows. Each window has `window-title` (empty when it has none), optional `package`, `type` (`APPLICATION`, `SYSTEM`, `INPUT_METHOD`, `ACCESSIBILITY_OVERLAY`, `SPLIT_SCREEN_DIVIDER` or another type uppercased), optional `active` and `focused` when true, `layer`, `bounds` formatted `[left,top][right,bottom]`, and `content` (the tree's nodes). A node has `class`, optional `resource-id`, `text`, `content-desc`, `interactions` in the order `PASSWORD`, `SCROLLABLE`, `CHECKABLE`, `CLICKABLE`, `LONG_CLICKABLE`, `FOCUSABLE`, `EDITABLE`, optional `state` (`CHECKED`, `SELECTED`, `FOCUSED`), `bounds` and `center` when visible and non-empty, `disabled: true` unless enabled, and `children` unless `--flat` is given. By default only visible, non-zero-area nodes with text, a description, an interaction or a state are kept; `--full` includes hidden and zero-area nodes and marks them `hidden: true` and/or `off-screen: true`. `--flat` puts all kept nodes in one flat `content` list without `children`. The device is chosen with `--device`, and Android's screen with the global `--display` mode (`main` or `hidden`); no separate display selector is accepted.
 
-MCP `layout` takes optional `device`, `flat`, `full`, `no_idle` and `pretty` arguments and returns the JSON text in a text content block (pretty-printed when `pretty` is true); failures return text with `isError`.
+MCP `snapshot` takes optional `device`, `diff`, `interactive`, `within` and `max_lines` arguments and returns the compact text in a text content block. MCP `layout` takes optional `device`, `flat` and `full` and returns the JSON text; failures return text with `isError`.
 
 ### `screen capture` and `screen resolve`
 
@@ -356,7 +376,7 @@ Only `ssh` is needed; `binary` is the host's path to phonedriver (default `phone
 ```sh
 phonedriver farm up
 phonedriver devices
-phonedriver --device winbox/android:emulator-5554 layout
+phonedriver --device winbox/android:emulator-5554 snapshot
 phonedriver farm status
 phonedriver farm down
 ```
@@ -370,7 +390,7 @@ The old way still works for one device: forward the host's daemon socket yoursel
 ```sh
 ssh -N -L /tmp/phonedriver-mini.sock:/Users/you/.phonedriver/run/daemon.sock mini &
 export PHONEDRIVER_SOCKET=/tmp/phonedriver-mini.sock
-phonedriver layout
+phonedriver snapshot
 ```
 
 Two things differ from a local run. `phonedriver screen capture` writes the PNG on the machine running the CLI (default `screenshot.png` in the current folder; `-o PATH` picks a file or existing directory). The MCP `screen` tool returns the image itself and writes its output file on the machine running `phonedriver mcp`, so it works unchanged.
@@ -1686,7 +1706,7 @@ The page opens from disk with no server and fetches nothing. At the top are the 
 
 The steps file holds the steps from the last launch of the app in front with `--restart`, or every kept step when there is none, which the report says, as `save` writes them, so `phonedriver replay <file>` does the run again with no model. A typed secret is in none of it: a step that typed one names the variable to set (`PHONEDRIVER_SECRET_1`), and a step only a person can do is named. The agent's own `save` still gets every step (D275). The video and the screenshot show what the screen showed: a password field the system masks stays masked, but a screen that showed a secret in clear shows it there too. No device id, no serial and no folder of this computer is written, a Simulator goes by its device type (`iPhone 17 Simulator`) and never by the name you gave it (D631; a name of 3 characters or fewer is replaced only where it stands alone), and your home folder and phonedriver's are written `~` and `<phonedriver home>` (D292). Nothing leaves this machine: sending the file is up to you. The page is owner-only (0600) on macOS and Linux. There is no `perf` section: this build has no `perf`. Decisions D502 to D505 and D1125.
 
-The daemon keeps the calls in memory all the time it holds a device, so run `bug` in the session that met the bug; nothing is on disk before. The steps reach back 10 minutes (at most 1,000 calls), the video 30 s: a step older than the video shows its words and says there is no picture of it. When calls on the device came before the first step in the file, the report's head says how many and since when (`Not shown: the 12 calls on this device before step 1, from 14:10:00 UTC; step 1 is not where it began.`). Times in the steps are UTC and say so; the page shows them in your time zone and names it. Each step's picture is the screen that step left: a frame is placed by when the phone showed it, read from the phone's own clock, not by when it reached the computer. When the phone sent nothing after the last picture, the picture is dimmed and says how much older it is than the moment shown. A device with no video stream (the iOS runner tier, a Simulator, an iPhone) gets a page with the calls and the screens drawn from what phonedriver read, and says so. The page was checked in Chrome; other browsers were not tried. Crash reports on an iPhone are on the phone and are not read.
+The daemon keeps the calls in memory all the time it holds a device, so run `bug` in the session that met the bug; nothing is on disk before. The steps reach back 10 minutes (at most 1,000 calls), the video 30 s: a step older than the video shows its words and says there is no picture of it. When calls on the device came before the first step in the file, the report's head says how many and since when (`Not shown: 12 calls on this device before step 1, from 14:10:00 UTC. Step 1 is not where it began.`). Times in the steps are UTC and say so; the page shows them in your time zone and names it. Each step's picture is the screen that step left: a frame is placed by when the phone showed it, read from the phone's own clock, not by when it reached the computer. When the phone sent nothing after the last picture, the picture is dimmed and says how much older it is than the moment shown. A device with no video stream (the iOS runner tier, a Simulator, an iPhone) gets a page with the calls and the screens drawn from what phonedriver read, and says so. The page was checked in Chrome; other browsers were not tried. Crash reports on an iPhone are on the phone and are not read.
 
 On a Simulator, macOS can write a crash report well after the app is gone (24 s was seen on a busy Mac). When an action ends on the home screen with no report yet, `bug` waits for it, up to 40 s after that action, and then names the crash; the action's reply and the `replay` line of that step do not. macOS also stops writing reports for an app that has crashed many times (it logs `Log limit exceeded`), and then no crash of it is named.
 
@@ -1714,7 +1734,7 @@ On a Simulator, macOS can write a crash report well after the app is gone (24 s 
 
 **`assert`.** `assertText(text)`, `assertNoText(text)`, `assertValue(target, expected)`, `assertScreen(landmark)`, `assertAudit()`, `assertNetClean()`, `assertNetSeen(request)`, `assertPerf(limits)` and `assertStorage(checks)` (`assert_text` and so on in Python) hold the screen to a condition and touch nothing. `assertText`, `assertValue`, `assertScreen` and `assertNetSeen` take `timeoutMs` (`timeout_ms`), how long to wait for it to hold: 5 s by default, 0 reads once. One that does not hold throws `AssertFailed` (in Python also an `AssertionError`) with `data.kind`, `data.expected`, `data.actual` and `data.waited_ms`.
 
-**MCP.** `phonedriver mcp` exposes only `layout` and `screen`, and the SDK verbs `layout` and `screen` wrap those two MCP tools. All other operations above are daemon methods or CLI-backed verbs.
+**MCP.** `phonedriver mcp` exposes `snapshot`, `layout` and `screen`, and the SDK verbs `layout` and `screen` wrap those MCP tools. All other operations above are daemon methods or CLI-backed verbs.
 
 **Kept in step.** `packaging/sdk/verbs.json` and `packaging/sdk/errors.json` describe the verbs, their arguments and the error kinds. `node packaging/sdk/generate.mjs` writes both SDKs' verb and error layers from them, and `--check --bin target/debug/phonedriver` fails when a committed file is stale or when the wrapped MCP tools' names or arguments differ from what `phonedriver mcp` serves; `packaging/sdk/check-tools.mjs` does that comparison. `packaging/sdk/wire.json` lists what each verb sends, both SDKs' tests hold to it, and `daemon::the_daemon_takes_every_request_the_sdks_send` fails when the daemon does not take a method or a parameter in it.
 

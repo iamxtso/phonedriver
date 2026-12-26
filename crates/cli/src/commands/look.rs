@@ -7,12 +7,45 @@ pub(super) async fn look_verb(
 ) -> Result<String, Failure> {
     let with = |params: Value| on_device(g, params);
     match verb {
+        Verb::Snapshot(SnapshotVerb {
+            diff,
+            interactive,
+            within,
+            max_lines,
+        }) => {
+            let mut p = json!({
+                "diff": diff,
+                "interactive": interactive,
+                "max_lines": max_lines,
+                "no_settle": g.no_settle,
+                "elements": g.json,
+            });
+            if let Some(w) = within {
+                p["within"] = json!(w.trim_start_matches('@'));
+            }
+            if let Some(t) = g.timeout {
+                p["timeout_ms"] = json!(t);
+            }
+            let result = client.call("snapshot", with(p)).await?;
+            if g.json {
+                return Ok(result.to_string());
+            }
+            let obs: Observation = decode(&result)?;
+            let mut out = if obs.text.is_empty() {
+                "no change".to_string()
+            } else {
+                obs.text
+            };
+            if obs.empty {
+                out.push('\n');
+                out.push_str(EMPTY_SCREEN);
+            }
+            Ok(out)
+        }
         Verb::Layout(LayoutVerb {
             flat,
             full,
             no_idle,
-            pretty,
-            output,
         }) => {
             let result = client
                 .call(
@@ -20,25 +53,7 @@ pub(super) async fn look_verb(
                     with(json!({"flat": flat, "full": full, "no_idle": no_idle})),
                 )
                 .await?;
-            let raw = result["json"].as_str().unwrap_or("[]").to_string();
-            let text = if pretty {
-                serde_json::from_str::<Value>(&raw)
-                    .ok()
-                    .and_then(|v| serde_json::to_string_pretty(&v).ok())
-                    .unwrap_or(raw)
-            } else {
-                raw
-            };
-            if let Some(out) = output {
-                let path =
-                    crate::output::target(Some(&out), "layout.json").map_err(Failure::Local)?;
-                crate::output::write(&path, text.as_bytes()).map_err(Failure::Local)?;
-                return Ok(format!("Layout written to {}", path.display()));
-            }
-            if g.json {
-                return Ok(result.to_string());
-            }
-            Ok(text)
+            Ok(result["json"].as_str().unwrap_or("[]").to_string())
         }
         Verb::Screen(ScreenVerb {
             command: ScreenCommand::Resolve(resolve),
@@ -130,8 +145,9 @@ pub(super) async fn look_verb(
             permissions,
             file,
         }) => {
-            let target = target
-                .ok_or_else(|| Failure::Local(format!("apps {action} needs an app or a path")))?;
+            let target = target.ok_or_else(|| {
+                Failure::Local(format!("apps {action} needs an app name or a path"))
+            })?;
             let p = if action == "install" {
                 json!({"action": action, "path": target})
             } else if action == "notify" {
@@ -142,7 +158,7 @@ pub(super) async fn look_verb(
                     (None, [json]) => json.clone(),
                     _ => {
                         return Err(Failure::Local(
-                            "apps notify needs the push notification as JSON: the `payload` field over MCP, one quoted argument or `--file payload.json` on the command line".into(),
+                            "apps notify needs the push notification as JSON. Use the `payload` field over MCP, one quoted argument on the command line, or `--file payload.json`.".into(),
                         ));
                     }
                 };
@@ -231,12 +247,13 @@ pub(super) fn no_match(text: &str) -> String {
         .split('|')
         .all(|q| crate::daemon::session::ref_query(q).is_some());
     if refs {
-        "no match on this screen\nhint: those refs are not on the current screen; run `phonedriver layout` to see current refs".to_string()
+        "no match on this screen\nhint: those refs are not on the current screen. Run `phonedriver layout` to see the current refs.".to_string()
     } else if text.contains(['[', '(', '\\']) {
-        "no match on this screen\nhint: `find` matches words and A|B, not patterns".to_string()
+        "no match on this screen\nhint: `find` matches words and A|B. It does not match patterns."
+            .to_string()
     } else {
         format!(
-            "no match on this screen\nhint: `phonedriver scroll down --until {text:?}` looks further down the list"
+            "no match on this screen\nhint: `phonedriver scroll down --until {text:?}` scrolls further down the list."
         )
     }
 }

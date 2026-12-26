@@ -421,7 +421,7 @@ impl Actor {
         if let Some(t) = self.teaching.as_ref().filter(|t| t.session != session) {
             return Err(Error::Refused {
                 detail: format!(
-                    "this device is being taught by session {}; stop that with `phonedriver teach --stop` first",
+                    "this device is being taught by session {}. Stop that with `phonedriver teach --stop` first.",
                     t.session
                 ),
             });
@@ -529,11 +529,11 @@ impl Actor {
             let emptied = was.hidden.is_some() && (replaced || (moved && was.hidden != now.hidden));
             let line = match (moved, replaced || emptied) {
                 (true, true) if emptied => Some(format!(
-                    "moved from {} to {}; the agent did not outlive the move, so the hidden screen is new and empty",
+                    "moved from {} to {}. The agent did not outlive the move, so the hidden screen is new and empty.",
                     was.over, now.over
                 )),
                 (true, true) => Some(format!(
-                    "moved from {} to {}; the agent did not outlive the move",
+                    "moved from {} to {}. The agent did not outlive the move.",
                     was.over, now.over
                 )),
                 (true, false) => Some(format!("moved from {} to {}", was.over, now.over)),

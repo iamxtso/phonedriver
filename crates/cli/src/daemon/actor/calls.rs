@@ -65,7 +65,7 @@ impl Actor {
             .unwrap_or_else(|| "the connection was lost and opened again".into());
         Err(Error::Interrupted {
             detail: match e {
-                Error::Interrupted { detail } => format!("{detail}; {since}"),
+                Error::Interrupted { detail } => format!("{detail}. {since}"),
                 _ => format!(
                     "{since} while this call was being carried out ({e}). What it sent may or may not have landed: {look} before repeating it"
                 ),
@@ -213,7 +213,7 @@ impl Actor {
         match result {
             Err(e) if crate::daemon::dropped(&e) => Err(Error::Interrupted {
                 detail: format!(
-                    "the connection to {} dropped after the guard let an input of this call through ({e}): it may or may not have landed, and nothing of the call is run again; {look} to see",
+                    "the connection to {} dropped after the guard let an input of this call through ({e}). It may or may not have landed, and nothing of the call is run again. {look} to see.",
                     self.id
                 ),
             }),
@@ -481,7 +481,7 @@ impl Actor {
                 let id = self.device()?.info().id.to_string();
                 if id.starts_with("ios:") {
                     return Err(Error::Refused {
-                        detail: "`replay --heal` is proven on an Android emulator and the iOS Simulator and not yet on an iPhone or iPad, so it does not run there; replay without --heal".into(),
+                        detail: "`replay --heal` is proven on an Android emulator and the iOS Simulator, but not yet on an iPhone or iPad. It does not run there. Replay without --heal.".into(),
                     });
                 }
                 let now = self.fresh(s).await?;
@@ -547,7 +547,7 @@ impl Actor {
                 let (command, secret) = (p.command.clone(), p.secret);
                 let done = self.shell(s, p).await?;
                 let step = if secret {
-                    journal::manual("a shell command was run here with `--secret`; run it again")
+                    journal::manual("a shell command was run here with `--secret`. Run it again.")
                 } else {
                     let mut step = journal::call("shell", json!({"command": command}));
                     if done.exit != 0 {

@@ -51,9 +51,12 @@ pub(super) async fn execute_verb(
         other => other,
     };
     match verb {
-        Verb::Layout(..) | Verb::Screen(..) | Verb::Apps(..) | Verb::Find(..) | Verb::Perf => {
-            Box::pin(look_verb(client, verb, g)).await
-        }
+        Verb::Snapshot(..)
+        | Verb::Layout(..)
+        | Verb::Screen(..)
+        | Verb::Apps(..)
+        | Verb::Find(..)
+        | Verb::Perf => Box::pin(look_verb(client, verb, g)).await,
         Verb::Tap(..)
         | Verb::Swipe(..)
         | Verb::Drag(..)

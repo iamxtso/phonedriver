@@ -36,7 +36,7 @@ pub fn naming(reason: String, field: Option<&str>) -> String {
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub(crate) const PATH_LEFT_OUT: &str = "(path left out)";
-pub(crate) const PATHS_NOTE: &str = "paths left out: a password or code field was on screen; `logs` with `net` and `paths` shows them";
+pub(crate) const PATHS_NOTE: &str = "paths left out: a password or code field was on screen. Use `logs` with `net` and `paths` to see them.";
 pub(crate) const HIDDEN: &str = "(path left out: a password or code was on screen)";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -259,12 +259,12 @@ impl Action {
         }
         if count.is_some_and(|c| c > MAX_TAP_COUNT) {
             return Some(format!(
-                "a tap can repeat at most {MAX_TAP_COUNT} times; lower `count`"
+                "a tap can repeat at most {MAX_TAP_COUNT} times. Lower `count`."
             ));
         }
         if long.is_some_and(|l| l > MAX_LONG_PRESS_MS) {
             return Some(format!(
-                "a tap can hold for at most {} seconds; lower `long`",
+                "a tap can hold for at most {} seconds. Lower `long`.",
                 MAX_LONG_PRESS_MS / 1000
             ));
         }
@@ -1648,6 +1648,8 @@ pub fn check_same_plan(steps: &[serde_json::Value]) -> Result<Vec<Option<usize>>
 #[derive(Clone, Debug, Deserialize)]
 pub struct BatchParams {
     pub steps: Vec<serde_json::Value>,
+    #[serde(default = "yes")]
+    pub settle: bool,
     pub timeout_ms: Option<u64>,
     pub expect_change_ms: Option<u64>,
     /// Standing orders for every step of the batch (decision D150).
@@ -1711,7 +1713,7 @@ pub const READ: &str = "read ";
 /// The refusal of a batch at its `step` (from 1), sent before any step ran: it says so, since a refusal of a step
 /// that ran reads `step N of M failed` and lists what ran (decision D1191).
 pub fn refused_step(step: usize, why: &str) -> String {
-    format!("step {step}: {why}; no step ran")
+    format!("step {step}: {why}. No step ran.")
 }
 
 /// Where the `device <id> · <model> · <os> · <size> · <orientation>` line is in a reply, if it has one. The screen
@@ -1795,28 +1797,28 @@ mod tests {
         );
         assert_eq!(
             plan(json!([check("a"), same("b")])).unwrap_err(),
-            "step 2: `from` \"b\" names no earlier `check` of this batch with `as`; no step ran"
+            "step 2: `from` \"b\" names no earlier `check` of this batch with `as`. No step ran."
         );
         assert_eq!(
             plan(json!([same("b"), check("b")])).unwrap_err(),
-            "step 1: `from` \"b\" names step 2, which comes after this one, and a `check_same` reads a step before it; no step ran"
+            "step 1: `from` \"b\" names step 2, which comes after this one, and a `check_same` reads a step before it. No step ran."
         );
         assert_eq!(
             plan(json!([check("a"), check("a"), same("a")])).unwrap_err(),
-            "step 2: `as` \"a\" names step 1 of this batch too, and a `check_same` reads one reading; no step ran"
+            "step 2: `as` \"a\" names step 1 of this batch too, and a `check_same` reads one reading. No step ran."
         );
         let point =
             json!({"kind": "check_same", "target": {"point": {"x": 1.0, "y": 2.0}}, "from": "a"});
         assert_eq!(
             plan(json!([check("a"), point])).unwrap_err(),
-            "step 2: a check_same reads an element, so its target is a text, an id or a ref, not a point; no step ran"
+            "step 2: a check_same reads an element, so its target is a text, an id or a ref, not a point. No step ran."
         );
         let nine: Vec<serde_json::Value> = (0..9)
             .flat_map(|i| [check(&format!("t{i}")), same(&format!("t{i}"))])
             .collect();
         assert_eq!(
             plan(json!(nine)).unwrap_err(),
-            "step 18: a batch holds at most 8 readings for `check_same`, and this one holds another; no step ran"
+            "step 18: a batch holds at most 8 readings for `check_same`, and this one holds another. No step ran."
         );
         let mut eight = nine[..16].to_vec();
         eight.push(same("t7"));

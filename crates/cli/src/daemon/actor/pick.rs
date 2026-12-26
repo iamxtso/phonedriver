@@ -136,8 +136,7 @@ pub enum Want {
 
 impl Want {
     pub fn parse(text: &str) -> Result<Want, String> {
-        let bad =
-            || "`select` is a date as `2026-12-18` or a time as `19:45` (24-hour)".to_string();
+        let bad = || "`select` is a date as `2026-12-18` or a 24-hour time as `19:45`.".to_string();
         let numbers =
             |sep: char| -> Option<Vec<u32>> { text.split(sep).map(|n| n.parse().ok()).collect() };
         if let Some(n) = numbers('-').filter(|n| n.len() == 3) {
@@ -1199,7 +1198,7 @@ impl Actor {
         let moved = !opening.wheels.is_empty() && !shows.is_empty() && shows != opening.wheels;
         if moved {
             detail = format!(
-                "{detail}; the wheels went from {} to {}",
+                "{detail}. The wheels went from {} to {}.",
                 opening.wheels.join(" · "),
                 shows.join(" · ")
             );
@@ -1791,7 +1790,7 @@ impl Actor {
             // still (97 of 291 points showing on the test iPhone): it is dragged again while each drag moves it.
             if dragged && top(&now) >= before - 1.0 {
                 return Err(not_picked(
-                    "the wheels are under the keyboard or a bar, and a drag did not move them clear; hide the keyboard or scroll them into view",
+                    "the wheels are under the keyboard or a bar, and a drag did not move them clear. Hide the keyboard or scroll them into view.",
                 ));
             }
             before = top(&now);

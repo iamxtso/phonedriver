@@ -40,7 +40,7 @@ fn load(home: &Path) -> Result<Vec<Record>, Error> {
     };
     serde_json::from_slice(&bytes).map_err(|e| Error::Refused {
         detail: format!(
-            "{} is not a list of forks ({e}), so no fork is made or removed: it is how phonedriver knows which copies are its own. Fix or move the file; `fork list` then shows what it holds",
+            "{} is not a list of forks ({e}), so no fork is made or removed. It is how phonedriver knows which copies are its own. Fix or move the file, then run `fork list` to see what it holds.",
             path.display()
         ),
     })
@@ -140,7 +140,7 @@ impl Daemon {
             [one] => Ok((*one).clone()),
             [] => Err(Error::Refused {
                 detail: format!(
-                    "no device named \"{requested}\" to fork; devices: {}",
+                    "no device named \"{requested}\" to fork. Devices: {}.",
                     every
                         .iter()
                         .map(|d| format!("{} ({})", d.id, d.model))
@@ -150,7 +150,7 @@ impl Daemon {
             }),
             several => Err(Error::Refused {
                 detail: format!(
-                    "{} devices are called \"{requested}\": {}; name one by its id",
+                    "{} devices are called \"{requested}\": {}. Name one by its id.",
                     several.len(),
                     several
                         .iter()
@@ -180,7 +180,7 @@ impl Daemon {
             {
                 return Err(Error::Refused {
                     detail: format!(
-                        "{id} is held by session {holder}, so it is not stopped for a copy; nothing was touched"
+                        "{id} is held by session {holder}, so it is not stopped for a copy. Nothing was touched."
                     ),
                 });
             }
@@ -277,7 +277,7 @@ impl Daemon {
                 None => {
                     return Err(Error::Refused {
                         detail: format!(
-                            "{wanted} is not a fork phonedriver made, so it is not removed; `fork list` shows the forks"
+                            "{wanted} is not a fork phonedriver made, so it is not removed. `fork list` shows the forks."
                         ),
                     });
                 }
@@ -287,7 +287,7 @@ impl Daemon {
             if let Some(holder) = self.holder(&r.id) {
                 return Err(Error::Refused {
                     detail: format!(
-                        "{} is held by session {holder}; nothing was removed. Release it there, then remove it",
+                        "{} is held by session {holder}. Nothing was removed. Release it there, then remove it.",
                         r.id
                     ),
                 });

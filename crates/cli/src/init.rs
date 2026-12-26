@@ -154,7 +154,7 @@ fn with_server(
         }
         Some(theirs) => {
             return Err(format!(
-                "already has another {NAME} entry ({}); remove it to have this one added",
+                "already has another {NAME} entry ({}). Remove it to have this one added.",
                 theirs["command"].as_str().unwrap_or("no command")
             ));
         }
@@ -330,7 +330,7 @@ fn claude(server: &Server, dry_run: bool) -> Outcome {
         };
     }
     let here = scope.map(|scope| {
-        format!("the plugin in this project (scope {scope}) lists the tools twice here")
+        format!("the plugin in this project, scope {scope}, lists the tools twice here")
     });
     if dry_run {
         return Outcome::Did(format!("would run: claude {}", args.join(" ")));
@@ -342,9 +342,9 @@ fn claude(server: &Server, dry_run: bool) -> Outcome {
         Err(e) => Outcome::Failed(format!("cannot run claude: {e}")),
     };
     match (added, here) {
-        (Outcome::Did(what), Some(here)) => Outcome::Did(format!("{what}; {here}")),
+        (Outcome::Did(what), Some(here)) => Outcome::Did(format!("{what}. {here}")),
         (Outcome::Already, Some(here)) => Outcome::NotChanged(format!(
-            "the server is there for every project, and {here}; to have one, disable the plugin here or run claude mcp remove --scope user phonedriver"
+            "the server is there for every project, and {here}. To have one, disable the plugin here or run `claude mcp remove --scope user phonedriver`."
         )),
         (added, _) => added,
     }
@@ -447,7 +447,7 @@ fn with_skill(skills: &Path, dry_run: bool) -> Result<String, String> {
         Ok(has) if has == SKILL => return Ok(format!("skill already at {}", file.display())),
         Ok(_) => {
             return Ok(format!(
-                "skill not changed: {} is not this version's; delete it and run `init --skill` again to replace it",
+                "skill not changed: {} is not this version's. Delete it and run `init --skill` again to replace it.",
                 file.display()
             ));
         }
@@ -492,7 +492,7 @@ pub fn run(
             Outcome::Already => "already there".to_string(),
             Outcome::NotChanged(why) => format!("not changed: {why}"),
             Outcome::Plugin(how) => format!(
-                "has the plugin, which carries the server; not added, or the tools would be listed twice. To have both: {how}"
+                "has the plugin, which carries the server. It was not added, or the tools would be listed twice. To have both: {how}"
             ),
             Outcome::Both(how) => format!(
                 "has the plugin and the server, so the tools are listed twice. To keep one: {how}"

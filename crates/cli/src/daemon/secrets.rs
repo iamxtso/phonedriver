@@ -393,7 +393,7 @@ pub fn left_to_a_person(steps: &mut Value, secrets: &[String]) {
                 None => format!("{} {shown}", step["method"].as_str().unwrap_or("a step")),
             };
             *step = super::journal::manual(&format!(
-                "{did}: this held text given with `--secret`, which no file keeps; do it again"
+                "{did}: this held text given with `--secret`, which no file keeps. Do it again."
             ));
         }
     }

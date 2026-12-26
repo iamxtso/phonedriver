@@ -35,11 +35,11 @@ fn focus_not_taken(field: Ref, is_field: bool, kept: Ref, clearing: bool) -> Err
     Error::Refused {
         detail: match is_field {
             true => format!(
-                "@{field} did not take focus after the tap: focus is still on @{kept}, so nothing was {done}; tap @{field} again, then {}",
+                "@{field} did not take focus after the tap. Focus is still on @{kept}, so nothing was {done}. Tap @{field} again, then {}.",
                 then.trim_end_matches(" into")
             ),
             false => format!(
-                "@{field} is not a text field, and the tap on it left focus on @{kept}, so nothing was {done}; {then} @{kept}, or name the field you mean"
+                "@{field} is not a text field, and the tap on it left focus on @{kept}, so nothing was {done}. {then} @{kept}, or name the field you mean."
             ),
         },
     }
@@ -89,7 +89,7 @@ fn only_shows_text(now: &Rendered, e: &Element, clearing: bool) -> Option<Error>
     };
     Some(Error::Refused {
         detail: format!(
-            "{} is not a text field, so nothing was {done}; {instead}",
+            "{} is not a text field, so nothing was {done}. {instead}",
             now.line(&now.elements[i]).trim_start()
         ),
     })
@@ -160,7 +160,7 @@ fn as_the_profile(device: &dyn Device) -> String {
 }
 
 pub(super) const PROCESS_ENDED: &str =
-    "the app's process ended during this step; macOS had written no crash report yet";
+    "the app's process ended during this step. macOS had written no crash report yet.";
 
 /// How long a launch looks for a Simulator app's crash report after the app is gone: 4 looks, 250 ms apart.
 pub(super) const SIMULATOR_CRASH_LOOKS: usize = 4;
@@ -172,7 +172,7 @@ const ERASE_WAIT: Duration = Duration::from_secs(1);
 
 /// The step a guarded tap leaves in a session's journal (decision D1323): a replay cannot tell whether the row still
 /// stands, so it stops there rather than tapping the row unguarded.
-const A_BOUND_TAP: &str = "a tap of a row checked against the screen it was read on; read the screen and tap the row again";
+const A_BOUND_TAP: &str = "a tap of a row was checked against the screen it was read on. Read the screen and tap the row again.";
 
 /// The row this call's tap is bound to, when this action is that tap (decision D1323). The session holds it for the
 /// one call a `tap_observed` step makes, so an ordinary tap, an order's tap and every other action has none.
@@ -255,7 +255,7 @@ impl Actor {
             .filter(|package| package == TRIAL_APP);
         let app = trial.map(AppId).ok_or_else(|| Error::Refused {
             detail: format!(
-                "@{r} is not a row of the testbed's own hold surface, the one screen the semantic long press is tried on ({TRIAL_APP}); nothing was sent"
+                "@{r} is not a row of the testbed's own hold surface, the one screen where the semantic long press is tried on {TRIAL_APP}. Nothing was sent."
             ),
         })?;
         Ok((app, node.clone()))
@@ -573,7 +573,7 @@ impl Actor {
             return Ok(());
         }
         Err(Error::Refused {
-            detail: "no field has focus any more, so nothing was typed; tap the field, then type"
+            detail: "no field has focus any more, so nothing was typed. Tap the field, then type."
                 .to_string(),
         })
     }
@@ -631,7 +631,7 @@ impl Actor {
                 };
                 return Err(Error::Refused {
                     detail: format!(
-                        "{name} {did} after the tap, so nothing was {done}; look at the screen, then {then} again"
+                        "{name} {did} after the tap, so nothing was {done}. Look at the screen, then {then} again."
                     ),
                 });
             }
@@ -825,7 +825,7 @@ impl Actor {
         };
         let was = saved.app.as_deref().unwrap_or("its app");
         Err(Error::Refused {
-            detail: format!("this step was saved on {was}, and {differs}; nothing was touched"),
+            detail: format!("this step was saved on {was}, and {differs}. Nothing was touched."),
         })
     }
 
@@ -872,7 +872,7 @@ impl Actor {
                     .unwrap_or_else(|| "action".into());
                 Err(Error::Interrupted {
                     detail: format!(
-                        "the connection to {} dropped during this {kind} ({lost}): it may or may not have landed, and it is not sent again",
+                        "the connection to {} dropped during this {kind} ({lost}). It may or may not have landed, and it is not sent again.",
                         self.id
                     ),
                 })
@@ -1114,7 +1114,7 @@ impl Actor {
                 Err(self.window_holds_focus(&detail[KEYS_IN_WINDOW.len()..]))
             }
             Err(Error::Refused { detail }) if detail == NO_INPUT_FOCUS => Err(self.refusal(
-                "no field has input focus, so the text had nowhere to go; tap the field, then type"
+                "no field has input focus, so the text had nowhere to go. Tap the field, then type."
                     .to_string(),
             )),
             Err(e) => Err(self.or_took(e).await),
@@ -1579,7 +1579,7 @@ impl Actor {
                 if every_request(&p.expect) && device.requests().is_none() {
                     return Err(Error::Unsupported {
                         op: Op::Launch,
-                        reason: "this device's requests cannot be seen: an iPhone or iPad is read from its packets, which Apple lets through only on the cable; connect it by cable, or launch without `net`",
+                        reason: "this device's requests cannot be seen. An iPhone or iPad is read from its packets, and Apple lets them through only on the cable. Connect it by cable, or launch without `net`.",
                     });
                 }
                 let t = Instant::now();
@@ -1999,7 +1999,7 @@ impl Actor {
                 {
                     return Err(Error::Unsupported {
                         op: Op::Button,
-                        reason: "a hidden display does not turn, and this key turns the phone's own screen; send it to the device with no lane",
+                        reason: "a hidden display does not turn, and this key turns the phone's own screen. Send it to the device with no lane.",
                     });
                 }
                 let web = s
@@ -3498,7 +3498,7 @@ impl Actor {
         let mut now = self.fresh(s).await?;
         let nothing = || Error::Refused {
             detail: format!(
-                "nothing on this screen scrolls {}, so there are no rows to collect; nothing was scrolled",
+                "nothing on this screen scrolls {}. There are no rows to collect, and nothing was scrolled.",
                 direction.name()
             ),
         };
@@ -3783,7 +3783,7 @@ impl Actor {
             if crate::daemon::progress::client_gone() {
                 return Err(Error::Refused {
                     detail: format!(
-                        "the client went away; stopped after {}",
+                        "the client went away. Stopped after {}.",
                         plural((gestures - pulls).into(), "scroll")
                     ),
                 });
@@ -4001,7 +4001,7 @@ async fn not_in_front(
         ),
         None => match &alert {
             Some(title) => format!(
-                ", but an alert is in front{} and {} is not: answer it first; `phonedriver layout` shows what is behind it",
+                ", but an alert is in front{} and {} is not. Answer it first. `phonedriver layout` shows what is behind it.",
                 title
                     .as_deref()
                     .map_or(String::new(), |t| format!(" (\"{t}\")")),
@@ -4012,7 +4012,7 @@ async fn not_in_front(
                 front.as_ref().map_or("", |f| f.0.as_str())
             ),
             None => format!(
-                ", but {} is not in front after {} s ({} is): it is still starting, or it quit at start; `phonedriver layout` shows which",
+                ", but {} is not in front after {} s. {} is in front. It is still starting, or it quit at start. `phonedriver layout` shows which.",
                 found.name,
                 started_launch.elapsed().as_secs(),
                 front.as_ref().map_or("nothing", |f| f.0.as_str())

@@ -125,7 +125,7 @@ pub(super) const CONTENT_HELD_CAP: Duration = Duration::from_millis(1500);
 pub(super) const WEB_PAGE_WAIT: Duration = Duration::from_secs(3);
 /// The line a reply ends with when its web view had no readable text after `WEB_PAGE_WAIT`: true of a page still
 /// loading and of a page that is one picture, which never gets text (decision D283).
-pub(super) const WEB_VIEW_UNREADABLE: &str = "\nthe web view has no readable text: its page may be loading or a picture; snapshot again or take a screenshot";
+pub(super) const WEB_VIEW_UNREADABLE: &str = "\nthe web view has no readable text. Its page may be loading or a picture. Run snapshot again or take a screenshot.";
 /// Chrome exposes a web field's new text to accessibility up to a second after the page shows it (Domino's checkout,
 /// keys typed in a batch, API 37 emulator).
 /// How long an opened link may take to put its page in the tree before the reply goes out with what is there.

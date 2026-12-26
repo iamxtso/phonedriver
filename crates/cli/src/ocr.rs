@@ -128,7 +128,7 @@ pub fn recognize(png: &[u8], screen: Size, dp: f32) -> Result<Vec<TextBox>, Erro
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| Error::Unsupported {
         op: Op::Ocr,
-        reason: "Windows has no text recognition for this account's languages; add a language with OCR in Settings, Time & language",
+        reason: "Windows has no text recognition for this account's languages. Add a language with OCR in Settings, Time & language.",
     })?;
     let read = || -> windows::core::Result<Vec<TextBox>> {
         let stream = InMemoryRandomAccessStream::new()?;
@@ -223,7 +223,7 @@ pub fn recognize(png: &[u8], screen: Size, dp: f32) -> Result<Vec<TextBox>, Erro
         .spawn()
         .map_err(|_| Error::Unsupported {
             op: Op::Ocr,
-            reason: "text recognition on Linux uses Tesseract, which is not installed: install the `tesseract-ocr` package",
+            reason: "text recognition on Linux uses Tesseract, and Tesseract is not installed. Install the `tesseract-ocr` package.",
         })?;
     if let Some(mut stdin) = tesseract.stdin.take() {
         let _ = stdin

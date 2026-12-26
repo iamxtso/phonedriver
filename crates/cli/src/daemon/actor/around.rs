@@ -193,7 +193,7 @@ impl Actor {
         }
         let Some(area) = area else {
             return Err(Error::Refused {
-                detail: "nothing on this screen moves under the finger, so there is no more of it to look at; `zoom in` first if it is small".into(),
+                detail: "nothing on this screen moves under the finger, so there is no more of it to look at. Run `zoom in` first if it is small.".into(),
             });
         };
         // Little moves where little is drawn: the element that holds it says how large it is.
@@ -316,7 +316,7 @@ impl Actor {
         done.nochange = None;
         let (w, h) = whole.size();
         done.summary = format!(
-            "looked around: {w}x{h} in {} below; `tap X,Y on part N` moves there and taps",
+            "looked around: {w}x{h} in {} below. `tap X,Y on part N` moves there and taps.",
             phonedriver_core::render::plural(parts.len() as u64, "part")
         );
         let more: Vec<&str> = ["left", "top", "right", "bottom"]
@@ -353,7 +353,7 @@ impl Actor {
         (x, y): (f32, f32),
     ) -> Result<ActionResult, Error> {
         let lost = |why: &str| Error::Refused {
-            detail: format!("{why}; `look around` again"),
+            detail: format!("{why}. Run `look around` again."),
         };
         let mut whole = self
             .whole

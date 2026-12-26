@@ -499,7 +499,7 @@ async fn an_android_send_is_refused_while_another_window_of_the_app_keeps_input_
         assert!(
             e.message.contains(
                 "input focus is in another window of com.example, the one showing \"Rename\""
-            ) && e.message.contains("nothing was sent"),
+            ) && e.message.contains("Nothing was sent"),
             "{action}: {e:?}"
         );
         assert!(
@@ -663,7 +663,7 @@ async fn text_is_not_sent_once_the_tap_for_it_left_the_app_or_did_not_give_the_f
         });
         let e = err(&d, "default", "act", params.clone()).await;
         assert!(e.message.contains(said), "{case}: {e:?}");
-        let nothing = [nothing, "nothing was sent"];
+        let nothing = [nothing, "Nothing was sent"];
         assert!(
             nothing.iter().any(|n| e.message.contains(n)),
             "{case} {params}: {e:?}"
@@ -896,35 +896,35 @@ async fn a_check_same_that_cannot_be_kept_refuses_the_batch_before_any_step_runs
     let cases: Vec<(Vec<Value>, &str)> = vec![
         (
             vec![tap.clone(), same("total")],
-            "step 2: `from` \"total\" names no earlier `check` of this batch with `as`; no step ran",
+            "step 2: `from` \"total\" names no earlier `check` of this batch with `as`. No step ran.",
         ),
         (
             vec![tap.clone(), same("later"), check("later")],
-            "step 2: `from` \"later\" names step 3, which comes after this one, and a `check_same` reads a step before it; no step ran",
+            "step 2: `from` \"later\" names step 3, which comes after this one, and a `check_same` reads a step before it. No step ran.",
         ),
         (
             vec![tap.clone(), check("total"), check("total"), same("total")],
-            "step 3: `as` \"total\" names step 2 of this batch too, and a `check_same` reads one reading; no step ran",
+            "step 3: `as` \"total\" names step 2 of this batch too, and a `check_same` reads one reading. No step ran.",
         ),
         (
             vec![tap.clone(), check("total"), point],
-            "step 3: a check_same reads an element, so its target is a text, an id or a ref, not a point; no step ran",
+            "step 3: a check_same reads an element, so its target is a text, an id or a ref, not a point. No step ran.",
         ),
         (
             vec![tap.clone(), check("total"), extra],
-            "step 3: a check_same step takes only `target` and `from`, not `equals`; no step ran",
+            "step 3: a check_same step takes only `target` and `from`, not `equals`. No step ran.",
         ),
         (
             vec![tap.clone(), check("total"), blank],
-            "step 3: a check_same step's `from` is the `as` of an earlier `check` of this batch, and is not empty; no step ran",
+            "step 3: a check_same step's `from` is the `as` of an earlier `check` of this batch, and is not empty. No step ran.",
         ),
         (
             vec![tap.clone(), check("total"), unnamed],
-            "step 3: the check_same step is malformed: missing field `from`; no step ran",
+            "step 3: the check_same step is malformed: missing field `from`. No step ran.",
         ),
         (
             over_limit,
-            "step 19: a batch holds at most 8 readings for `check_same`, and this one holds another; no step ran",
+            "step 19: a batch holds at most 8 readings for `check_same`, and this one holds another. No step ran.",
         ),
     ];
     for (steps, said) in cases {

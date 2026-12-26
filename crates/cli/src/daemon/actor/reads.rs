@@ -393,7 +393,7 @@ pub(super) fn withhold(e: Error, secure: bool) -> Error {
     match e {
         // adb's own refusal of a dropped transport holds no text, and the type is answered by what it says.
         Error::Transport { .. } if secure && !crate::daemon::dropped(&e) => Error::Transport {
-            detail: "typing failed; the device's message is withheld because the text is secret"
+            detail: "typing failed. The device's message is withheld because the text is secret."
                 .into(),
         },
         e => e,

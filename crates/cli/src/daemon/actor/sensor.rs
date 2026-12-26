@@ -119,7 +119,7 @@ impl Actor {
         let asked = [p.at.is_some(), p.route.is_some(), p.clear];
         if asked.iter().filter(|a| **a).count() != 1 {
             return Err(refused(
-                "location takes one of `at` (latitude,longitude), `route` (places joined by `;`, or a GPX file's text) or `clear`".into(),
+                "location takes `at` as latitude,longitude, `route` as places joined by `;` or a GPX file's text, or `clear`.".into(),
             ));
         }
         if p.clear {
@@ -146,7 +146,7 @@ impl Actor {
             tokio::time::sleep_until(started + stop.at).await;
             if crate::daemon::progress::client_gone() {
                 return Err(refused(format!(
-                    "the client went away; the walk stopped after {told} of {} places · `sensor location clear` undoes it",
+                    "the client went away. The walk stopped after {told} of {} places. `sensor location clear` undoes it.",
                     stops.len()
                 )));
             }
