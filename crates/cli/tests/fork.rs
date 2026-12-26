@@ -17,7 +17,7 @@ struct Source {
     made: Mutex<u32>,
     boots: Mutex<std::collections::HashMap<String, String>>,
     unforked: Mutex<Vec<String>>,
-    /// What a `fork --stop` would stop besides the device it copies.
+    /// What a `fork` request with `stop` would stop besides the device it copies.
     also_stops: Mutex<Vec<String>>,
     /// Forks running now, and the most that ever ran at once.
     forking: Mutex<(u32, u32)>,

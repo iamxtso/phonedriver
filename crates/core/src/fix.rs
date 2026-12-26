@@ -1,4 +1,4 @@
-//! Accessibility fixes in the code's own words (decision D500): for a finding of `snapshot --audit` on an element
+//! Accessibility fixes in the code's own words (decision D500): for a finding of an audit on an element
 //! whose source line is known, the one change that makes the finding go away. It is printed and never applied, and
 //! only when the change is certain: a layout attribute the layout does not have, a size the layout writes as a
 //! number or as `wrap_content`, or a semantics name for a Compose call with no name (decision D903). Anything else,

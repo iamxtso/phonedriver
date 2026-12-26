@@ -100,9 +100,6 @@ pub enum Action {
         /// Start the app's launcher shortcut of this name instead (decision D572).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jump: Option<String>,
-        /// Start it again with phonedriver's Compose reader in it (decision D865).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        source: bool,
     },
     Open {
         url: String,
@@ -1240,7 +1237,7 @@ pub enum Assertion {
         #[serde(flatten)]
         limits: phonedriver_core::perf::Limits,
     },
-    /// The app's data against the session's `storage --begin` baseline (decision D1120).
+    /// The app's data against the session's storage baseline (decision D1120).
     Storage {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         clean: bool,

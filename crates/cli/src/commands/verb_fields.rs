@@ -6,9 +6,11 @@ use clap::Args;
 #[derive(Args, Clone)]
 #[group(skip)]
 pub(crate) struct CheckpointVerb {
-    /// A name for the checkpoint (letters, digits, `-`, `_`, `.`), or `save`, `rewind` or `rm` and a name, or
-    /// `list`.
-    pub(crate) args: Vec<String>,
+    /// `save`, `rewind`, `rm` or `list`.
+    #[arg(value_parser = ["save", "rewind", "rm", "list"])]
+    pub(crate) action: String,
+    /// A name for the checkpoint (letters, digits, `-`, `_`, `.`) with `save`, `rewind` or `rm`.
+    pub(crate) name: Option<String>,
     /// The app whose data is saved: its name or id.
     #[arg(long)]
     pub(crate) app: Option<String>,
@@ -160,11 +162,6 @@ pub(crate) struct LaunchVerb {
     /// A value for a blank of the path, as `replay --var`.
     #[arg(long = "var", value_name = "NAME=VALUE", value_parser = parse_var, requires = "path")]
     pub(crate) vars: Vec<(String, String)>,
-    /// Start a debuggable Jetpack Compose app again with phonedriver's reader in it, so phonedriver names each
-    /// Compose element's file and line (Android 10 or later). Refused in 0.2.0: Compose source lines are not in
-    /// this release.
-    #[arg(long, conflicts_with_all = ["jump", "path"])]
-    pub(crate) source: bool,
 }
 
 #[derive(Args, Clone)]

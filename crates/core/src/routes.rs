@@ -1,5 +1,5 @@
 //! The ways into an app from outside: the links it answers and the components it exports (decisions D456 to D464),
-//! and the fixed inputs `routes --fuzz` sends to each link.
+//! and the fixed inputs a `routes` request with `fuzz` sends to each link.
 
 use serde::{Deserialize, Serialize};
 

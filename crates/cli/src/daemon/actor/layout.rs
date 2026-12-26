@@ -1,4 +1,4 @@
-//! `snapshot --layout` (decision D585): the screen in front checked for what is drawn wrong, from a screenshot at the
+//! The layout check (decision D585): the screen in front checked for what is drawn wrong, from a screenshot at the
 //! screen's own pixels and the text this machine reads in it.
 
 use phonedriver_core::contrast::Pixels;

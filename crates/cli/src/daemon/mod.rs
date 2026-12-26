@@ -482,7 +482,8 @@ pub struct Daemon {
     last_activity: Mutex<Instant>,
     prune_every_ms: AtomicU64,
     stop: Notify,
-    /// One `fork` at a time: a copy still booting is not yet in `forks.json`, and another `fork --stop` would take it
+    /// One `fork` at a time: a copy still booting is not yet in `forks.json`, and another `fork` request with `stop`
+    /// would take it
     /// for the AVD's own emulator and stop it (decision D1163).
     forking: tokio::sync::Mutex<()>,
 }

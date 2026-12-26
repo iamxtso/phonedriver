@@ -668,7 +668,7 @@ fn last_said(log: &str, fork: bool) -> String {
     let last = last.split_whitespace().collect::<Vec<_>>().join(" ");
     if fork && last.contains("-read-only") {
         format!(
-            "{last} A fork runs read-only, and an emulator started without -read-only keeps every other one of its AVD off: fork it with `--stop`, which stops it first, fork the AVD while it is off (`fork avd:<name>`), or start it with PHONEDRIVER_EMULATOR_ARGS=-read-only"
+            "{last} A fork runs read-only, and an emulator started without -read-only keeps every other one of its AVD off: fork it with `stop`, which stops it first, fork the AVD while it is off, or start it with PHONEDRIVER_EMULATOR_ARGS=-read-only"
         )
     } else {
         last
@@ -683,7 +683,8 @@ const FORK_FLAGS: [&str; 2] = ["-read-only", "-no-snapshot-save"];
 /// How long `unfork` waits for adb to stop listing an emulator its console was told to kill.
 const STOP_WAIT: Duration = Duration::from_secs(30);
 
-/// How long `fork --stop` waits for the AVD's lock files to go after its emulator left adb's list: the emulator saves
+/// How long a `fork` request with `stop` waits for the AVD's lock files to go after its emulator left adb's list:
+/// the emulator saves
 /// its quickboot snapshot as it exits, and a read-only copy started before it is done reads it half written.
 const UNLOCK_WAIT: Duration = Duration::from_secs(15);
 
@@ -798,7 +799,8 @@ impl AdbSource {
             .collect()
     }
 
-    /// The emulators of the AVD `avd` that are not forks, booted or still starting: what `fork --stop` stops (decision
+    /// The emulators of the AVD `avd` that are not forks, booted or still starting: what a `fork` request with `stop`
+    /// stops (decision
     /// D1163). One that adb does not list as a device yet says its AVD through its console; when that does not answer
     /// either, nothing is stopped, as it may be the AVD's own.
     async fn unforked_of(&self, avd: &str) -> Result<Vec<String>, Error> {

@@ -16,7 +16,6 @@ pub(super) async fn execute_verb(
             path: Some(name),
             vars,
             jump: _,
-            source: _,
         }) => {
             let folder = g.folder.as_deref().unwrap_or(".".as_ref());
             let found = client.call("build", with(json!({"app": app}))).await?;

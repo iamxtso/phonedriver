@@ -1962,7 +1962,6 @@ pub(super) fn relaunch(app: &str, restart: bool) -> Action {
         grant: Vec::new(),
         restart,
         jump: None,
-        source: false,
     }
 }
 

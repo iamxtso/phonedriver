@@ -29,7 +29,8 @@ impl Actor {
         }
     }
 
-    /// `storage --begin` keeps what the app has on disk now; `storage` says what changed since (decision D453).
+    /// A `storage` request with `begin: true` keeps what the app has on disk now; `storage` says what changed since
+    /// (decision D453).
     pub(super) async fn storage(
         &mut self,
         s: &mut Session,
@@ -95,7 +96,8 @@ impl Actor {
         }))
     }
 
-    /// `drain --begin` keeps the app's counters; `drain` says what it cost since, or, with no baseline or with
+    /// A `drain` request with `begin: true` keeps the app's counters; `drain` says what it cost since, or, with no
+    /// baseline or with
     /// `idle_s`, sends the app home for that long and says what it cost there (decision D450).
     pub(super) async fn drain(
         &mut self,
@@ -293,5 +295,5 @@ const MAX_IDLE_S: u64 = 600;
 /// emulator at a guest load of 18 to 22: a crash was logged 0.2 to 2.4 s after its intent.
 const FUZZ_SETTLE: Duration = Duration::from_millis(2500);
 const LATE_REPORT_LOOK: Duration = Duration::from_secs(2);
-/// The inputs one `routes --fuzz` sends at most.
+/// The inputs one `routes` request with `fuzz` sends at most.
 const MAX_FUZZ_INPUTS: usize = 300;

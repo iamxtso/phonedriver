@@ -12,7 +12,7 @@ const SIGHT_LIMIT: Duration = Duration::from_secs(5);
 
 const REDRAWN: &str = "the app's screen changed while it was read (it recomposed, or its layout moved), so no Compose call is given a line";
 
-const OLD_READER: &str = "the app's Compose reader is older than this phonedriver and cannot tell whether the screen changed while it was read, so no Compose call is given a line; start the app again with `phonedriver launch <app> --source`";
+const OLD_READER: &str = "the app's Compose reader is older than this phonedriver and cannot tell whether the screen changed while it was read, so no Compose call is given a line; start the app again with its Compose reader";
 
 /// When a source read's limit began, and what the device's Compose readers counted then: each reader's
 /// `pid=changes:layout`, before the screen was read (decision D908).

@@ -1,19 +1,16 @@
 //! Source Sight for Jetpack Compose (decisions D864 to D868): the file and line of each composable call on screen in
-//! a debug build. `launch --source` starts the app with a JVMTI agent that loads phonedriver's reader into the app's
-//! process before its first composition; the reader sends each composition group's `sourceInformation` and box, and
-//! this module turns them into the calls of the app's own code.
+//! a debug build. Phonedriver's reader runs in the app's process before its first composition; it sends each
+//! composition group's `sourceInformation` and box, and this module turns them into the calls of the app's own code.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Read as _;
 
-use phonedriver_core::device::{AppId, Result};
+use phonedriver_core::device::Result;
 use phonedriver_core::error::Error;
 use phonedriver_core::geometry::Rect;
 use phonedriver_core::sight::Made;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::adb::Adb;
-use crate::device::package_name;
 
 /// The abstract socket the reader listens on, followed by the app's process id.
 const SOCKET: &str = "phonedriver_compose_";
@@ -24,12 +21,6 @@ const CACHED: i32 = 900;
 /// How long a reader is given to say its count. On 2026-12-03 a frozen app's reader took the connection and never
 /// answered, and the daemon waited for good; an app can still be frozen between the listing and the ask.
 const ASK_LIMIT: std::time::Duration = std::time::Duration::from_secs(1);
-/// `WindowInspector`, which lists the app's windows to the reader, came in Android 10.
-const MIN_API: u32 = 29;
-const TMP: &str = "/data/local/tmp";
-const AGENT: &str = "libphonedriver-compose.so";
-const READER: &str = "phonedriver-compose.jar";
-
 /// Packages whose calls are a library's, not the app's own code.
 const LIBRARIES: [&str; 9] = [
     "androidx.",
@@ -915,7 +906,7 @@ fn awake(listed: &str) -> Vec<&str> {
 }
 
 /// What the reader in `app` sends now, with the app's pid, or `None` when no reader runs there (the app was not
-/// started with `launch --source`, or it was started again since).
+/// started with its Compose reader, or it was started again since).
 pub(crate) async fn read(adb: &Adb, serial: &str, app: &str) -> Result<Option<(String, String)>> {
     let pids = adb
         .shell(serial, &format!("pidof {app}"))
@@ -955,136 +946,6 @@ pub(crate) fn drawn(pid: &str, reply: &str) -> Option<String> {
             .find_map(|w| w.strip_prefix(key)?.strip_prefix('='))
     };
     Some(format!("{pid}={}:{}", word("changes")?, word("layout")?))
-}
-
-/// The native agent for `abi`, from the agent jar.
-fn agent_for(jar: &[u8], abi: &str) -> Option<Vec<u8>> {
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(jar)).ok()?;
-    let mut entry = zip.by_name(&format!("jvmti/{abi}/{AGENT}")).ok()?;
-    let mut bytes = Vec::new();
-    entry.read_to_end(&mut bytes).ok()?;
-    Some(bytes)
-}
-
-/// Whether the agent jar carries native agents: `android-agent/build.sh` leaves them out when it finds no NDK
-/// (decision D871).
-fn has_reader(jar: &[u8]) -> bool {
-    zip::ZipArchive::new(std::io::Cursor::new(jar)).is_ok_and(|zip| {
-        zip.file_names()
-            .any(|n| n.is_ok_and(|n| n.starts_with("jvmti/")))
-    })
-}
-
-/// The reader starts when the app first prepares `AndroidComposeView`, so an app without Compose would be started
-/// with a reader that never runs (decision D902).
-fn composed(name: &str, compose: bool) -> Result<()> {
-    if compose {
-        return Ok(());
-    }
-    Err(refused(format!(
-        "{name} has no Jetpack Compose in its code, so there is no Compose reader to start in it and nothing was copied or restarted; `snapshot --source` gives the lines its layouts declare"
-    )))
-}
-
-/// The agent for the device and the launcher activity to start, from the jar and what the device said to one shell
-/// call: its API level, its processor, `run-as <app> id`, and the resolved launcher activity. Each refusal says why.
-fn checked(jar: &[u8], name: &str, probe: &str) -> Result<(Vec<u8>, String)> {
-    if !has_reader(jar) {
-        return Err(refused(
-            "this build of phonedriver has no Compose reader (built without the Android NDK)"
-                .into(),
-        ));
-    }
-    let mut said = probe.lines().map(str::trim);
-    let api: u32 = said.next().and_then(|l| l.parse().ok()).unwrap_or(0);
-    let abi = said.next().unwrap_or_default().to_string();
-    let rest: Vec<&str> = said.collect();
-    if api < MIN_API {
-        return Err(refused(format!(
-            "Compose source lines need Android 10 (API {MIN_API}) or later, where phonedriver can load its reader into an app; this device runs API {api}"
-        )));
-    }
-    if !rest.iter().any(|l| l.starts_with("uid=")) {
-        let why = rest
-            .iter()
-            .find(|l| l.starts_with("run-as:"))
-            .copied()
-            .unwrap_or("run-as refused it");
-        return Err(refused(format!(
-            "{name} is not a debuggable build ({why}), so phonedriver does not load its reader into it; a debug build (`./gradlew installDebug`) gives Compose lines"
-        )));
-    }
-    let component = rest
-        .iter()
-        .rev()
-        .find(|l| l.starts_with(&format!("{name}/")))
-        .ok_or_else(|| {
-            refused(format!(
-                "{name} has no launcher activity to start it with its Compose reader"
-            ))
-        })?
-        .to_string();
-    let agent = agent_for(jar, &abi).ok_or_else(|| {
-        refused(format!(
-            "phonedriver has no Compose reader for this device's processor ({abi}); it has them for arm64-v8a, armeabi-v7a, x86_64 and x86"
-        ))
-    })?;
-    Ok((agent, component))
-}
-
-/// Stops `app` and starts it again with the reader loaded before its first composition (decision D865). Refused for
-/// an app that is not debuggable, below Android 10, and on an ABI phonedriver has no agent for.
-pub(crate) async fn launch(adb: &Adb, serial: &str, app: &AppId) -> Result<()> {
-    package_name(app)?;
-    let name = &app.0;
-    let probe = adb
-        .shell(
-            serial,
-            &format!(
-                "getprop ro.build.version.sdk; getprop ro.product.cpu.abi; run-as {name} id 2>&1; cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {name}"
-            ),
-        )
-        .await?
-        .stdout_text();
-    let (agent, component) = checked(crate::agent::JAR, name, &probe)?;
-    composed(name, crate::native::has_compose(adb, serial, name).await?)?;
-    adb.push(serial, &agent, &format!("{TMP}/{AGENT}"), 0o644)
-        .await?;
-    adb.push(serial, crate::agent::JAR, &format!("{TMP}/{READER}"), 0o644)
-        .await?;
-    let copied = adb
-        .shell(
-            serial,
-            &format!(
-                "run-as {name} sh -c 'mkdir -p code_cache && rm -f code_cache/{AGENT} code_cache/{READER} && cp {TMP}/{AGENT} {TMP}/{READER} code_cache/ && chmod 444 code_cache/{READER} && echo copied' 2>&1; rm -f {TMP}/{AGENT} {TMP}/{READER}"
-            ),
-        )
-        .await?
-        .stdout_text();
-    if !copied.contains("copied") {
-        return Err(refused(format!(
-            "the Compose reader could not be put in {name}'s own folder: {}",
-            copied.trim()
-        )));
-    }
-    let cache = format!("/data/data/{name}/code_cache");
-    let started = adb
-        .shell(
-            serial,
-            &format!(
-                "am start -S -W -n {component} --attach-agent {cache}/{AGENT}={cache}/{READER} 2>&1"
-            ),
-        )
-        .await?
-        .stdout_text();
-    if started.contains("Status: ok") {
-        Ok(())
-    } else {
-        Err(refused(format!(
-            "{name} did not start with its Compose reader: {}",
-            started.trim()
-        )))
-    }
 }
 
 #[cfg(test)]

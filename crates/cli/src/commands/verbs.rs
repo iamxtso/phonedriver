@@ -7,9 +7,9 @@ pub(crate) enum Verb {
     /// List devices, tier, capabilities and leases. `(default)` marks the one `start` saved, which a command that
     /// names no device takes when several are connected.
     Devices,
-    /// Save a moment under a name (`checkpoint <name>` or `checkpoint save <name>`), put one back (`checkpoint rewind
+    /// Save a moment under a name (`checkpoint save <name>`), put one back (`checkpoint rewind
     /// <name>`), or list (`checkpoint list`) or delete (`checkpoint rm <name>`) the saved ones.
-    /// `phonedriver checkpoint signed-in --app Shop` saves that app's data: the app is stopped while its data is
+    /// `phonedriver checkpoint save signed-in --app Shop` saves that app's data: the app is stopped while its data is
     /// copied, then started again. Without `--app`, an Android emulator saves its whole state (disk, memory and
     /// running apps), and any other device the data of the app in front. A rewind replaces an app's data and starts
     /// the app on its first screen, or an emulator's whole state, and the screen is the saved one: what is there now

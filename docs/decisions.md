@@ -13851,3 +13851,9 @@ On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.
 **Choice.** Remove the hidden top-level aliases `back` and `home`; `press back` and `press home` replace them. Remove the 0.1.8 folded-verb forwards (`pair`, `untether`, `ios wifi`) and the pre-parse rewrite that ran them; every removed top-level verb exits 2 as an unknown subcommand. Remove the global `--net` option; `--expect net` is the single command-line spelling of the `net` standing order. `checkpoint <name>` and `checkpoint save <name>` both stay, and `launch --source` stays as the refused placeholder for Compose source lines.
 
 **Why.** These were compatibility or shorthand shells for the verbs and flags that remain, so keeping them added parser layers and help noise without a capability. The 0.2.0 cleanup (D1168) kept the forwarded verbs for 0.1 scripts; that compatibility is dropped with this release line.
+
+## D1429. The bare `checkpoint <name>` form and the refused `launch --source` placeholder are removed (2026-12-26, amends D1428, D160, D161, D865, D910)
+
+**Choice.** `checkpoint` takes only explicit actions: `checkpoint save <name>`, `checkpoint rewind <name>`, `checkpoint list` and `checkpoint rm <name>`; `checkpoint <name>` is refused with the usage. `launch --source` is removed, along with `LaunchVerb.source`, the launch action's `source` wire field, `Device::launch_sourced` and its platform, fake and counting implementations, and the launch-only Compose reader copy code. `compose::read` and its parsing and matching helpers remain for the layout-line path.
+
+**Why.** The bare form was a second spelling of `save`, and `--source` was refused in this release (D910), so both were parser and device surface with no capability. D1428 kept both; this release line removes them.

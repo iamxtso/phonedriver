@@ -116,15 +116,11 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
             grant,
             restart,
             jump,
-            source,
             ..
         }) => {
             let mut a = json!({"kind": "launch", "app": app, "grant": grant, "restart": restart});
             if let Some(name) = jump {
                 a["jump"] = json!(name);
-            }
-            if *source {
-                a["source"] = json!(true);
             }
             a
         }

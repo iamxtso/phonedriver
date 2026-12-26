@@ -98,9 +98,9 @@ pub struct Session {
     pub opened: Option<tokio::time::Instant>,
     /// What the actions run under the `perf` order cost the app (decision D445).
     pub perf: phonedriver_core::perf::Log,
-    /// The data an app had when `storage --begin` was asked, held in memory only (decision D453).
+    /// The data an app had when a `storage` request with `begin: true` was asked, held in memory only (decision D453).
     pub storage: Option<(String, phonedriver_core::storage::Snapshot)>,
-    /// The counters of an app when `drain --begin` was asked (decision D450).
+    /// The counters of an app when a `drain` request with `begin: true` was asked (decision D450).
     pub drain: Option<(String, phonedriver_core::drain::Reading)>,
 }
 
@@ -247,7 +247,7 @@ impl Session {
         self.reply_diff(now, true)
     }
 
-    /// `diff_for_reply` for `snapshot --diff`, which remembers only the one screen before the last.
+    /// `diff_for_reply` for `snapshot` with `diff`, which remembers only the one screen before the last.
     pub fn diff_for_snapshot(&mut self, now: &Rendered) -> Option<DiffOrFull> {
         self.reply_diff(now, false)
     }

@@ -215,7 +215,7 @@ impl DeviceSource for SimSource {
         if restart && !stop {
             return Err(Error::Refused {
                 detail: format!(
-                    "{id} is on, and a copy is only consistent from a Simulator that is shut down. `fork {id} --stop` shuts it down for the copy and starts it again; its running apps are closed"
+                    "{id} is on, and a copy is only consistent from a Simulator that is shut down. A `fork` request with `stop` shuts it down for the copy and starts it again; its running apps are closed"
                 ),
             });
         }

@@ -35,7 +35,7 @@ pub trait DeviceEnvironment: DeviceCore {
     async fn snapshot_save(&self, _name: &str) -> Result<Option<u64>> {
         Err(Error::Unsupported {
             op: Op::App,
-            reason: "this device cannot save its whole state; an app's data can be saved with `checkpoint --app`",
+            reason: "this device cannot save its whole state; an app's data can be saved with `checkpoint save <name> --app`",
         })
     }
     /// Puts the whole state saved under `name` back. The device's apps, screen and connections are the saved ones

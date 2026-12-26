@@ -1480,18 +1480,6 @@ impl DeviceApps for AndroidDevice {
     async fn revoke(&self, app: &AppId, permissions: &[String]) -> Result<()> {
         self.pm_permissions("revoke", app, permissions).await
     }
-    async fn launch_sourced(&self, app: &AppId) -> Result<()> {
-        self.main_user_only("starting an app with its Compose reader")?;
-        if !crate::native::COMPOSE_LINES {
-            return Err(Error::Refused {
-                detail: format!(
-                    "Compose source lines are not in this release, so `launch {} --source` has nothing to start; launch it without `--source`",
-                    app.0
-                ),
-            });
-        }
-        crate::compose::launch(&self.adb, &self.serial, app).await
-    }
     async fn foreground(&self) -> Result<Option<AppId>> {
         let reply = self.simple(Op::Foreground, json!({"op": "state"})).await?;
         Ok(reply["foreground"].as_str().map(|p| AppId(p.to_string())))
@@ -1584,7 +1572,7 @@ impl DeviceApps for AndroidDevice {
         Ok(())
     }
     async fn app_data_save(&self, app: &AppId, dest: &std::path::Path) -> Result<u64> {
-        self.main_user_only("reading an app's data (`checkpoint --app`)")?;
+        self.main_user_only("reading an app's data (`checkpoint save <name> --app`)")?;
         package_name(app)?;
         crate::appdata::save(&self.adb, &self.serial, &app.0, dest).await
     }

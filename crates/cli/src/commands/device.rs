@@ -52,18 +52,14 @@ pub(super) async fn device_verb(
             }
             Ok(out)
         }
-        Verb::Checkpoint(CheckpointVerb { args, app }) => {
-            let (action, name) = match args.as_slice() {
-                [one] if one == "list" => ("list", None),
-                [first, name] if first == "rm" => ("rm", Some(name.clone())),
-                [first, name] if first == "rewind" => ("rewind", Some(name.clone())),
-                [first, name] if first == "save" => ("save", Some(name.clone())),
-                [name] if !["rm", "rewind", "save"].contains(&name.as_str()) => {
-                    ("save", Some(name.clone()))
-                }
+        Verb::Checkpoint(CheckpointVerb { action, name, app }) => {
+            let (action, name): (&str, Option<String>) = match (action.as_str(), name) {
+                ("list", None) => ("list", None),
+                ("save" | "rewind" | "rm", Some(name)) => (action.as_str(), Some(name)),
                 _ => {
                     return Err(Failure::Local(
-                        "checkpoint takes a name to save, `save <name>`, `rewind <name>`, `list`, or `rm <name>`".into(),
+                        "checkpoint takes `save <name>`, `rewind <name>`, `list`, or `rm <name>`"
+                            .into(),
                     ));
                 }
             };

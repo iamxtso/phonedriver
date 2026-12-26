@@ -1,7 +1,7 @@
 //! Source Sight for an app's own Android views (decision D495): the layout file and line that declares a view,
 //! read from the layouts compiled into the app's APK. Nothing runs on the device but `pm path` and `stat`; the
 //! APK is read over adb's sync service and its parse is kept until the file changes. Compose calls come from the
-//! reader that `launch --source` starts in a debug build (decision D864).
+//! reader that a debug build carries (decision D864).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -207,11 +207,6 @@ pub fn made(views: &[LayoutView]) -> Vec<Made> {
         .collect()
 }
 
-/// Whether the app's code carries Jetpack Compose (`AndroidComposeView`).
-pub(crate) async fn has_compose(adb: &Adb, serial: &str, app: &str) -> Result<bool> {
-    Ok(apk(adb, serial, app).await?.compose)
-}
-
 pub async fn sight(adb: &Adb, serial: &str, app: &AppId) -> Result<Sight> {
     package_name(app)?;
     let parsed = apk(adb, serial, &app.0).await?;
@@ -304,12 +299,10 @@ fn compose_note(app: &str, debuggable: bool) -> String {
     if !COMPOSE_LINES {
         format!("Compose source lines are not in this release, so {LEFT_OUT}")
     } else if debuggable {
-        format!(
-            "Compose lines need the app started with `phonedriver launch {app} --source`, so {LEFT_OUT}"
-        )
+        format!("Compose lines need the app started again with its Compose reader, so {LEFT_OUT}")
     } else {
         format!(
-            "{app} is not a debuggable build, so it has no Compose reader and {LEFT_OUT}; a debug build (`./gradlew installDebug`) started with `phonedriver launch {app} --source` gives Compose lines"
+            "{app} is not a debuggable build, so it has no Compose reader and {LEFT_OUT}; a debug build (`./gradlew installDebug`) gives Compose lines"
         )
     }
 }

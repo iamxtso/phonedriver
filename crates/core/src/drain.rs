@@ -58,7 +58,7 @@ pub struct Reading {
 pub enum Window {
     /// The app was sent home and left for this long.
     Background,
-    /// From a baseline that `drain --begin` kept.
+    /// From a baseline that a `drain` request with `begin: true` kept.
     SinceBaseline,
 }
 

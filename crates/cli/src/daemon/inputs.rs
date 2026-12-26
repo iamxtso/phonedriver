@@ -312,10 +312,6 @@ impl DeviceApps for Counted {
         self.sent();
         self.inner.launch_watched(app).await
     }
-    async fn launch_sourced(&self, app: &AppId) -> Result<()> {
-        self.sent();
-        self.inner.launch_sourced(app).await
-    }
     async fn foreground(&self) -> Result<Option<AppId>> {
         self.inner.foreground().await
     }

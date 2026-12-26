@@ -155,7 +155,7 @@ const BRISK_REST_MS: u32 = 50;
 /// the finger, 7 of 7 (iPhone 13 Pro Max, iOS 27.0.1, decision D1387).
 const PHONE_REST_MS: u32 = 100;
 /// The first reads after a `launch` wait this long for the app's accessibility server. Observed once in about 40
-/// `dev --once` runs on the iOS 26.5 Simulator (a machine in use by other builds): a launch step failed with
+/// repeated launches on the iOS 26.5 Simulator (a machine in use by other builds): a launch step failed with
 /// `runner tree: Error getting main window kAXErrorServerNotFound` after the 5 s above, and 100 launches later
 /// (25 of them under a CPU load of 80) it did not come back. A read that finds the app answers at once, so the
 /// longer wait costs only an app that never becomes readable.

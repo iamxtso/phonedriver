@@ -408,7 +408,7 @@ pub(super) fn mode_name(m: TypeMode) -> &'static str {
     }
 }
 
-/// `snapshot --audit`'s lines: how many problems the screen has and the first `AUDIT_LINES` of them (decision D90).
+/// The audit's lines: how many problems the screen has and the first `AUDIT_LINES` of them (decision D90).
 pub(super) fn audited(
     r: &Rendered,
     sight: Option<&phonedriver_core::sight::Sight>,

@@ -166,7 +166,7 @@ enum Aim {
 #[derive(Debug, Clone)]
 enum Step {
     Snapshot,
-    /// `snapshot --layout` of a screen with two elements over each other, which its lines quote.
+    /// A layout check of a screen with two elements over each other, which its lines quote.
     Layout,
     /// With `short`, the text is that many characters (1 to 3), which the daemon masks only where it is a whole
     /// text (decision D1230).
@@ -499,7 +499,7 @@ async fn session(
                 let said = call("s", "snapshot", json!({"layout": true})).await;
                 crowd(false);
                 seen.laid += usize::from(said.1.contains(": overlaps "));
-                ("snapshot --layout", said)
+                ("layout check", said)
             }
             Step::Find => ("find", call("s", "find", json!({"text": "Note"})).await),
             Step::Cut { shows, halved } => {

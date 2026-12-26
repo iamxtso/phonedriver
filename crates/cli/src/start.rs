@@ -1,7 +1,8 @@
 //! `phonedriver start`: from nothing to a phone that answers, or to the one thing the person must do (D232).
 //!
-//! It is the existing commands in order: the device list, `boot`, `doctor`'s checks and its adb offer, `init`'s
-//! agents, then one snapshot. Nothing that downloads, pairs, signs or changes a setting happens unasked (D233).
+//! It is the existing commands in order: the device list, starting a device, `doctor`'s checks and its adb offer,
+//! `init`'s agents, then one snapshot. Nothing that downloads, pairs, signs or changes a setting happens unasked
+//! (D233).
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -549,7 +550,7 @@ async fn devices(client: &mut Client) -> Result<Vec<DeviceEntry>, Failure> {
     Ok(serde_json::from_value(r).unwrap_or_default())
 }
 
-/// Starts `name`, or with none the first device `boot` lists as off, which the sources order best first: the id it
+/// Starts `name`, or with none the first device the daemon lists as off, which the sources order best first: the id it
 /// is listed under once on, and the list. `None` when there is nothing to start.
 async fn boot(
     client: &mut Client,

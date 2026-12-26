@@ -136,7 +136,7 @@ pub(super) async fn scenes_verb(
                     .to_string();
                 if crate::chaos::Platform::of(&id).is_none() {
                     return Err(Failure::Local(
-                        "--chaos shakes an Android emulator or an iOS Simulator: a phone is its owner's. `matrix` and `env` run on both".into(),
+                        "--chaos shakes an Android emulator or an iOS Simulator: a phone is its owner's. Environment pins and `replay` run on both".into(),
                     ));
                 }
                 run.chaos = Some(crate::chaos::parse(spec).map_err(Failure::Local)?);
