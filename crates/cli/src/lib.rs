@@ -10,7 +10,6 @@ pub mod compare;
 pub mod daemon;
 #[cfg(windows)]
 mod detach;
-mod dev;
 pub mod diffbuilds;
 pub mod doctor;
 mod envfile;

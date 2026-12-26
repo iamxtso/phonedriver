@@ -1,7 +1,7 @@
 {
   "name": "phonedriver",
   "version": "0.2.1",
-  "description": "Lets an agent see and operate Android phones and iPhones: the screen as text, taps by element number, and a question to you before any tap that pays. Bundles the phonedriver MCP server and its skill.",
+  "description": "Lets an agent see and operate Android phones and iPhones: layout trees, annotated screen capture, and touch, type, wait and replay actions. Bundles the phonedriver MCP server (layout and screen) and its skill.",
   "author": {
     "name": "Hridya Agrawal",
     "url": "https://github.com/hridaya423"
@@ -25,7 +25,7 @@
   "interface": {
     "displayName": "phonedriver",
     "shortDescription": "Let your agent use a phone",
-    "longDescription": "phonedriver lets an agent see and operate Android phones, Android emulators, the iOS Simulator and iPhones. The screen arrives as a short numbered text list, taps go by element number, and every action returns only the lines that changed. A tap that pays, orders, transfers or deletes an account is held until you approve it. The plugin starts the phonedriver MCP server on your computer with npx and adds the skill that teaches the agent how to use it. It sends no telemetry.",
+    "longDescription": "phonedriver lets an agent see and operate Android phones, Android emulators, the iOS Simulator and iPhones. It exposes layout (the screen tree as JSON) and screen (screen capture, annotated visual labels and #N to tap resolution) over MCP, plus the full CLI. No execution gates. It sends no telemetry.",
     "developerName": "Hridya Agrawal",
     "category": "Developer Tools",
     "capabilities": [

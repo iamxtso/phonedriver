@@ -12,8 +12,6 @@ mod coverage;
 mod cut_values;
 #[path = "daemon.rs"]
 mod daemon;
-#[path = "dev.rs"]
-mod dev;
 #[path = "device_choice.rs"]
 mod device_choice;
 #[path = "doctor_touch.rs"]
@@ -60,8 +58,6 @@ mod network;
 mod nochange;
 #[path = "ocr.rs"]
 mod ocr;
-#[path = "on_devices.rs"]
-mod on_devices;
 #[path = "opened_fields.rs"]
 mod opened_fields;
 #[path = "pickers.rs"]

@@ -21,11 +21,6 @@ const LANDMARK_CHARS: usize = 40;
 /// `launch` names this many paths, then counts the rest.
 const NAMED: usize = 12;
 
-/// The server's instructions name this many paths of an app and this many apps, then count the rest: they are read
-/// once a session, and `launch` lists an app's own.
-const KNOWN: usize = 8;
-const KNOWN_APPS: usize = 6;
-
 /// The app and the name of a steps file kept as `paths/<app id>/<name>.steps`.
 pub fn named(file: &Path) -> Option<(String, String)> {
     let name = file.file_stem()?.to_str()?;
@@ -212,57 +207,6 @@ pub fn listed(folder: &Path, app: &str) -> Option<String> {
     Some(format!(
         "paths: {} · launch with path <name>{vars} arrives on exactly that screen in one call",
         capped(names, NAMED)
-    ))
-}
-
-/// What the MCP server's instructions add for a folder with paths (decision D131): an agent chooses its first call
-/// from them, before any reply has named a path. Nothing for a folder with none. The list comes before the rule and
-/// is called the only one while it is whole: told "saved paths come first" ahead of the names, an agent asked
-/// `launch` for a path `sims` that nobody had saved, then took the path to the page next to the one it wanted.
-pub fn known(folder: &Path) -> Option<String> {
-    let mut apps: Vec<String> = std::fs::read_dir(folder.join(DIR))
-        .ok()?
-        .flatten()
-        .filter_map(|e| e.file_name().to_str().map(str::to_string))
-        .collect();
-    apps.sort();
-    let (mut blank, mut cut) = (false, false);
-    let mut lists: Vec<String> = apps
-        .iter()
-        .filter_map(|app| {
-            let (names, has) = entries(folder, app);
-            blank |= has;
-            cut |= names.len() > KNOWN;
-            (!names.is_empty()).then(|| format!("{app}: {}", capped(names, KNOWN)))
-        })
-        .collect();
-    if lists.is_empty() {
-        return None;
-    }
-    cut |= lists.len() > KNOWN_APPS;
-    let more = lists.len().saturating_sub(KNOWN_APPS);
-    lists.truncate(KNOWN_APPS);
-    let apps_more = if more > 0 {
-        format!(
-            "; and {} more",
-            phonedriver_core::render::plural(more as u64, "app")
-        )
-    } else {
-        String::new()
-    };
-    let lead = if cut {
-        "Saved paths (`launch` lists an app's others):"
-    } else {
-        "The only saved paths are"
-    };
-    let vars = if blank {
-        " (`vars` fill its blanks)"
-    } else {
-        ""
-    };
-    Some(format!(
-        " {lead} {}{apps_more}. When one ends on the screen you want, `launch` with `app` and its `path`{vars} arrives in one call; otherwise ignore them.",
-        lists.join("; ")
     ))
 }
 

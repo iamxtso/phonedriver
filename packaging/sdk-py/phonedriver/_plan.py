@@ -93,7 +93,7 @@ def _maybe_target(raw: Any) -> Optional[Args]:
 def _role(word: Any) -> str:
     name = _ROLES.get(_string(word, "role"), word)
     if name not in _ROLE_NAMES:
-        raise refuse(f'unknown role "{word}"; use a word from a snapshot line such as button, cell, textbox or switch')
+        raise refuse(f'unknown role "{word}"; use a role such as button, cell, textbox or switch')
     return str(name)
 
 
@@ -343,29 +343,8 @@ def _calls(verb: str, a: Args, at: Context) -> List[Call]:
         return [("check", _check(a))]
     if verb.startswith("assert_"):
         return [("assert", _assert({"that": verb[7:].replace("_", "-"), **a}))]
-    if verb == "snapshot":
-        if a.get("page"):
-            return [("page", {})]
-        if a.get("notifications"):
-            return [("notifications", {})]
-        within = a.get("within")
-        return [
-            (
-                "snapshot",
-                _compact(
-                    {
-                        "elements": True,
-                        **_pick(a, "diff", "interactive", "max_lines", "pixels", "audit", "source"),
-                        "within": None if within is None else within.lstrip("@"),
-                        "folder": at.cwd if a.get("source") else None,
-                    }
-                ),
-            )
-        ]
     if verb == "find":
         return [("snapshot", {"elements": True})]
-    if verb == "screenshot":
-        return [("screenshot", _compact({"inline": True, **_pick(a, "marks", "unlabeled", "unexplained"), "within": _maybe_target(a.get("within"))}))]
     if verb == "record":
         path = a.get("path")
         return [("record", _compact({"action": a.get("record"), "path": None if path is None else os.path.join(at.cwd, path), **_pick(a, "fps", "ripples")}))]

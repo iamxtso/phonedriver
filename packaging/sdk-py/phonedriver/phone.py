@@ -4,9 +4,8 @@ import base64
 import json
 import os
 import subprocess
-import tempfile
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Union
 
 from ._cli import Binary, failure
 from ._generated import SPECS, Verbs
@@ -31,28 +30,12 @@ from ._results import (
     text_of,
 )
 from ._transport import Session, refusal
-from ._workflows import (
-    Command,
-    bug_command,
-    bug_reply,
-    dev_command,
-    dev_reply,
-    diff_builds_command,
-    diff_builds_reply,
-    flag,
-    matrix_command,
-    matrix_reply,
-    pairs,
-    replay_command,
-    replay_reply,
-    store_shots_command,
-    store_shots_reply,
-)
+from ._workflows import Command, bug_command, bug_reply, flag, pairs, replay_command, replay_reply
 
 
 _CALL_TIMEOUT = 300.0
 _LONG_TIMEOUT = 3600.0
-_LONG = {"replay", "matrix", "store_shots", "diff_builds", "bug", "dev"}
+_LONG = {"replay", "bug"}
 
 
 def _call_timeout(verb: str, given: Optional[float] = None) -> float:
@@ -70,8 +53,8 @@ class Phone(Verbs):
     binary, which starts the daemon when none listens (default: PHONEDRIVER_BIN, else `phonedriver` on the path, else the
     one `npx -y phonedriver` downloaded). `env` is added
     to this process's environment, and a value of None removes a variable. `call_timeout` is in seconds and covers
-    the commands the SDK runs too (default: 300, and 3600 for `replay`, `matrix`, `store_shots`, `diff_builds`, `bug`
-    and `dev`); the verbs that run one take their own `call_timeout`.
+    the commands the SDK runs too (default: 300, and 3600 for `replay` and `bug`); the verbs that run one take
+    their own `call_timeout`.
     """
 
     def __init__(
@@ -87,7 +70,6 @@ class Phone(Verbs):
         command = [bin] if isinstance(bin, str) else list(bin or [merged.get("PHONEDRIVER_BIN") or default_binary(merged)])
         self._binary = Binary(command, merged, cwd or os.getcwd())
         self.device = device or merged.get("PHONEDRIVER_DEVICE") or None
-        self._last_shot: Optional[Tuple[Optional[str], bytes]] = None
         self._call_timeout = call_timeout
         self._daemon = Session(self._binary, _call_timeout("", call_timeout))
 
@@ -127,22 +109,10 @@ class Phone(Verbs):
         timeout: float = _call_timeout(verb, self._call_timeout) if own is None else own
         if verb == "replay":
             return self._replayed(args, timeout)
-        if verb == "assert_pixels":
-            return self._pixels(args, timeout)
-        if verb == "matrix":
-            return matrix_reply(self._command(matrix_command(args), args, timeout))
-        if verb == "store_shots":
-            return store_shots_reply(self._command(store_shots_command(args), args, timeout))
-        if verb == "diff_builds":
-            return diff_builds_reply(self._command(diff_builds_command(args), args, timeout), self._binary.cwd)
         if verb == "bug":
             return bug_reply(self._command(bug_command(args), args, timeout), args)
-        if verb == "dev":
-            return dev_reply(self._command(dev_command(args), args, timeout))
         if verb == "launch" and (args.get("path") is not None or args.get("vars") is not None):
             return self._along_path(args, timeout)
-        if verb == "screenshot" and args.get("compare"):
-            return self._compared(args, timeout)
         if verb == "screen" and (
             args.get("command") == "resolve"
             or (args.get("command") is None and (args.get("screenshot") is not None or args.get("string") is not None))
@@ -186,10 +156,7 @@ class Phone(Verbs):
             read = data["reading"]
             return Reading(text_of(method, data), data, read["label"], read["value"])
         if kind == "screenshot":
-            shot = screenshot_of(data)
-            if not args.get("marks") and not data.get("origin") and shot.png:
-                self._last_shot = (args.get("device") or self.device, shot.png)
-            return shot
+            return screenshot_of(data)
         if kind == "devices":
             return devices_of(data)
         if kind == "apps":
@@ -276,41 +243,6 @@ class Phone(Verbs):
         if ran.returncode != 0:
             raise failure(ran)
         return Reply(ran.stdout.rstrip(), ran)
-
-    def _pixels(self, a: Dict[str, Any], timeout: float) -> Reply:
-        built = [
-            "assert",
-            "pixels",
-            *flag("--region", a.get("region")),
-            *flag("--tolerance", a.get("tolerance")),
-            *(["--update"] if a.get("update") else []),
-            "--json",
-        ]
-        ran = self._command((built, [a["baseline"]]), a, timeout)
-        if ran.returncode != 0:
-            raise failure(ran)
-        data = json.loads(ran.stdout)
-        return Reply(text_of("assert", data), data)
-
-    def _compared(self, a: Dict[str, Any], timeout: float) -> Screenshot:
-        plain = {k: v for k, v in a.items() if k != "compare"}
-        if any(plain.get(k) for k in ("marks", "within", "unlabeled", "unexplained")):
-            raise refuse("`compare` takes the whole screen, so it goes with no other option")
-        last = self._last_shot
-        before = last[1] if last and last[0] == (a.get("device") or self.device) else None
-        shot: Screenshot = self._dispatch("screenshot", {**plain, "call_timeout": timeout})
-        if before is None:
-            raise refuse("`compare` needs an earlier screenshot of this device: take one, act, then compare")
-        with tempfile.TemporaryDirectory(prefix="phonedriver-sdk-") as folder:
-            files = [os.path.join(folder, "before.png"), os.path.join(folder, "after.png")]
-            for path, png in zip(files, (before, shot.png or b"")):
-                with open(path, "wb") as f:
-                    f.write(png)
-            ran = self._binary.run(["screenshot", "--compare", *files], timeout)
-            if ran.returncode != 0:
-                raise failure(ran)
-        report = self._send("mask", {"text": ran.stdout.rstrip()}, timeout)["text"]
-        return Screenshot(report, shot.data, shot.png, shot.width, shot.height)
 
     def close(self) -> None:
         """End the session: its lease on the device goes with it."""

@@ -56,7 +56,7 @@ const maybeTarget = (raw: unknown) => (raw === undefined || raw === null ? undef
 function role(word: unknown): string {
   const w = text(word, "role");
   const name = ROLES[w] ?? w;
-  if (!ROLE_NAMES.has(name)) throw refuse(`unknown role ${JSON.stringify(w)}; use a word from a snapshot line such as button, cell, textbox or switch`);
+  if (!ROLE_NAMES.has(name)) throw refuse(`unknown role ${JSON.stringify(w)}; use a role such as button, cell, textbox or switch`);
   return name;
 }
 
@@ -280,14 +280,8 @@ function calls(verb: string, a: Args, at: Context): Call[] {
       const that = verb.slice(7).replace(/_/g, "-");
       return [["assert", assertParams({ that, ...a })]];
     }
-    case "snapshot":
-      if (a.page) return [["page", {}]];
-      if (a.notifications) return [["notifications", {}]];
-      return [["snapshot", compact({ elements: true, ...pick(a, "diff", "interactive", "max_lines", "pixels", "audit", "source"), within: a.within?.replace(/^@/, ""), folder: a.source ? at.cwd : undefined })]];
     case "find":
       return [["snapshot", { elements: true }]];
-    case "screenshot":
-      return [["screenshot", compact({ inline: true, ...pick(a, "marks", "unlabeled", "unexplained"), within: maybeTarget(a.within) })]];
     case "record":
       return [["record", compact({ action: a.record, path: a.path == null ? undefined : resolve(at.cwd, a.path), ...pick(a, "fps", "ripples") })]];
     case "mark_shot":

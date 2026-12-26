@@ -467,36 +467,6 @@ pub(crate) fn replay_notes(steps: &[Value]) -> Vec<String> {
 
 /// A listing as lines, `Download/report.pdf · 48213 bytes · 3m ago`, newest first, then how many older files were
 /// left out. `folder` is the one folder that was asked for.
-pub(super) fn listed(files: &[Value], r: &Value, folder: Option<&str>) -> String {
-    let now = r["now"].as_u64().unwrap_or_default();
-    let mut lines: Vec<String> = files
-        .iter()
-        .filter_map(|f| serde_json::from_value::<phonedriver_core::files::Entry>(f.clone()).ok())
-        .map(|f| f.line(now))
-        .collect();
-    let more = r["more"].as_u64().unwrap_or_default();
-    if lines.is_empty() {
-        let places = phonedriver_core::files::PULL_FROM.join(", ");
-        lines.push(format!("no files in {}", folder.unwrap_or(&places)));
-    }
-    if let Some(unnamed) = r["unnamed"].as_u64() {
-        lines.push(format!(
-            "left out for their names: {unnamed} (a name with a quote, `$` or a control character, or over 200 bytes, cannot be pulled)"
-        ));
-    }
-    if more > 0 {
-        lines.push(format!("{more} more, older"));
-        if folder.is_none() {
-            lines
-                .push("hint: `phonedriver files list DCIM/Camera` shows more of one folder".into());
-        }
-    }
-    lines.join("\n")
-}
-
-/// The landmark of a run about to be saved as a path of `app` (decision D118): a wait for what the screen it ended
-/// on shows. Refused for an app the run was never in, so a mistyped id does not hide the path from `launch`, and on
-/// a screen with no text to tell it by.
 pub(super) async fn arrival(
     client: &mut Client,
     with: &(dyn Fn(Value) -> Value + Sync),

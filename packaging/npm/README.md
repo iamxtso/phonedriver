@@ -94,7 +94,7 @@ Clients: Claude Code, Codex, Cursor, VS Code and any MCP client that starts a st
 
 ## Tools
 
-The MCP server exposes two tools: `layout` for the screen tree as JSON in the Android CLI shape, and `screen` for screen capture, annotation and `#N` label resolution. The phonedriver CLI also has the full set of device commands (`devices`, `apps`, `tap`, `type`, `swipe`, `scroll`, `press`, `launch`, `wait`, `batch`, `set`, `checkpoint`, `clipboard`, `shell`, `setting`, `network`, `logs`, `files`, `replay`, and more).
+The MCP server exposes two tools: `layout` for the screen tree as JSON in the Android CLI shape, and `screen` for screen capture, annotation and `#N` label resolution. The phonedriver CLI also has the device commands (`devices`, `apps`, `tap`, `type`, `swipe`, `scroll`, `press`, `launch`, `batch`, `checkpoint`, `shell`, `setting`, `replay`, and more).
 
 ## Safety
 

@@ -40,7 +40,7 @@ npx -y phonedriver@0.2.1 doctor
 
 ## Use
 
-Ask for a job that needs a phone, for example "Open Settings on the phone and turn on dark mode." The agent reads the screen as a numbered text list and taps by number.
+Ask for a job that needs a phone, for example "Open Settings on the phone and turn on dark mode." The agent reads the layout tree or an annotated screen capture and taps by element or coordinate.
 
 With more than one device connected, set `PHONEDRIVER_DEVICE` to a device id (`phonedriver devices` lists them) in the environment you start the agent from, or ask the agent to call `devices` with `use` to switch for the rest of the session.
 

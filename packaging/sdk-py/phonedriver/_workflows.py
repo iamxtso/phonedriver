@@ -3,22 +3,17 @@
 from __future__ import annotations
 
 import json
-import os
-import re
 import subprocess
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ._cli import failure
 from ._errors import PhonedriverError, ServerError
-from ._results import BugReport, BuildDiff, DevRound, MatrixReply, ReplayReply, StoreShots
+from ._results import BugReport, ReplayReply
 
 Args = Dict[str, Any]
 Command = Tuple[List[str], List[str]]
 """Flags, and what goes after `--`."""
 Ran = subprocess.CompletedProcess
-
-_AXES = ("locale", "theme", "font", "size", "tz", "clock", "network", "battery", "wifi", "time", "on")
-
 
 def flag(name: str, value: Any) -> List[str]:
     return [] if value is None else [name, str(value)]
@@ -26,10 +21,6 @@ def flag(name: str, value: Any) -> List[str]:
 
 def pairs(name: str, values: Optional[Mapping[str, str]]) -> List[str]:
     return [part for k, v in (values or {}).items() for part in (name, f"{k}={v}")]
-
-
-def _listed(name: str, values: Optional[List[Any]]) -> List[str]:
-    return [name, ",".join(map(str, values))] if values else []
 
 
 def _set(name: str, value: Any) -> List[str]:
@@ -109,84 +100,6 @@ def replay_reply(ran: "Ran[str]") -> ReplayReply:
     return ReplayReply(_replay_text(data), data)
 
 
-def matrix_command(a: Args) -> Command:
-    built = [
-        "matrix",
-        *(part for axis in _AXES for part in _listed(f"--{axis}", a.get(axis))),
-        *_set("--text", a.get("text")),
-        *_listed("--keep", a.get("keep")),
-        *_set("--layout", a.get("layout")),
-        *_set("--all", a.get("all")),
-        *flag("--out", a.get("out")),
-        *pairs("--var", a.get("vars")),
-        "--json",
-    ]
-    return built, [a["file"]]
-
-
-def matrix_reply(ran: "Ran[str]") -> MatrixReply:
-    data = _json(ran.stdout)
-    if data is None or "runs" not in data:
-        raise failure(ran)
-    if ran.returncode != 0:
-        why = "; ".join(f"{f['run']}: {f['why']}" for f in data["failed"])
-        raise _failed(f"{len(data['failed'])} of {data['runs']} runs failed: {why}", data)
-    found = [f"{f['kind']} at step {f['step']}: {f['what']} · {', '.join(f['runs'])}" for f in data.get("findings") or []]
-    return MatrixReply("\n".join([f"matrix: {_count(data['runs'], 'run')}, none failed", *found]), data)
-
-
-def store_shots_command(a: Args) -> Command:
-    built = [
-        "store-shots",
-        "run",
-        *_listed("--sizes", a.get("sizes")),
-        *_listed("--locales", a.get("locales")),
-        *_listed("--on", a.get("on")),
-        *flag("--out", a.get("out")),
-        *pairs("--var", a.get("vars")),
-        "--json",
-    ]
-    return built, [a["file"]]
-
-
-def store_shots_reply(ran: "Ran[str]") -> StoreShots:
-    data = _json(ran.stdout)
-    if data is None or "shots" not in data:
-        raise failure(ran)
-    if ran.returncode != 0:
-        listed = [" ".join(str(f[k]) for k in ("size", "locale", "why") if f.get(k)) for f in data.get("failures") or []]
-        why = "; ".join([*listed, *map(str, data.get("broken") or [])])
-        raise _failed(f"store-shots did not take every picture at its store size: {why or ran.stderr.strip() or 'see the manifest'}", data)
-    return StoreShots("\n".join(f"{s['file']} {s['width']}x{s['height']}" for s in data["shots"]), data)
-
-
-def diff_builds_command(a: Args) -> Command:
-    built = [
-        "diff-builds",
-        "--old",
-        a["old_build"],
-        "--new",
-        a["new_build"],
-        *flag("--runs", a.get("runs")),
-        *_listed("--on", a.get("on")),
-        *flag("--out", a.get("out")),
-        *pairs("--var", a.get("vars")),
-    ]
-    return built, [a["file"]]
-
-
-def diff_builds_reply(ran: "Ran[str]", cwd: str) -> BuildDiff:
-    # `diff-builds` prints text even with `--json`, and exits 1 both for a difference and for a failure: only the
-    # first names its report.
-    named = re.search(r"^report: (.+?)\r?$", ran.stdout, re.MULTILINE)
-    if named is None:
-        raise failure(ran)
-    page = os.path.normpath(os.path.join(cwd, named.group(1)))
-    with open(os.path.join(os.path.dirname(page), "report.json"), encoding="utf-8") as f:
-        data = json.load(f)
-    return BuildDiff(ran.stdout.rstrip(), data, ran.returncode != 0, page)
-
-
 def bug_command(a: Args) -> Command:
     plain = a.get("text") or a.get("md")
     built = [
@@ -209,39 +122,3 @@ def bug_reply(ran: "Ran[str]", a: Args) -> BugReport:
     data = _answered(ran)
     steps = f"\nsteps: {data.get('steps')} in {data['steps_path']}" if data.get("steps_path") else ""
     return BugReport(f"wrote {data['path']}{steps}", data)
-
-
-def dev_command(a: Args) -> Command:
-    artifact = a["artifact"]
-    built = [
-        "dev",
-        f"./{artifact}" if artifact.startswith("-") else artifact,
-        "--path",
-        a["path"],
-        "--once",
-        *pairs("--var", a.get("vars")),
-        *flag("--hot-reload", a.get("hot_reload")),
-        *flag("--vm-service", a.get("vm_service")),
-        *flag("--metro-port", a.get("metro_port")),
-        "--json",
-    ]
-    return built, list(a.get("build") or [])
-
-
-def _not_arrived(d: Dict[str, Any]) -> str:
-    stopped, crashed, silent, broke = (d.get(k) or {} for k in ("stopped", "crashed", "not_responding", "build_failed"))
-    why = stopped.get("error") or crashed.get("what") or silent.get("line") or d.get("error") or d.get("refused")
-    if why:
-        return str(why)
-    return f"the build failed (exit {broke['exit']}):\n" + "\n".join(broke["lines"]) if broke else "see data"
-
-
-def dev_reply(ran: "Ran[str]") -> DevRound:
-    data = _json(ran.stdout)
-    if data is None or "arrived" not in data:
-        raise failure(ran)
-    if not data["arrived"] or ran.returncode != 0:
-        screen = (data.get("stopped") or {}).get("screen")
-        raise _failed(f"the path {data.get('path')} did not arrive: {_not_arrived(data)}", data, screen)
-    changed = data.get("changes") or ([data["screen"]] if data.get("screen") else [])
-    return DevRound("\n".join([f"arrived on {data['path']}", *changed]), data)

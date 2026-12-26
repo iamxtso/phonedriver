@@ -16,16 +16,12 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
             }
         }),
         Verb::Ios(..) => Some("`ios` prepares an iPhone through this machine's Xcode and cable"),
-        Verb::Boot(..) | Verb::Fork(..) => {
-            Some("virtual devices are started and copied on the machine that holds them")
-        }
         Verb::Devices
         | Verb::Daemon(..)
         | Verb::Farm(..)
         | Verb::Live(..)
         | Verb::Skill
         | Verb::Version => None,
-        Verb::DiffBuilds(..) => Some("`diff-builds` installs builds from this machine's files"),
         Verb::Checkpoint(..)
         | Verb::Layout(..)
         | Verb::Screen(..)
@@ -37,44 +33,23 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Apps(..)
         | Verb::Swipe(..)
         | Verb::Scroll(..)
-        | Verb::Where(..)
         | Verb::Find(..)
         | Verb::Type(..)
-        | Verb::Set(..)
         | Verb::Clear(..)
         | Verb::Shell(..)
         | Verb::Save(..)
         | Verb::Replay(..)
-        | Verb::Assert(..)
-        | Verb::Dev(..)
         | Verb::Teach(..)
         | Verb::Record(..)
-        | Verb::Demo(..)
-        | Verb::Env(..)
-        | Verb::Matrix(..)
-        | Verb::StoreShots(..)
-        | Verb::Logs(..)
-        | Verb::Sensor(..)
-        | Verb::Notifications(..)
-        | Verb::Page(..)
         | Verb::Setting(..)
-        | Verb::Files(..)
-        | Verb::Clipboard(..)
         | Verb::Press(..)
         | Verb::Back
         | Verb::Home
-        | Verb::Wait(..)
-        | Verb::Check(..)
         | Verb::Batch(..)
-        | Verb::Expect(..)
-        | Verb::Profile(..)
         | Verb::Release
         | Verb::Bug(..)
         | Verb::Mcp
-        | Verb::Perf
-        | Verb::Storage(..)
-        | Verb::Drain(..)
-        | Verb::Routes(..) => None,
+        | Verb::Perf => None,
     }
 }
 
@@ -93,15 +68,8 @@ pub fn run(cli: Cli) -> ExitCode {
         eprintln!("{}", usage());
         return ExitCode::from(2);
     };
-    let positional = match &verb {
-        Verb::Boot(BootVerb { name }) => name.as_deref(),
-        Verb::Fork(ForkVerb { args, .. }) => args.first().map(String::as_str),
-        _ => None,
-    };
     if let Some(why) = stays_here(&verb)
-        && let Some((host, rest)) = positional
-            .and_then(of_a_host)
-            .or_else(|| cli.device.as_deref().and_then(of_a_host))
+        && let Some((host, rest)) = cli.device.as_deref().and_then(of_a_host)
     {
         eprintln!(
             "error: {why}, so it does not reach a device of the host `{host}`: run it on `{host}` itself, with `{rest}`"
@@ -240,34 +208,10 @@ pub fn run(cli: Cli) -> ExitCode {
                     .chain(cli.net.then(|| "net".to_string()))
                     .collect(),
                 display: display_mode(&cli.display),
-                files: files_folder(),
                 folder: None,
                 mcp: false,
                 reach: false,
             };
-            if let Verb::Dev(DevVerb {
-                artifact,
-                path,
-                once,
-                vars,
-                build,
-                hot_reload,
-                vm_service,
-                metro_port,
-            }) = verb
-            {
-                let dev = crate::dev::Dev {
-                    artifact,
-                    path,
-                    once,
-                    vars,
-                    build,
-                    hot_reload,
-                    vm_service,
-                    metro_port,
-                };
-                return rt.block_on(Box::pin(dev.run(&cli.session, &globals)));
-            }
             let printed = |out: &str| match globals.json {
                 true => println!("{}", json_safe(out)),
                 false => println!("{out}"),
@@ -314,8 +258,6 @@ pub(crate) struct Globals {
     /// Standing orders for the call (decision D150).
     pub expect: Vec<String>,
     pub display: DisplayMode,
-    /// The one folder `files` copies from and to, from `PHONEDRIVER_FILES`.
-    pub files: Option<std::path::PathBuf>,
     /// Where `paths/` is looked for (decision D118): the MCP server's folder, else the working directory.
     pub folder: Option<PathBuf>,
     /// The call is the MCP server's.
@@ -341,9 +283,6 @@ pub(crate) fn put_display(params: &mut Value, display: DisplayMode) {
 /// The text of a `type --secret`, read before any connection is made so a usage error types nothing.
 pub(super) fn secret_text(verb: &Verb) -> Result<Option<String>, String> {
     let (text, secret) = match verb {
-        Verb::Set(SetVerb { secret, .. }) => {
-            return secret.as_ref().map(|_| read_secret()).transpose();
-        }
         Verb::Type(TypeVerb { text, secret, .. }) => (text, secret),
         Verb::Shell(ShellVerb {
             command, secret, ..
@@ -388,10 +327,6 @@ pub(super) fn secret_of(text: &str) -> Result<String, String> {
 
 pub(super) fn blank_name(file: &std::path::Path) -> bool {
     file.to_string_lossy().trim().is_empty()
-}
-
-pub(super) fn set_target(field: &str) -> Result<Value, Failure> {
-    Ok(parse_target(field))
 }
 
 pub fn parse_target(s: &str) -> Value {

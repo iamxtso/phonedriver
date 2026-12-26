@@ -14,7 +14,7 @@ import { dial as dialSocket } from "../src/socket.js";
 import { callTimeout } from "../src/phone.js";
 import { VERSION } from "../src/transport.js";
 import { Forked, Forks, Recording, ReplayReply } from "../src/results.js";
-import { replayReply, storeShotsReply } from "../src/workflows.js";
+import { replayReply } from "../src/workflows.js";
 
 const fake = fileURLToPath(new URL("../../../sdk/fake-phonedriver.mjs", import.meta.url));
 const shared = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../sdk/${name}`, import.meta.url)), "utf8"));
@@ -122,7 +122,7 @@ describe("what each verb sends the daemon", () => {
   test("every verb of the table has a case, but the ones the CLI does", () => {
     const covered = new Set(wire.cases.map((c) => c.verb));
     const uncovered = Object.keys(SPECS).filter((v) => !covered.has(v)).sort();
-    assert.deepEqual(uncovered, ["assert_pixels", "bug", "dev", "diff_builds", "matrix", "replay", "store_shots"]);
+    assert.deepEqual(uncovered, ["bug", "replay"]);
     assert.deepEqual([...new Set(commands.cases.map((c) => c.verb))].filter((v) => v !== "launch").sort(), uncovered);
     assert.equal(OPTION_WIRE.noSettle, "no_settle");
   });
@@ -159,17 +159,6 @@ describe("what each CLI-backed verb runs", () => {
 });
 
 describe("replies are the daemon's fields", () => {
-  test("a snapshot has its elements whole, and its text", async (t) => {
-    const { phone } = await phoneOn(t);
-    const shot = await phone.snapshot();
-    assert.match(shot.text, /@e1 button "Sign in"/);
-    assert.deepEqual(shot.elements[1], {
-      ref: "@e2", role: "textbox", label: "Email", value: "ada@example.com", hint: null, id: "dev.app:id/email_box",
-      bounds: { x: 0, y: 200, w: 360, h: 60 }, state: ["enabled", "focused"], actions: ["tap", "edit"], source: "tree",
-    });
-    assert.equal(shot.elements[2]!.source, "ocr");
-  });
-
   for (const [query, refs] of [["sign", ["@e1"]], ["EMAIL_BOX", ["@e2"]], ["night", ["@e3"]], ["ada@", ["@e2"]], ["sign|dark", ["@e1", "@e3"]], ["switch", ["@e3"]], ["nothing", []]] as const) {
     test(`find ${query} is what the daemon's find keeps`, async (t) => {
       const { phone } = await phoneOn(t);
@@ -209,15 +198,17 @@ describe("replies are the daemon's fields", () => {
   test("the daemon's own objects are there for what has no class of its own", async (t) => {
     const { phone } = await phoneOn(t);
     assert.deepEqual((await phone.perf()).data, { measured: 4, unmeasured: 0, notable: [] });
-    assert.match((await phone.snapshot({ page: true })).text, /Hello/);
-    assert.match((await phone.snapshot({ notifications: true })).text, /Mail: hello/);
+    assert.match((await phone.call("page")).text, /Hello/);
+    assert.match((await phone.call("notifications")).text, /Mail: hello/);
   });
 
-  test("a screenshot has the PNG, the size, and saves without blocking", async (t) => {
+  test("a screen capture has the PNG, the size, and saves without blocking", async (t) => {
     const { phone, at } = await phoneOn(t);
-    const shot = await phone.screenshot({ marks: true });
+    const shot = await phone.screen({ command: "capture", annotate: true, output: join(at.dir, "screen.png") });
     assert.ok(shot instanceof Screenshot);
-    assert.deepEqual([shot.png?.toString(), shot.width, shot.height, shot.text], ["not really a png", 360, 800, "360x800 at scale 1"]);
+    assert.equal(shot.png?.toString(), "not really a png");
+    assert.deepEqual([shot.width, shot.height], [360, 800]);
+    assert.match(shot.text, /Screenshot written to/);
     const saved = shot.save(join(at.dir, "a.png"));
     assert.ok(saved instanceof Promise);
     await saved;
@@ -618,40 +609,13 @@ describe("what the command line does", () => {
     assert.deepEqual([stopped.path, stopped.ms, stopped.frames, stopped.width, stopped.height, stopped.steps, stopped.stepsPath, stopped.bytes], ["/tmp/r.mp4", 1200, 30, 1080, 2400, 2, "/tmp/r.steps.jsonl", 5000]);
   });
 
-  test("matrix and store shots answer with their reports, and a run that failed raises with the report", async (t) => {
-    const { phone } = await phoneOn(t);
-    const matrix = await phone.matrix("flow.steps", { theme: ["dark"] });
-    assert.deepEqual([matrix.runs, matrix.failed, matrix.findings[0]!.kind], [2, [], "clipped"]);
-    await assert.rejects(phone.matrix("red.steps"), (e: unknown) => e instanceof PhonedriverError && e.kind === "failed" && /1 of 2 runs failed.*step 2 of 3 failed/.test(e.reason) && (e.data.failed as unknown[]).length === 1);
-    const shots = await phone.storeShots("flow.steps");
-    assert.deepEqual([shots.shots[0]!.exact, shots.shots[0]!.size], [true, "android-phone"]);
-    await assert.rejects(phone.storeShots("red.steps"), (e: unknown) => e instanceof PhonedriverError && /no shot taken/.test(e.reason));
-    await assert.rejects(phone.matrix("fail4.steps"), (e: unknown) => e instanceof PhonedriverError && e.kind === "device_gone");
-  });
-
-  test("diff builds says what differs, and reads the report beside the page", async (t) => {
-    const at = await daemon();
-    t.after(() => at.stop());
-    const phone = await connect({ bin, env: at.env, cwd: at.dir });
-    t.after(() => phone.close());
-    const differing = await phone.diffBuilds("flow.steps", "old.apk", "new.apk", { out: "d" });
-    assert.deepEqual([differing.differs, differing.differences[0]!.what, differing.report], [true, "Save became Saved", join(at.dir, "d", "report.html")]);
-    assert.match(differing.text, /1 difference/);
-    const same = await phone.diffBuilds("flow.steps", "same.apk", "same2.apk");
-    assert.deepEqual([same.differs, same.differences], [false, []]);
-    await assert.rejects(phone.diffBuilds("fail1.steps", "a.apk", "b.apk"), PhonedriverError);
-  });
-
-  test("bug writes a page or hands back text, and dev goes down the path once", async (t) => {
+  test("bug writes a page or hands back text", async (t) => {
     const { phone } = await phoneOn(t);
     const page = await phone.bug();
     assert.deepEqual([page.path, page.stepsPath, page.steps, page.crashes], ["bug.html", "bug.steps", 3, 1]);
     assert.match((await phone.bug({ md: true })).text, /^## Bug report/);
     const pasted = await phone.bug({ text: true });
     assert.deepEqual([pasted.text, pasted.path, pasted.stepsPath], ["bug text", null, "bug.steps"]);
-    const round = await phone.dev("app.apk", "checkout", { vmService: "vm.txt" });
-    assert.deepEqual([round.arrived, round.path, round.changes], [true, "checkout", ['+ text "Hi"']]);
-    await assert.rejects(phone.dev("red.apk", "checkout"), (e: unknown) => e instanceof PhonedriverError && /did not arrive.*no element matches "Pay"/.test(e.reason));
   });
 
   test("a command that runs past the call timeout is stopped, whether the phone's or the call's own", async (t) => {
@@ -661,8 +625,6 @@ describe("what the command line does", () => {
     await assert.rejects(phone.replay("sleep.steps", { save: true }), /save did not end in 700 ms/);
     await assert.rejects(phone.replay("sleep.steps", { callTimeoutMs: 150 }), /replay did not end in 150 ms/);
     await assert.rejects(phone.launch("Testbed", { path: "sleep", callTimeoutMs: 150 }), /launch did not end in 150 ms/);
-    await assert.rejects(phone.assertPixels("sleep.png", { callTimeoutMs: 150 }), /assert did not end in 150 ms/);
-    await assert.rejects(phone.matrix("sleep.steps", { callTimeoutMs: 150 }), /matrix did not end in 150 ms/);
     assert.ok(Date.now() - started < 10_000);
     assert.match((await phone.tap("A")).text, /^ok tap/);
   });
@@ -698,8 +660,8 @@ describe("what the command line does", () => {
   });
 
   test("the long commands get an hour unless the phone or the call sets a time", () => {
-    for (const verb of ["replay", "matrix", "store_shots", "diff_builds", "bug", "dev"]) assert.equal(callTimeout(verb), 3_600_000);
-    for (const verb of ["tap", "assert_pixels", "launch", "expect"]) assert.equal(callTimeout(verb), 300_000);
+    for (const verb of ["replay", "bug"]) assert.equal(callTimeout(verb), 3_600_000);
+    for (const verb of ["tap", "launch", "expect"]) assert.equal(callTimeout(verb), 300_000);
     assert.equal(callTimeout("replay", 700), 700);
   });
 
@@ -716,34 +678,17 @@ describe("what the command line does", () => {
     assert.equal(new Recording("", {}).path, null);
   });
 
-  test("store shots that failed with no failure listed say what broke", () => {
-    const stopped = (more: object, stderr = "") => {
-      try {
-        storeShotsReply({ code: 1, stdout: JSON.stringify({ shots: [], ...more }), stderr });
-      } catch (e) {
-        return (e as PhonedriverError).reason;
-      }
-      return "";
-    };
-    assert.match(stopped({ broken: ["fake:2: the device went away"] }), /fake:2: the device went away/);
-    assert.match(stopped({}, "a device's run stopped\n"), /a device's run stopped/);
-    assert.match(stopped({}), /see the manifest/);
-  });
-
-  test("replay, save, a launch path and a pixel assert run the binary in this session", async (t) => {
+  test("replay, save and a launch path run the binary in this session", async (t) => {
     const { phone, at } = await phoneOn(t);
     const s = phone.session;
     assert.match((await phone.replay("flow.steps", { from: 2, vars: { a: "1" }, anyBuild: true, screens: "kept", expect: ["alerts:allow"] })).text, /^arrived at "Cart"/);
     await phone.replay("flow.steps", { save: true });
     await phone.launch("Testbed", { path: "cart", vars: { n: "2" }, restart: true });
-    const kept = await phone.assertPixels("home.png", { region: "0,40,80,80", tolerance: 1.5, update: true });
-    assert.deepEqual([kept.text, (kept.data as { ok: boolean }).ok], ["ok kept the screen as home.png", true]);
     const tail = ["--session", s, "--device", "fake:1"];
     assert.deepEqual(at.argv(), [
       ["replay", "--from", "2", "--var", "a=1", "--any-build", "--screens", "kept", "--json", "--expect", "alerts:allow", ...tail, "--", "flow.steps"],
       ["save", "--json", ...tail, "--", "flow.steps"],
       ["launch", "--path", "cart", "--var", "n=2", "--restart", ...tail, "--", "Testbed"],
-      ["assert", "pixels", "--region", "0,40,80,80", "--tolerance", "1.5", "--update", "--json", ...tail, "--", "home.png"],
     ]);
   });
 
@@ -752,8 +697,6 @@ describe("what the command line does", () => {
     await phone.call("replay", { file: "flow.steps", device: "fake:9" });
     await phone.call("launch", { app: "Testbed", path: "cart", device: "fake:9" });
     assert.deepEqual(at.argv().map((a) => a.slice(-4, -2)), [["--device", "fake:9"], ["--device", "fake:9"]]);
-    await phone.screenshot();
-    await assert.rejects(phone.call("screenshot", { compare: true, device: "fake:9" }), /needs an earlier screenshot/);
   });
 
   test("a file or app whose name starts with a dash is the command's value, not a flag", async (t) => {
@@ -761,8 +704,7 @@ describe("what the command line does", () => {
     await phone.replay("--heal.steps");
     await phone.replay("-flow.steps", { save: true });
     await phone.launch("--restart", { path: "cart" });
-    await phone.assertPixels("--update.png");
-    assert.deepEqual(at.argv().map((a) => a.slice(a.indexOf("--"))), [["--", "--heal.steps"], ["--", "-flow.steps"], ["--", "--restart"], ["--", "--update.png"]]);
+    assert.deepEqual(at.argv().map((a) => a.slice(a.indexOf("--"))), [["--", "--heal.steps"], ["--", "-flow.steps"], ["--", "--restart"]]);
   });
 
   test("a command that fails is thrown by its exit code, with what it said", async (t) => {
@@ -770,17 +712,6 @@ describe("what the command line does", () => {
     await assert.rejects(phone.replay("fail6.steps"), (e: unknown) => e instanceof AssertFailed && e.hint === "look at it" && /did not pass/.test(e.reason));
     await assert.rejects(phone.replay("fail3.steps"), NeedsUser);
     await assert.rejects(phone.replay("fail1.steps"), (e: unknown) => e instanceof PhonedriverError && e.kind === "failed");
-    await assert.rejects(phone.assertPixels("fail6.png"), (e: unknown) => e instanceof AssertFailed && e.data.actual === "differs");
-  });
-
-  test("screenshot compare needs a shot, then compares the two on this machine", async (t) => {
-    const { phone, at } = await phoneOn(t);
-    await assert.rejects(phone.screenshot({ compare: true }), /needs an earlier screenshot/);
-    const again = await phone.screenshot({ compare: true });
-    assert.match(again.text, /~ "Save" → "Saved"/);
-    assert.deepEqual(at.argv().at(-1)!.slice(0, 2), ["screenshot", "--compare"]);
-    assert.equal(at.sent().at(-1)![0], "mask");
-    assert.ok(!existsSync(at.argv().at(-1)![2]!), "the pictures are removed");
   });
 });
 

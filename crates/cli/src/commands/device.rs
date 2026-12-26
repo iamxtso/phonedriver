@@ -52,14 +52,6 @@ pub(super) async fn device_verb(
             }
             Ok(out)
         }
-        Verb::Boot(BootVerb { name }) => {
-            let result = client.call("boot", json!({"name": name})).await?;
-            Ok(if g.json {
-                result.to_string()
-            } else {
-                show_boot(&result)
-            })
-        }
         Verb::Checkpoint(CheckpointVerb { args, app }) => {
             let (action, name) = match args.as_slice() {
                 [one] if one == "list" => ("list", None),
@@ -98,37 +90,6 @@ pub(super) async fn device_verb(
                 _ => format!("ok {}", r["summary"].as_str().unwrap_or_default()),
             })
         }
-        Verb::Fork(ForkVerb { args, n, stop, all }) => {
-            let (method, params) = match args.split_first() {
-                Some((first, rest)) if first == "list" && rest.is_empty() => {
-                    ("fork_list", json!({}))
-                }
-                Some((first, rest)) if first == "rm" => {
-                    ("fork_rm", json!({"ids": rest, "all": all}))
-                }
-                Some((first, _)) if first == "list" => {
-                    return Err(Failure::Local(
-                        "fork list takes no device; `fork rm <id>` removes one".into(),
-                    ));
-                }
-                _ => {
-                    let device = args.first().cloned().or_else(|| g.device.clone());
-                    ("fork", json!({"device": device, "n": n, "stop": stop}))
-                }
-            };
-            let result = client.call(method, params).await?;
-            Ok(if g.json {
-                result.to_string()
-            } else {
-                show_fork(method, &result)
-            })
-        }
-        Verb::Env(EnvVerb {
-            action,
-            pairs,
-            from,
-            save,
-        }) => env_verb(client, &with, action, pairs, from, save, g.json).await,
         Verb::Record(RecordVerb {
             action,
             output,
@@ -166,90 +127,6 @@ pub(super) async fn device_verb(
                 return Ok(r.to_string());
             }
             Ok(show_record(&r))
-        }
-        Verb::Demo(DemoVerb { action }) => {
-            let r = client
-                .call("demo", with(json!({ "action": action })))
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(r["line"].as_str().unwrap_or_default().to_string())
-        }
-        Verb::Sensor(SensorVerb {
-            command: SensorCommand::Network { profile },
-        }) => {
-            let params = match profile.as_deref() {
-                Some("clear") => json!({"clear": true}),
-                Some(name) => json!({"profile": name}),
-                None => json!({}),
-            };
-            let r = client.call("network", with(params)).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            match profile {
-                Some(_) => Ok(format!("ok {}", r["summary"].as_str().unwrap_or_default())),
-                None => Ok(show_network(&r)),
-            }
-        }
-        Verb::Sensor(SensorVerb {
-            command: SensorCommand::Camera { action, what, from },
-        }) => {
-            let params = match (action.as_str(), what, from) {
-                ("clear", None, None) => json!({"clear": true}),
-                ("show", Some(what), None) => match what.strip_prefix("qr:") {
-                    Some(text) => json!({"qr": text}),
-                    None => {
-                        let bytes = std::fs::read(&what)
-                            .map_err(|e| Failure::Local(format!("cannot read {what}: {e}")))?;
-                        json!({"image_b64": base64::engine::general_purpose::STANDARD.encode(bytes)})
-                    }
-                },
-                ("show", None, Some(from)) => {
-                    let image = screen_of(client, json!(from)).await?;
-                    json!({"image_b64": image, "from": from})
-                }
-                _ => {
-                    return Err(Failure::Local(
-                        "sensor camera takes `show` and a PNG file, `qr:TEXT` or `--from <device>`, or `clear`".into(),
-                    ));
-                }
-            };
-            let r = client.call("camera", with(params)).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(format!("ok {}", r["summary"].as_str().unwrap_or_default()))
-        }
-        Verb::Sensor(SensorVerb {
-            command: SensorCommand::Location { args, speed },
-        }) => {
-            let params = match args.as_slice() {
-                [clear] if clear == "clear" && speed.is_none() => json!({"clear": true}),
-                [walk, route] if walk == "walk" => {
-                    let text = if std::path::Path::new(route).is_file() {
-                        std::fs::read_to_string(route)
-                            .map_err(|e| Failure::Local(format!("cannot read {route}: {e}")))?
-                    } else if route.to_ascii_lowercase().ends_with(".gpx") {
-                        return Err(Failure::Local(format!("{route} is not a file here")));
-                    } else {
-                        route.clone()
-                    };
-                    json!({"route": text, "speed": speed})
-                }
-                [at] if speed.is_none() => json!({"at": at}),
-                _ => {
-                    return Err(Failure::Local(
-                        "sensor location takes `latitude,longitude`, `walk` and a GPX file or places joined by `;` (with `--speed`), or `clear`".into(),
-                    ));
-                }
-            };
-            let r = client.call("location", with(params)).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(format!("ok {}", r["summary"].as_str().unwrap_or_default()))
         }
         Verb::Setting(SettingVerb { action, args }) => {
             let mut p = match (action.as_str(), args.as_slice()) {
@@ -320,9 +197,6 @@ pub(super) async fn device_verb(
             } else {
                 Err(Failure::Local(text))
             }
-        }
-        Verb::Profile(ProfileVerb { command }) => {
-            crate::profile::verb(client, &with, command, g.json).await
         }
         _ => unreachable!("execute_verb sends only device verbs here"),
     }
@@ -405,94 +279,6 @@ pub(super) fn show_checkpoints(result: &Value) -> String {
     if rows.is_empty() {
         return "no checkpoints".into();
     }
-    table(&rows)
-}
-
-pub(super) fn show_fork(method: &str, result: &Value) -> String {
-    let rows = |forks: &Value| {
-        forks
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|f| {
-                let text = |key: &str| f[key].as_str().unwrap_or_default().to_string();
-                vec![
-                    text("id"),
-                    text("model"),
-                    f["of"]
-                        .as_str()
-                        .map(|of| format!("of {of}"))
-                        .unwrap_or_default(),
-                    text("state"),
-                    f["leased_by"]
-                        .as_str()
-                        .map(|by| format!("held by {by}"))
-                        .unwrap_or_default(),
-                ]
-            })
-            .collect::<Vec<_>>()
-    };
-    match method {
-        "fork_list" => match rows(&result["forks"]) {
-            list if list.is_empty() => "no forks".into(),
-            list => table(&list),
-        },
-        "fork_rm" => {
-            let removed: Vec<&str> = result["removed"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            let forgotten: String = result["forgotten"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(|id| format!("\nforgot {id}: the emulator there now is not the fork phonedriver started, so it was left running"))
-                .collect();
-            let said = match removed.as_slice() {
-                [] if !forgotten.is_empty() => "ok no fork was running to stop".into(),
-                [] => "ok no forks to remove".into(),
-                [one] => format!("ok removed {one}"),
-                many => format!("ok removed {} forks\n{}", many.len(), many.join("\n")),
-            };
-            said + &forgotten
-        }
-        _ => {
-            let forks = rows(&result["forks"]);
-            let secs = result["ms"].as_u64().unwrap_or(0) as f64 / 1000.0;
-            let count = forks.len();
-            let mut out = format!(
-                "ok forked {} into {count} · {secs:.1} s",
-                result["of_model"].as_str().unwrap_or_default(),
-            );
-            for row in forks {
-                out.push_str(&format!("\n{}  booted", row[..2].join("  ")));
-            }
-            out
-        }
-    }
-}
-
-pub(super) fn show_boot(result: &Value) -> String {
-    if let Some(id) = result["id"].as_str() {
-        let word = match result["already"].as_bool() {
-            Some(true) => "already on:",
-            _ => "booted",
-        };
-        return format!(
-            "{word} {id} · {} · {}",
-            result["model"].as_str().unwrap_or_default(),
-            result["os"].as_str().unwrap_or_default()
-        );
-    }
-    let off = off_devices(result);
-    if off.is_empty() {
-        return "nothing to start\nhint: `boot` starts iOS simulators and Android virtual devices that are off. Create one in Xcode or Android Studio.".into();
-    }
-    let mut rows = vec![vec!["ID".to_string(), "MODEL".into(), "OS".into()]];
-    rows.extend(off.into_iter().map(|d| vec![d.id, d.model, d.os]));
     table(&rows)
 }
 

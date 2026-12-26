@@ -11,7 +11,7 @@ export interface Bounds {
 export interface Element {
   /** The session's name for it, such as `@e3`; a verb takes it as a target. */
   ref: string;
-  /** The role word of a snapshot line: `button`, `textbox`, `switch`. */
+  /** The role word of a layout element: `button`, `textbox`, `switch`. */
   role: string;
   label: string | null;
   value: string | null;
@@ -44,7 +44,7 @@ export class Reply {
   }
 }
 
-/** The screen: its elements, and the snapshot as text. */
+/** The screen: its elements and their text rendering. */
 export class Snapshot extends Reply {
   constructor(
     text: string,

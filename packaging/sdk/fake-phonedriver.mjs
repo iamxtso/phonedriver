@@ -71,7 +71,6 @@ function answer(method, p, client) {
     case "assert":
       if (p.text === "Receipt") return refusal("assert_failed", { kind: p.that, expected: '"Receipt" on the screen', actual: '"Cart"', waited_ms: 5000, step: 1 });
       return { result: action(`asserted ${p.that}`) };
-    case "screenshot": return { result: { path: "/tmp/shot.png", width: 360, height: 800, scale: 1, data_b64: PNG } };
     case "expect":
       if (p.clear) standing.delete(p.session);
       else if (p.set) standing.set(p.session, p.set);
@@ -230,10 +229,6 @@ function report(argv) {
 async function cli(argv) {
   if (env.FAKE_ARGV) appendFileSync(env.FAKE_ARGV, JSON.stringify(argv) + "\n");
   if (argv.some((a) => a.startsWith("sleep"))) await new Promise((r) => setTimeout(r, 60_000));
-  if (argv[0] === "screenshot" && argv[1] === "--compare") {
-    process.stdout.write(`~ "Save" → "Saved" at 130,208 (${readFileSync(argv[2]).length} and ${readFileSync(argv[3]).length} bytes)\n`);
-    return 0;
-  }
   if (argv.some((a) => a.startsWith("orphan"))) {
     // What `npx` or a build leaves running: a process of the command's own, which outlives a SIGTERM.
     const grandchild = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: "inherit" });

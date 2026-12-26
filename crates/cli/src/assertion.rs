@@ -7,11 +7,8 @@ use base64::Engine;
 use phonedriver_core::perf::Limits;
 use serde_json::{Value, json};
 
-use crate::client::{Client, Failure};
-use crate::commands::parse_target;
+use crate::client::Failure;
 use crate::wire::Assertion;
-
-pub const FORMS: &str = "`assert text TEXT`, `no-text TEXT`, `value TARGET EXPECTED`, `screen TEXT`, `pixels FILE`, `audit`, `net clean`, `net seen TEXT`, `perf LIMIT...`, `storage CHECK...`";
 
 /// The limits `assert perf` takes.
 pub const LIMITS: &str = "`jank<=5` (percent of the frames that were janky), `slow_ui<=5` (percent in which the app's UI thread ran late), `worst_ms<=32`, `mem_mb<=250`, or (iOS) `cpu<=50` (percent of one core the app's processes use) and `threads<=40`; `=` reads as `<=`";
@@ -122,94 +119,6 @@ pub fn invariant(spec: &str) -> Result<Invariant, String> {
     })
 }
 
-fn local(m: String) -> Failure {
-    Failure::Local(m)
-}
-
-/// The call an `assert` makes: its method and parameters.
-pub fn call(
-    args: &[String],
-    region: Option<&str>,
-    tolerance: Option<f32>,
-    update: bool,
-    timeout: Option<u64>,
-) -> Result<(&'static str, Value), Failure> {
-    let (method, mut params) = words(args, region, tolerance, update)?;
-    if let Some(ms) = timeout {
-        params["timeout_ms"] = json!(ms);
-    }
-    Ok((method, params))
-}
-
-fn words(
-    args: &[String],
-    region: Option<&str>,
-    tolerance: Option<f32>,
-    update: bool,
-) -> Result<(&'static str, Value), Failure> {
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let one = |that: &str, what: &str| match words.as_slice() {
-        [_, text] => Ok(("assert", json!({"that": that, "text": text}))),
-        _ => Err(local(format!("assert {} takes {what}", words[0]))),
-    };
-    match words.as_slice() {
-        ["text", ..] => one("text", "the text that must be on the screen"),
-        ["no-text", ..] => one("no-text", "the text that must not be on the screen"),
-        ["screen", ..] => one("screen", "the label that names the screen"),
-        ["value", target, expected] => Ok((
-            "assert",
-            json!({"that": "value", "target": parse_target(target), "equals": expected}),
-        )),
-        ["value", ..] => Err(local(
-            "assert value takes the text or @ref to read and the value it must show".into(),
-        )),
-        ["audit"] => Ok(("assert", json!({"that": "audit"}))),
-        ["net", "clean"] => Ok(("assert", json!({"that": "net-clean"}))),
-        ["net", "seen", text] => Ok(("assert", json!({"that": "net-seen", "text": text}))),
-        ["net", ..] => Err(local(
-            "assert net takes `clean`, or `seen TEXT` for a request whose address holds the text"
-                .into(),
-        )),
-        ["pixels", file] => {
-            let mut p = json!({"that": "pixels", "baseline": file});
-            if let Some(r) = region {
-                p["region"] = json!(parse_region(r)?);
-            }
-            if let Some(t) = tolerance {
-                p["tolerance"] = json!(t);
-            }
-            if update {
-                p["update"] = json!(true);
-            }
-            Ok(("assert", p))
-        }
-        ["pixels", ..] => Err(local(
-            "assert pixels takes the baseline picture's file".into(),
-        )),
-        ["perf", specs @ ..] => perf_params(specs).map(|p| ("assert", p)).map_err(local),
-        ["storage", specs @ ..] => storage_params(specs).map(|p| ("assert", p)).map_err(local),
-        _ => Err(local(format!("assert takes {FORMS}"))),
-    }
-}
-
-pub fn parse_region(r: &str) -> Result<[f32; 4], Failure> {
-    let parts: Vec<f32> = r
-        .split(',')
-        .map(|p| p.trim().parse::<f32>())
-        .collect::<Result<_, _>>()
-        .map_err(|_| {
-            local(format!(
-                "--region is `x,y,width,height` in screen coordinates (Android physical pixels, iOS points), not {r:?}"
-            ))
-        })?;
-    match parts.as_slice() {
-        [x, y, w, h] if *w > 0.0 && *h > 0.0 => Ok([*x, *y, *w, *h]),
-        _ => Err(local(format!(
-            "--region is `x,y,width,height` in screen coordinates (Android physical pixels, iOS points), not {r:?}"
-        ))),
-    }
-}
-
 /// Reads the baseline a pixels assertion names, beside `folder` when a saved step names it, and puts it and what it
 /// was taken on in the call. A file that is not there is left out, and the daemon says there is no baseline.
 pub fn attach_baseline(params: &mut Value, folder: &Path) -> Result<(), Failure> {
@@ -259,37 +168,6 @@ pub fn taken_on(sidecar: &Path) -> Option<Value> {
         .then_some(v)
 }
 
-/// Refuses `--update` on a CI runner unless the person asked for it with `PHONEDRIVER_BASELINE_UPDATE=1`: a run that
-/// keeps what the screen shows as the baseline can never fail.
-pub fn refuse_update_in_ci(update: bool) -> Result<(), Failure> {
-    let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty() && v != "false" && v != "0");
-    let allowed = std::env::var("PHONEDRIVER_BASELINE_UPDATE").is_ok_and(|v| v == "1");
-    if update && ci && !allowed {
-        return Err(local(
-            "assert pixels --update keeps the screen as the baseline, so on a CI run (CI is set) no picture could ever differ; run it on your machine, or set PHONEDRIVER_BASELINE_UPDATE=1 to allow it here. Nothing was kept".into(),
-        ));
-    }
-    Ok(())
-}
-
-/// Writes the picture an `--update` kept to `file`, and what it was taken on beside it.
-pub fn keep(reply: &Value, file: &Path) -> Result<(), Failure> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(reply["data_b64"].as_str().unwrap_or_default())
-        .map_err(|e| local(format!("the daemon sent bad image data: {e}")))?;
-    if let Some(dir) = file.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| local(format!("cannot make {}: {e}", dir.display())))?;
-    }
-    std::fs::write(file, bytes)
-        .map_err(|e| local(format!("cannot write {}: {e}", file.display())))?;
-    if reply["baseline_meta"].is_object() {
-        std::fs::write(sidecar(file), reply["baseline_meta"].to_string())
-            .map_err(|e| local(format!("cannot write {}: {e}", sidecar(file).display())))?;
-    }
-    Ok(())
-}
-
 /// What a saved assertion does, in words.
 pub fn describe(params: &Value) -> String {
     let text = params["text"].as_str().unwrap_or_default();
@@ -334,31 +212,4 @@ pub fn describe(params: &Value) -> String {
         ),
         other => format!("assert {other}"),
     }
-}
-
-/// Runs one assertion typed at the command line.
-pub async fn run(
-    client: &mut Client,
-    with: &(dyn Fn(Value) -> Value + Sync),
-    args: &[String],
-    options: (Option<&str>, Option<f32>, bool, Option<u64>),
-    json: bool,
-) -> Result<String, Failure> {
-    let (region, tolerance, update, timeout) = options;
-    refuse_update_in_ci(update)?;
-    let (method, mut params) = call(args, region, tolerance, update, timeout)?;
-    attach_baseline(&mut params, Path::new("."))?;
-    let reply = client.call(method, with(params.clone())).await?;
-    if update && let Some(file) = params["baseline"].as_str() {
-        keep(&reply, Path::new(file))?;
-    }
-    if json {
-        return Ok(json!({
-            "ok": true,
-            "assert": params["that"],
-            "summary": reply["summary"],
-        })
-        .to_string());
-    }
-    Ok(reply["summary"].as_str().unwrap_or("asserted").to_string())
 }

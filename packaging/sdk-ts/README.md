@@ -33,7 +33,6 @@ A daemon of another version is shut down and replaced only when it reports no ot
 |---|---|
 | `launch(app, {restart, grant, path, vars})` | open an app by name or id; returns its first screen |
 | `open(url, {app})` | open a link or deep link |
-| `snapshot({diff, interactive, within, maxLines, pixels, audit, page, notifications, source})` | the screen as text, one line per element |
 | `find(text)` | the `Element[]` a text target names: `ref`, `role`, `label`, `value`, `hint`, `id`, `bounds`, `state`, `actions`, `source` |
 | `tap(target, {role, count, long, select, then})` | `@e3`, `#id`, a text on screen, or `x,y` |
 | `type(text, {into, mode, submit, append, secret, then})` | with `secret: true` the text is masked in every reply |
@@ -43,13 +42,8 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `press(key)`, `back()` | `home`, `back`, `enter`, `hide-keyboard`, and so on |
 | `wait(condition?, {log, notification, vpn, app, timeoutMs})` | a text shows, `gone:<text>`, `settled`, a log line |
 | `check(target, {equals, as})` | a `Reading` (`label`, `value`); with `equals`, a different value throws `NotAsExpected` |
-| `screenshot({marks, compare, within, unlabeled, unexplained})` | a `Screenshot` with `.png`, `.width`, `.height` and `await .save(path)` |
 | `replay(file, {save, from, vars, anyBuild, screens, as})` | run a saved steps file; a `ReplayReply` with `.steps`, `.ms`, `.verified`, `.assertions[]`, `.latency[]` (the `within_ms` steps), `.arrived`, `.devices`. With `save: true`, write the session's steps to the file |
-| `matrix(file, {locale, theme, font, size, tz, clock, network, battery, wifi, time, on, text, keep, layout, all, out, vars})` | a saved run under every combination; `.runs`, `.findings[]`. A run that fails throws, with the report in `data` |
-| `storeShots(file, {sizes, locales, on, out, vars})` | the app store pictures at each `shot` step (`markShot` names one); `.shots[]`. A picture not taken at its size throws |
-| `diffBuilds(file, oldBuild, newBuild, {runs, on, out, vars})` | one saved run on two builds; `.differs`, `.differences[]`, `.report`. A difference is an answer, not an error |
 | `bug({output, last, text, md})` | a bug report of the last calls; `.path`, `.stepsPath`, or with `md` or `text` the report as `.text` |
-| `dev(artifact, path, {vars, hotReload, vmService, metroPort, build})` | one round of `phonedriver dev --once`: `.arrived`, `.changes[]`; a path that does not arrive throws |
 | `devices({boot})`, `apps({action, app})`, `logs(...)` | `.devices[]`, `.apps[]`, and `.app`, `.output`, `.omitted`, `.crash` |
 | `shell(command, {grep, head, settle, secret})` | `.exit`, `.stdout`, `.stderr`, `.timedOut`, `.ms`; a nonzero exit is not an error. The two streams are tidied, see below |
 | `batch(steps, {expect, timeoutMs})` | steps such as `{tool: "tap", target: "Save"}`; a `{tool: "check", target: "Total", as: "before"}` before a change and a `{tool: "check_same", target: "Total", from: "before"}` after it hold the value to that reading in the one call, and an older daemon says so before anything is sent; the step that fails throws its own error with `data.step` |
@@ -62,7 +56,6 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `screen({command, annotate, output, edgeThreshWeak, edgeThreshStrong, minArea, minRect, minRound, minNestedArea, distance, features, threshold, debug, screenshot, string})` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
 | `assertText(text, {timeoutMs})`, `assertNoText(text)`, `assertValue(target, expected, {timeoutMs})`, `assertScreen(landmark, {timeoutMs})` | hold the screen to a condition; one that does not hold throws `AssertFailed` |
-| `assertPixels(baseline, {region, tolerance, update})` | the screen against a baseline `.png` in the `cwd` of `connect`; `update: true` keeps one |
 | `assertAudit()`, `assertNetClean()`, `assertNetSeen(request, {timeoutMs})` | no unnamed or faulty controls; no failed request; a request seen |
 | `assertPerf({jank, slowUi, worstMs, memMb, cpu, threads})`, `assertStorage({clean, maxAdded, noSecrets})` | frame, memory and storage budgets |
 | `close()` | release the device and end the session |
@@ -71,7 +64,7 @@ A daemon of another version is shut down and replaced only when it reports no ot
 
 Calls that act also take `timeoutMs` and `noSettle`. Every result has `.text`, a short rendering for people and logs, and `.data`, the daemon's object. `AssertFailed` carries `data.kind`, `data.expected`, `data.actual` and `data.waited_ms`.
 
-`replay`, `matrix`, `storeShots`, `diffBuilds`, `bug`, `dev`, `assertPixels`, `launch` with `path` or `vars` and `screenshot({compare: true})` run the binary in the same session; a failure is typed by its exit code. Unless the phone was given `callTimeoutMs`, `replay`, `matrix`, `storeShots`, `diffBuilds`, `bug` and `dev` may take an hour; each takes a `callTimeoutMs` of its own too. A command past its time, or one in flight when `close()` runs, is stopped with every process it started. `replay` with `as`, and `matrix`, `diffBuilds` or `storeShots` with `on`, name their devices themselves, so the phone's device is not passed.
+`replay`, `bug`, `launch` with `path` or `vars`, and `screen` with `command: "resolve"` run the binary in the same session; a failure is typed by its exit code. Unless the phone was given `callTimeoutMs`, `replay` and `bug` may take an hour; each takes a `callTimeoutMs` of its own too. A command past its time, or one in flight when `close()` runs, is stopped with every process it started. `replay` with `as` names its devices itself, so the phone's device is not passed.
 
 ## Refusals are typed
 

@@ -27,11 +27,6 @@ pub fn read(file: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(pairs)
 }
 
-pub fn write(file: &Path, pairs: &[(String, String)]) -> Result<(), String> {
-    let text: String = pairs.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-    std::fs::write(file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))
-}
-
 /// A file and the pairs in it.
 pub type Chosen = (PathBuf, Vec<(String, String)>);
 

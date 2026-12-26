@@ -27,7 +27,7 @@ class Bounds:
 
 @dataclass(frozen=True)
 class Element:
-    """One element of a snapshot, as the daemon read it. `ref` (`@e3`) is a target every verb takes."""
+    """One element of a layout, as the daemon read it. `ref` (`@e3`) is a target every verb takes."""
 
     ref: str
     role: str

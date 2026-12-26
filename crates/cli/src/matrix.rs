@@ -22,16 +22,6 @@ pub type Axes = Vec<(&'static str, Vec<String>)>;
 /// The axis that puts the device on a network through `network`, not through `env`.
 pub const NETWORK: &str = "network";
 
-/// A network a cell runs on, as `network` names it, or `full`, the device's own network without shaping.
-pub fn network(value: &str) -> Result<String, String> {
-    if value.eq_ignore_ascii_case("full") {
-        return Ok("full".into());
-    }
-    phonedriver_core::sensor::Link::parse(value)
-        .map(|link| link.name().to_string())
-        .map_err(|why| format!("--network: {why}"))
-}
-
 pub struct Args {
     pub file: PathBuf,
     pub axes: Axes,

@@ -132,68 +132,6 @@ pub(crate) fn with_env_lines(
     }
 }
 
-/// `env`: what is pinned, `set` pins, `restore` puts back.
-pub(super) async fn env_verb(
-    client: &mut Client,
-    with: &(dyn Fn(Value) -> Value + Sync),
-    action: Option<String>,
-    pairs: Vec<String>,
-    from: Option<PathBuf>,
-    save: Option<PathBuf>,
-    json_out: bool,
-) -> Result<String, Failure> {
-    let local = |m: String| Failure::Local(m);
-    let params = match action.as_deref() {
-        None | Some("restore") if !pairs.is_empty() || from.is_some() || save.is_some() => {
-            return Err(local(format!(
-                "pairs, --from and --save go with `set`: phonedriver env set {}",
-                pairs.first().map_or("theme=dark", String::as_str)
-            )));
-        }
-        None => json!({}),
-        Some("restore") => json!({"action": "restore"}),
-        _ => {
-            let mut all: Vec<(String, String)> = match &from {
-                Some(file) => crate::envfile::read(file).map_err(local)?,
-                None => Vec::new(),
-            };
-            for pair in &pairs {
-                let (key, value) = phonedriver_core::env::parse(pair).map_err(local)?;
-                all.retain(|(k, _)| *k != key);
-                all.push((key, value));
-            }
-            if all.is_empty() {
-                return Err(local(format!(
-                    "env set needs pairs, such as {}",
-                    phonedriver_core::env::WORDS
-                )));
-            }
-            if let Some(file) = &save {
-                crate::envfile::write(file, &all).map_err(local)?;
-            }
-            let values: serde_json::Map<String, Value> =
-                all.into_iter().map(|(k, v)| (k, json!(v))).collect();
-            json!({"action": "set", "values": values})
-        }
-    };
-    let r = client.call("env", with(params)).await?;
-    if json_out {
-        return Ok(r.to_string());
-    }
-    let line = r["line"].as_str().unwrap_or_default().to_string();
-    Ok(match &save {
-        Some(file) if action.as_deref() == Some("set") => {
-            format!(
-                "{line}\nsaved {}: `replay` pins it beside the steps of the same name",
-                file.display()
-            )
-        }
-        _ => line,
-    })
-}
-
-/// A replay's answer with the line about the interruptions of `--chaos`: after a good run what it survived, after a
-/// failure the interruptions that came before the step that broke.
 pub(super) fn with_chaos_line(
     played: Result<String, Failure>,
     run: &Replay,

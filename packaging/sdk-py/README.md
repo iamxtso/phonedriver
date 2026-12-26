@@ -48,7 +48,6 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 |---|---|
 | `launch(app, restart=, grant=, path=, vars=)` | open an app by name or id; returns its first screen |
 | `open(url, app=)` | open a link or deep link |
-| `snapshot(diff=, interactive=, within=, max_lines=, pixels=, audit=, page=, notifications=, source=)` | the screen as text, one line per element |
 | `find(text)` | the `Element`s a text target names: `ref`, `role`, `label`, `value`, `hint`, `id`, `bounds`, `state`, `actions`, `source` |
 | `tap(target, role=, count=, long=, select=, then=)` | `@e3`, `#id`, a text on screen, or `x,y` |
 | `type(text, into=, mode=, submit=, append=, secret=, then=)` | with `secret=True` the text is masked in every reply |
@@ -58,13 +57,8 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 | `press(key)`, `back()` | `home`, `back`, `enter`, `hide-keyboard`, and so on |
 | `wait(condition=, log=, notification=, vpn=, app=, timeout_ms=)` | a text shows, `gone:<text>`, `settled`, a log line |
 | `check(target, equals=, as_=)` | a `Reading` (`label`, `value`); with `equals`, a different value raises `NotAsExpected` |
-| `screenshot(marks=, compare=, within=, unlabeled=, unexplained=)` | a `Screenshot` with `.png`, `.width`, `.height` and `.save(path)` |
 | `replay(file, save=, from_=, vars=, any_build=, screens=, as_=)` | run a saved steps file; a `ReplayReply` with `.steps`, `.ms`, `.verified`, `.assertions`, `.latency` (the `within_ms` steps), `.arrived`, `.devices`. With `save=True`, write the session's steps to the file |
-| `matrix(file, locale=, theme=, font=, size=, tz=, clock=, network=, battery=, wifi=, time=, on=, text=, keep=, layout=, all=, out=, vars=)` | a saved run under every combination; `.runs`, `.findings`. A run that fails raises, with the report in `data` |
-| `store_shots(file, sizes=, locales=, on=, out=, vars=)` | the app store pictures at each `shot` step (`mark_shot` names one); `.shots`. A picture not taken at its size raises |
-| `diff_builds(file, old_build, new_build, runs=, on=, out=, vars=)` | one saved run on two builds; `.differs`, `.differences`, `.report`. A difference is an answer, not an error |
 | `bug(output=, last=, text=, md=)` | a bug report of the last calls; `.path`, `.steps_path`, or with `md` or `text` the report as `.text` |
-| `dev(artifact, path, vars=, hot_reload=, vm_service=, metro_port=, build=)` | one round of `phonedriver dev --once`: `.arrived`, `.changes`; a path that does not arrive raises |
 | `devices(boot=)`, `apps(action=, app=)`, `logs(...)` | `.devices[]`, `.apps[]`, and `.app`, `.output`, `.omitted`, `.crash` |
 | `shell(command, grep=, head=, settle=, secret=)` | `.exit`, `.stdout`, `.stderr`, `.timed_out`, `.ms`; a nonzero exit is not an error. The two streams are tidied, see below |
 | `batch(steps, expect=, timeout_ms=)` | steps such as `{"tool": "tap", "target": "Save"}`; a `{"tool": "check", "target": "Total", "as": "before"}` before a change and a `{"tool": "check_same", "target": "Total", "from": "before"}` after it hold the value to that reading in the one call, and an older daemon says so before anything is sent; the step that fails raises its own error with `data["step"]` |
@@ -77,7 +71,6 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 | `screen(command=, annotate=, output=, edge_thresh_weak=, edge_thresh_strong=, min_area=, min_rect=, min_round=, min_nested_area=, distance=, features=, threshold=, debug=, screenshot=, string=)` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
 | `assert_text(text, timeout_ms=)`, `assert_no_text(text)`, `assert_value(target, expected, timeout_ms=)`, `assert_screen(landmark, timeout_ms=)` | hold the screen to a condition; one that does not hold raises `AssertFailed` |
-| `assert_pixels(baseline, region=, tolerance=, update=)` | the screen against a baseline `.png` in the `cwd` of `connect`; `update=True` keeps one |
 | `assert_audit()`, `assert_net_clean()`, `assert_net_seen(request, timeout_ms=)` | no unnamed or faulty controls; no failed request; a request seen |
 | `assert_perf(jank=, slow_ui=, worst_ms=, mem_mb=, cpu=, threads=)`, `assert_storage(clean=, max_added=, no_secrets=)` | frame, memory and storage budgets |
 | `close()` | release the device and end the session |
@@ -86,7 +79,7 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 
 Calls that act also take `timeout_ms` and `no_settle`. Every result has `.text`, a short rendering for people and logs, and `.data`, the daemon's object. `AssertFailed` carries `data["kind"]`, `data["expected"]`, `data["actual"]` and `data["waited_ms"]`.
 
-`replay`, `matrix`, `store_shots`, `diff_builds`, `bug`, `dev`, `assert_pixels`, `launch` with `path` or `vars` and `screenshot(compare=True)` run the binary in the same session; a failure is typed by its exit code. Unless the phone was given `call_timeout`, `replay`, `matrix`, `store_shots`, `diff_builds`, `bug` and `dev` may take an hour; each takes a `call_timeout` of its own too. A command past its time, or a cancelled one, is stopped with every process it started. `replay` with `as_`, and `matrix`, `diff_builds` or `store_shots` with `on`, name their devices themselves, so the phone's device is not passed.
+`replay`, `bug`, `launch` with `path` or `vars`, and `screen` with `command="resolve"` run the binary in the same session; a failure is typed by its exit code. Unless the phone was given `call_timeout`, `replay` and `bug` may take an hour; each takes a `call_timeout` of its own too. A command past its time, or a cancelled one, is stopped with every process it started. `replay` with `as_` names its devices itself, so the phone's device is not passed.
 
 ## Refusals are typed
 

@@ -9,36 +9,6 @@ pub(super) async fn act_verb(
     let with = |params: Value| on_device(g, params);
     let act = |action: Value| act_params(g, action);
     match verb {
-        Verb::Wait(WaitVerb { condition, app }) => {
-            let mut p = json!({"condition": wait_asked(&condition, app.as_deref())?});
-            if let Some(t) = g.timeout {
-                p["timeout_ms"] = json!(t);
-            }
-            if let Some(t) = g.expect_change {
-                p["expect_change_ms"] = json!(t);
-            }
-            let r = client.call("wait", with(p)).await?;
-            show_action(&r, g.json)
-        }
-        verb @ Verb::Check(..) => {
-            let r = client.call("check", with(check_json(&verb))).await?;
-            show_action(&r, g.json)
-        }
-        Verb::Assert(AssertVerb {
-            args,
-            region,
-            tolerance,
-            update,
-        }) => {
-            crate::assertion::run(
-                client,
-                &with,
-                &args,
-                (region.as_deref(), tolerance, update, g.timeout),
-                g.json,
-            )
-            .await
-        }
         verb @ (Verb::Tap(..)
         | Verb::Swipe(..)
         | Verb::Drag(..)
@@ -102,10 +72,6 @@ pub(super) async fn act_verb(
             let r = client.call("shell", with(p)).await?;
             show_shell(&r, g.json)
         }
-        verb @ Verb::Set(..) => {
-            let step = step_json(&verb, secret.as_deref())?;
-            run_batch(client, vec![step], g, &Earlier::default()).await
-        }
         Verb::Batch(BatchVerb { steps }) => {
             let steps = steps
                 .iter()
@@ -116,40 +82,6 @@ pub(super) async fn act_verb(
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             run_batch(client, steps, g, &Earlier::default()).await
-        }
-        Verb::Clipboard(ClipboardVerb { action, text }) => {
-            let mut p = json!({});
-            if action.as_deref() == Some("set") {
-                let text = text
-                    .ok_or_else(|| Failure::Local("clipboard set needs the text to set".into()))?;
-                p["set"] = json!(text);
-            }
-            let r = client.call("clipboard", with(p)).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(match r["text"].as_str() {
-                Some(t) => t.to_string(),
-                None if action.as_deref() == Some("set") => "ok clipboard set".into(),
-                None => String::new(),
-            })
-        }
-        Verb::Expect(ExpectVerb { orders, clear }) => {
-            let params = match (clear, orders.is_empty()) {
-                (true, true) => json!({"clear": true}),
-                (false, false) => json!({"set": orders}),
-                (false, true) => json!({}),
-                (true, false) => {
-                    return Err(Failure::Local(
-                        "expect takes orders to set or --clear, not both".into(),
-                    ));
-                }
-            };
-            let r = client.call("expect", params).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(show_orders(&r, clear, !orders.is_empty()))
         }
         _ => unreachable!("execute_verb sends only act verbs here"),
     }

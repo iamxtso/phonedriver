@@ -124,49 +124,6 @@ pub(super) async fn look_verb(
             said.push(format!("Screenshot written to {}", path.display()));
             Ok(said.join("\n"))
         }
-        Verb::Logs(LogsVerb {
-            app,
-            grep,
-            head,
-            since,
-            net,
-            failed,
-            paths,
-        }) => {
-            let r = client
-                .call(
-                    "logs",
-                    with(
-                        json!({"app": app, "grep": grep, "head": head, "since_s": since, "net": net, "failed": failed, "paths": paths}),
-                    ),
-                )
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            if net {
-                return Ok(show_requests(&r, failed));
-            }
-            Ok(show_logs(&r, since.unwrap_or(60)))
-        }
-        Verb::Notifications(NotificationsVerb { app, limit }) => {
-            let r = client
-                .call("notifications", with(json!({"app": app, "limit": limit})))
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(show_notifications(&r))
-        }
-        Verb::Page(PageVerb { grep, all }) => {
-            let r = client
-                .call("page", with(json!({"grep": grep, "all": all})))
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(show_page(&r, grep.as_deref()))
-        }
         Verb::Apps(AppsVerb {
             action: Some(action),
             target,
@@ -218,16 +175,6 @@ pub(super) async fn look_verb(
                 .collect::<Vec<_>>()
                 .join("\n"))
         }
-        Verb::Where(WhereVerb { target }) => {
-            let p =
-                json!({"target": parse_target(&target), "folder": std::env::current_dir().ok()});
-            let r = client.call("where", with(p)).await?;
-            Ok(if g.json {
-                r.to_string()
-            } else {
-                r["line"].as_str().unwrap_or_default().to_string()
-            })
-        }
         Verb::Find(FindVerb { text, role }) => {
             let mut p = json!({"text": text});
             if let Some(role) = role {
@@ -246,84 +193,6 @@ pub(super) async fn look_verb(
             } else {
                 lines.join("\n")
             })
-        }
-        Verb::Files(FilesVerb {
-            action, name, to, ..
-        }) => {
-            let mut p = json!({});
-            match (action.as_str(), &name) {
-                ("list", None) => {}
-                (_, Some(name)) => p[action.as_str()] = json!(name),
-                (_, None) => {
-                    return Err(Failure::Local(format!(
-                        "files {action} needs the file: `files {action} <name>`"
-                    )));
-                }
-            }
-            if let Some(to) = to {
-                p["to"] = json!(to);
-            }
-            if let Some(folder) = &g.files {
-                p["folder"] = json!(folder);
-            }
-            let r = client.call("files", with(p)).await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            if let Some(files) = r["files"].as_array() {
-                return Ok(listed(files, &r, name.as_deref()));
-            }
-            let text = |name: &str| r[name].as_str().unwrap_or_default();
-            let (from, to) = match r["pushed"].as_str() {
-                Some(name)
-                    if r["to"] == "photos" && text("device_path").starts_with("/sdcard/") =>
-                {
-                    (
-                        name.to_string(),
-                        format!("{}, where the gallery shows it", text("device_path")),
-                    )
-                }
-                Some(name) => (name.to_string(), text("device_path").to_string()),
-                None => (
-                    text("pulled").to_string(),
-                    format!("{} in the allowed folder", text("file")),
-                ),
-            };
-            Ok(format!(
-                "ok copied {from} to {to} · {} bytes · sha256 {}",
-                r["bytes"],
-                text("sha256")
-            ))
-        }
-        Verb::Routes(RoutesVerb { app, fuzz }) => {
-            let r = client
-                .call("routes", with(json!({"app": app, "fuzz": fuzz})))
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(show_routes(&r))
-        }
-        Verb::Drain(DrainVerb { app, begin, idle }) => {
-            let r = client
-                .call(
-                    "drain",
-                    with(json!({"app": app, "begin": begin, "idle_s": idle})),
-                )
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(show_drain(&r))
-        }
-        Verb::Storage(StorageVerb { app, begin }) => {
-            let r = client
-                .call("storage", with(json!({"app": app, "begin": begin})))
-                .await?;
-            if g.json {
-                return Ok(r.to_string());
-            }
-            Ok(show_storage(&r))
         }
         Verb::Perf => {
             let r = client.call("perf", with(json!({}))).await?;
@@ -355,31 +224,6 @@ pub(crate) fn resolve_file(path: &std::path::Path, text: &str) -> Result<String,
 pub(crate) async fn masked(client: &mut Client, text: &str) -> Result<String, Failure> {
     let reply = client.call("mask", json!({"text": text})).await?;
     Ok(reply["text"].as_str().unwrap_or_default().to_string())
-}
-
-/// Says on a terminal how long a person has had, in one line that is rewritten each second, until `work` is done.
-pub(super) fn wait_asked(condition: &str, app: Option<&str>) -> Result<Value, Failure> {
-    Ok(wait_condition(condition, app))
-}
-
-pub(super) fn wait_condition(condition: &str, app: Option<&str>) -> Value {
-    if let Some(state) = condition.strip_prefix("vpn:") {
-        return json!({"vpn": state});
-    }
-    if let Some(pattern) = condition.strip_prefix("log:") {
-        return json!({"log": {"pattern": pattern, "app": app}});
-    }
-    if let Some(pattern) = condition.strip_prefix("notification:") {
-        return json!({"notification": {"pattern": pattern, "app": app}});
-    }
-    if let Some(text) = condition.strip_prefix("request:") {
-        return json!({"request": text.trim_matches('"')});
-    }
-    match condition.strip_prefix("gone:") {
-        Some(rest) => json!({"gone": parse_target(rest)}),
-        None if condition == "settled" => json!({"settled": true}),
-        None => json!({"appears": parse_target(condition)}),
-    }
 }
 
 pub(super) fn no_match(text: &str) -> String {

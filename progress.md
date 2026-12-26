@@ -16428,3 +16428,11 @@ Rebuilt the baseline Windows release from commit `7b8c86c6` on zoutao with the s
 | daemon RSS KB | 42,368 | 42,592 |
 
 Windows capture and annotate are faster, layout is faster, RSS is within +224 KB; resolve p50 is +0.31 ms (one 18.89 ms outlier; local CLI startup dominated). Baseline build artifacts and temp benchmark files were removed after the run; current Windows release artifacts remain on zoutao.
+
+## 2026-12-25. CLI cleanup: remove selected commands
+
+Removed 24 top-level CLI commands: where, page, set, clipboard, wait, check, expect, assert, store-shots, dev, env, matrix, diff-builds, routes, drain, storage, boot, fork, profile, notifications, sensor, files, logs, demo (including the three behind the ellipsis, env/matrix/diff-builds). CLI help now lists 37 commands; every removed name exits 2 as an unknown subcommand.
+
+Daemon RPC methods stay for internal callers and replay/saved steps. Removed the CLI-only modules and handlers (dev.rs, assertion CLI runner, env_verb, etc.), pruned dead helpers, updated SKILL.md and the plugin skill copy, and removed the six CLI-backed SDK verbs whose binary commands are gone (assert_pixels, matrix, store_shots, mark_shot, diff_builds, dev).
+
+Evidence: cargo test -p phonedriver with FFMPEG_DIR=/tmp/ffmpeg-mac -> 49 + 167 tests passed, 7 ignored; cargo clippy -p phonedriver --all-targets -- -D warnings rc=0; packaging/sdk generate.mjs --check rc=0; TypeScript SDK npm test -> 257 passed; Python SDK pytest -> 154 passed; npm launcher tests -> 4 passed. `target/debug/phonedriver --help` lists 37 commands and each removed verb exits 2. Changes are uncommitted.

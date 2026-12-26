@@ -52,23 +52,10 @@ pub(super) async fn execute_verb(
         other => other,
     };
     match verb {
-        Verb::Layout(..)
-        | Verb::Screen(..)
-        | Verb::Logs(..)
-        | Verb::Notifications(..)
-        | Verb::Page(..)
-        | Verb::Apps(..)
-        | Verb::Where(..)
-        | Verb::Find(..)
-        | Verb::Files(..)
-        | Verb::Routes(..)
-        | Verb::Drain(..)
-        | Verb::Storage(..)
-        | Verb::Perf => Box::pin(look_verb(client, verb, g)).await,
-        Verb::Wait(..)
-        | Verb::Check(..)
-        | Verb::Assert(..)
-        | Verb::Tap(..)
+        Verb::Layout(..) | Verb::Screen(..) | Verb::Apps(..) | Verb::Find(..) | Verb::Perf => {
+            Box::pin(look_verb(client, verb, g)).await
+        }
+        Verb::Tap(..)
         | Verb::Swipe(..)
         | Verb::Drag(..)
         | Verb::Pinch(..)
@@ -81,32 +68,18 @@ pub(super) async fn execute_verb(
         | Verb::Back
         | Verb::Home
         | Verb::Shell(..)
-        | Verb::Set(..)
-        | Verb::Batch(..)
-        | Verb::Clipboard(..)
-        | Verb::Expect(..) => Box::pin(act_verb(client, verb, secret, g)).await,
+        | Verb::Batch(..) => Box::pin(act_verb(client, verb, secret, g)).await,
         Verb::Devices
-        | Verb::Boot(..)
         | Verb::Checkpoint(..)
-        | Verb::Fork(..)
-        | Verb::Env(..)
         | Verb::Record(..)
-        | Verb::Demo(..)
-        | Verb::Sensor(..)
         | Verb::Setting(..)
-        | Verb::Release
-        | Verb::Profile(..) => Box::pin(device_verb(client, verb, g)).await,
-        Verb::Save(..)
-        | Verb::Teach(..)
-        | Verb::Replay(..)
-        | Verb::StoreShots(..)
-        | Verb::Matrix(..)
-        | Verb::DiffBuilds(..)
-        | Verb::Bug(..) => Box::pin(scenes_verb(client, verb, g)).await,
+        | Verb::Release => Box::pin(device_verb(client, verb, g)).await,
+        Verb::Save(..) | Verb::Teach(..) | Verb::Replay(..) | Verb::Bug(..) => {
+            Box::pin(scenes_verb(client, verb, g)).await
+        }
         Verb::Daemon(..)
         | Verb::Farm(..)
         | Verb::Wifi(..)
-        | Verb::Dev(..)
         | Verb::Doctor(..)
         | Verb::Init(..)
         | Verb::Start(..)

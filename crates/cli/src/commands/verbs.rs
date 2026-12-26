@@ -7,7 +7,6 @@ pub(super) const DIRECTIONS: [&str; 4] = ["up", "down", "left", "right"];
 const FOLDED: &[(&str, &[&str])] = &[
     ("pair", &["wifi", "pair"]),
     ("untether", &["wifi", "untether"]),
-    ("network", &["sensor", "network"]),
 ];
 
 /// A command line whose verb is a folded one, as the verb that does it now, with a note on stderr, so a 0.1 script
@@ -65,17 +64,6 @@ pub(crate) enum Verb {
     /// List devices, tier, capabilities and leases. `(default)` marks the one `start` saved, which a command that
     /// names no device takes when several are connected.
     Devices,
-    /// Start an iOS simulator or an Android virtual device that is off, by name or id. Without a name, list the
-    /// ones that can be started.
-    Boot(BootVerb),
-    /// Copy an iOS Simulator or an Android emulator into `-n` devices of their own, so that many agents start from
-    /// one state: `phonedriver fork "iPhone 17" -n 4`, `phonedriver fork avd:Pixel_API_37 -n 2`. A Simulator copy is
-    /// booted with no window and holds the source's apps, data and sign-ins, and is only consistent from a Simulator
-    /// that is shut down; `--stop` shuts a running one down for the copy and starts it again. An emulator copy is its
-    /// AVD started read-only, best forked while the AVD is off: it holds what the AVD's disks hold and writes nothing
-    /// back. `fork list` shows the forks and what each came from; `fork rm <id>...` or `fork rm --all` deletes forks,
-    /// never any other device.
-    Fork(ForkVerb),
     /// Save a moment under a name (`checkpoint <name>` or `checkpoint save <name>`), put one back (`checkpoint rewind
     /// <name>`), or list (`checkpoint list`) or delete (`checkpoint rm <name>`) the saved ones.
     /// `phonedriver checkpoint signed-in --app Shop` saves that app's data: the app is stopped while its data is
@@ -107,17 +95,10 @@ pub(crate) enum Verb {
     Swipe(SwipeVerb),
     /// Scroll the content so more of it shows in `direction`, or until `--until` text shows.
     Scroll(ScrollVerb),
-    /// The file and line of the app's code that made an element: `phonedriver where @e12`. A Flutter or React Native
-    /// debug build gives them, as does an Android app's layout view; others answer what is missing.
-    Where(WhereVerb),
     /// List the elements whose text contains this text, in any case.
     Find(FindVerb),
     /// Type text into a field. With `--into` the text replaces what the field holds. Secrets come from stdin or PHONEDRIVER_SECRET, never from arguments.
     Type(TypeVerb),
-    /// Put each field of a form in the state its value names, in order, and read each back. Stops at the first field
-    /// that fails; the ones before it stay set. A field that already holds its value is not touched.
-    #[command(after_help = SET_VALUES)]
-    Set(SetVerb),
     /// Empty a text field: `@ref`, `x,y` or the field's text.
     Clear(ClearVerb),
     /// Run a command in the device's shell (Android: the agent's shell, no `adb` spawn, or `emu <command>` for an
@@ -132,11 +113,6 @@ pub(crate) enum Verb {
     /// Run a steps file from `save`, in order, with no model. It stops at the first step that fails, or that
     /// changes nothing where it changed the screen when saved, prints the screen and says how to go on.
     Replay(ReplayVerb),
-    /// Watch a built app and land back on the screen being worked on after each build: once the file stops
-    /// changing, install it, start it, go down the saved path to that screen (`paths/<app id>/<NAME>.steps`, as
-    /// `launch --path` takes it) and print what changed there since the last arrival. A crash on the way prints its
-    /// first frame in the app's code; a step that finds nothing prints the screen it met. Stop it with Ctrl-C.
-    Dev(DevVerb),
     /// Watch a person do a flow on the phone once and save it as a steps file that `replay` runs with no model.
     /// Each touch prints as the step it became, named by what was under the finger; typed text becomes a blank with
     /// what was typed as its example, and a password a secret the replay reads from its environment. Enter here or
@@ -145,61 +121,12 @@ pub(crate) enum Verb {
     /// Record the screen to an MP4 file (Android and the iOS Simulator): `record start`, the actions to show, then `record stop`, which
     /// prints the file and, beside it, a `.steps.jsonl` file of the actions done meanwhile with their times.
     Record(RecordVerb),
-    /// Experimental. Dress the status bar for a recording (Android and the iOS Simulator): `demo on` shows 9:41, a full
-    /// battery and full signal, and no notification icons; `demo off` puts back each value it changed; `demo` alone
-    /// says which it is.
-    Demo(DemoVerb),
-    /// Pin the environment a run depends on (Android emulators and the iOS Simulator): `env set locale=de-DE clock=24
-    /// font=1.3 theme=dark time=9:41 battery=15 wifi=off demo=on`, and on Android `tz` and `animations` too, pins
-    /// each and writes down what it was, `env restore` puts
-    /// it all back, and `env` alone says what is pinned. `--from run.env` reads the pairs from a file and `--save
-    /// run.env` writes them to one; `replay run.steps` pins the `run.env` beside the steps, and puts it back
-    /// afterwards, also when the run fails or the daemon dies.
-    Env(EnvVerb),
-    /// Run a saved run under every combination of settings and say which runs failed and where:
-    /// `phonedriver matrix checkout.steps --locale en-US,de-DE --theme light,dark --font 1,1.3`. Each run pins its
-    /// values (`env`), replays, and puts them back, on one device after another, or on several at once with
-    /// `--on a,b,c`. A failed run keeps a screenshot in the folder `--out` names (`matrix-<name>`). With `--text`
-    /// the screen after each step is also checked for text cut short on screen and, across `--locale`s, for text
-    /// that did not change with the language (the first locale is the one to compare with): `phonedriver matrix
-    /// checkout.steps --locale en-US,de-DE,ja-JP --text` is the translation check.
-    Matrix(MatrixVerb),
-    /// Play one saved run on an old and a new build of its app, in turns on one Android emulator or iOS Simulator,
-    /// and say what differs: `phonedriver diff-builds checkout.steps --old old.apk --new new.apk`. After each step it
-    /// compares what the screen says, its pixels, the time the step took to settle and the audit's findings, and at
-    /// the end the app's memory. The file starts with `launch <app> --restart`. The app is removed and installed
-    /// before every run, with its data. Exits 0 when nothing differs and 1 when something does, and writes
-    /// `report.html`, `report.json`, and `summary.md` with a `step-<n>.png` of both screens for a pull request.
-    DiffBuilds(DiffBuildsVerb),
-    /// The pictures an app store asks for: `store-shots mark home` marks this moment of the session, and the run
-    /// `save` writes keeps it as a `shot "home"` step; `store-shots run checkout.steps --sizes
-    /// android-phone,android-tablet-10 --locales en-US,de-DE` takes the pictures at each marked step.
-    StoreShots(StoreShotsVerb),
-    /// Print the last log lines of the app in front, or of the named app, and its last crash (Android).
-    Logs(LogsVerb),
-    /// What the device senses: what its camera sees (`sensor camera`), where it is (`sensor location`) and the
-    /// network it is on (`sensor network`).
-    Sensor(SensorVerb),
-    /// List the notifications the device is showing, newest first: app, title, text and age, without opening the
-    /// shade (Android and the iOS Simulator).
-    Notifications(NotificationsVerb),
-    /// Print the web page in front as text, whole, without scrolling (Android: Chrome, and the web views of debug builds).
-    Page(PageVerb),
     /// A system setting without its screen (Android 17): `setting find dark` lists keys and what each accepts
     /// (`find "dark theme|media volume"` runs several searches), `setting get <key>` reads one,
     /// `setting set <key> <value> [<key> <value>...]` writes and prints the values afterwards,
     /// `setting open <screen key>` shows a settings screen, and `setting restore [<key>...]` writes back what the
     /// keys (all of them without one) were before phonedriver first changed them on this device.
     Setting(SettingVerb),
-    /// Copy one file to or from the device, or list what is there (Android). `files push cat.jpg` sends that file of
-    /// the folder `PHONEDRIVER_FILES` names to the device's Pictures (pictures and videos) or Download folder;
-    /// `files pull Download/report.pdf` brings a file under Download, Pictures or DCIM into that folder; `files list`
-    /// prints the newest files of those three folders, and `files list DCIM/Camera` more of one. A transfer prints
-    /// where the file is now, its size and its SHA-256, and a listing a path, a size and an age a file, never
-    /// contents. Nothing is replaced on either side, and a file is 64 MiB at most.
-    Files(FilesVerb),
-    /// Print the device clipboard, or set it with `clipboard set <text>`.
-    Clipboard(ClipboardVerb),
     /// Press a button or key: home, back, recents, notifications, lock, volume-up, volume-down, enter, hide-keyboard.
     /// `landscape` turns the screen on its side and `portrait` upright (on Android auto-rotate goes off).
     /// On an Android emulator, `fingerprint` touches the fingerprint sensor with the enrolled finger and
@@ -212,25 +139,9 @@ pub(crate) enum Verb {
     /// `press home`.
     #[command(hide = true)]
     Home,
-    /// Wait for `settled`, for a text or `@ref` to appear, for `gone:<text>` (or `gone:@ref`) to leave the screen,
-    /// for `vpn:up` or `vpn:down`, for `log:<text>` (`A|B` for either) to appear in a log line written from now on,
-    /// for `notification:<text>`: a notification posted since this session's last action, or for `request:<text>`: a
-    /// request of the page whose path holds the text finished since the last action.
-    Wait(WaitVerb),
-    /// Read the value the screen shows for a text or `@ref` (`check Total` prints `"Total" = "€24.99"`), and fail
-    /// when it is not `--equals`. It touches nothing; as a step of a batch or a saved run it stops a run whose
-    /// screen shows another value.
-    Check(CheckVerb),
     /// Run steps in order and print one diff at the end; stops at the first step that fails. Each step is a
     /// command line in quotes, such as `batch "tap @e3" "type hello --submit" "press enter"`.
     Batch(BatchVerb),
-    /// Standing orders for this session: what to do about interruptions you know are coming. `expect
-    /// 'dismiss:"No thanks"' alerts:deny` sets them, `expect` lists them, `expect --clear` removes them. They apply to
-    /// every action and are named in its reply.
-    Expect(ExpectVerb),
-    /// Give a lane of an Android device a user of its own, so one app runs under another account beside the main one. `release`
-    /// removes it.
-    Profile(ProfileVerb),
     /// End this session's hold on the device, putting back the settings it changed and finishing any recording.
     Release,
 
@@ -267,26 +178,8 @@ pub(crate) enum Verb {
     Skill,
     /// Prepare a physical iOS device: `setup` checks the signing team, pairing, Developer Mode and the developer disk image; `register` adds a new device to the team. `phonedriver wifi on` drops the cable.
     Ios(IosVerb),
-    /// Hold the screen to a condition and fail, naming what it shows instead, when it does not meet it: `assert text
-    /// "Order placed"`, `no-text "Error"`, `value Total "€24.99"`, `screen "Cart"`, `pixels home.png`, `audit`, `net
-    /// clean`, `net seen "/api/cart"`, `perf "jank<=5" "mem_mb<=250"` or `storage clean`. It touches nothing; saved
-    /// with the run, `replay` holds each step to it.
-    Assert(AssertVerb),
     /// Print the version.
     Version,
-    /// List the links an app answers (each is an address `open` takes, `*` where any path fits) and the components
-    /// that answer an intent filter (Android, or the schemes of an iOS Simulator app's Info.plist). With `--fuzz`, send
-    /// each link a fixed list of awkward inputs one at a time and say which ones crash the app: empty, very long, unicode, percent escapes, `../`, quotes, numbers at
-    /// their limits, and missing or repeated query keys. It takes about 1.5 s an input.
-    Routes(RoutesVerb),
-    /// Say what an app costs the battery: the wake locks it holds, its CPU time and, on a phone that is not charging,
-    /// the device's power estimate (Android; on iOS the CPU time only). `--begin` keeps the counters now and `drain` prints the cost since; with no baseline it
-    /// sends the app home for `--idle` seconds (60 by default) and prints what it cost there.
-    Drain(DrainVerb),
-    /// Say what an app changed on disk: its preferences, files and SQLite tables (an Android debuggable app or
-    /// emulator, or an iOS Simulator). `--begin` keeps the app's data as it is now; without it the changes since are printed. Values that
-    /// look like secrets are shown as `•••` and their length. Nothing is written to this computer.
-    Storage(StorageVerb),
     /// Print what the actions of this session cost the app in front: frames drawn, janky frames, the worst frame and
     /// memory, for the actions run under `--expect perf` (Android; on iOS the memory only). A reply names an action only
     /// when it was notable.

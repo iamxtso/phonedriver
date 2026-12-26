@@ -5,29 +5,6 @@ use clap::Args;
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct BootVerb {
-    /// The model (`"iPhone 17"`, `Pixel_9`; any case; the newest system when several have the name) or the id.
-    pub(crate) name: Option<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct ForkVerb {
-    /// The model or id of the device to copy (omit it when one device is on), or `list`, or `rm` and the ids.
-    pub(crate) args: Vec<String>,
-    /// How many copies to make, 1 to 16.
-    #[arg(short = 'n', long, default_value_t = 1)]
-    pub(crate) n: usize,
-    /// Shut the source down for the copy and start it again.
-    #[arg(long)]
-    pub(crate) stop: bool,
-    /// With `rm`: every fork.
-    #[arg(long)]
-    pub(crate) all: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
 pub(crate) struct CheckpointVerb {
     /// A name for the checkpoint (letters, digits, `-`, `_`, `.`), or `save`, `rewind` or `rm` and a name, or
     /// `list`.
@@ -257,13 +234,6 @@ pub(crate) struct ScrollVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct WhereVerb {
-    /// The element: `@ref`, `#id` or its text.
-    pub(crate) target: String,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
 pub(crate) struct FindVerb {
     /// The text to look for; `A|B` finds either.
     pub(crate) text: String,
@@ -292,23 +262,6 @@ pub(crate) struct TypeVerb {
     /// Read the text from stdin or PHONEDRIVER_SECRET and keep it out of logs and traces.
     #[arg(long)]
     pub(crate) secret: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct SetVerb {
-    /// One `field=value` each: the field is the text beside it or an `@ref`, and the first `=` splits.
-    #[arg(required_unless_present_any = ["secret", "persona"])]
-    pub(crate) fields: Vec<String>,
-    /// Fill every text field on the screen that asks for a value of this test persona (name, email, phone,
-    /// password, address, city, zip and the others) in one call: edge-unicode, rtl-arabic, long-names, leap-day
-    /// or invalid-email. A `field=value` given too beats the persona's value, and one it has nothing for is added.
-    /// The persona's password is typed as a secret.
-    #[arg(long, value_name = "NAME")]
-    pub(crate) persona: Option<String>,
-    /// A field whose value is read from stdin or PHONEDRIVER_SECRET, never from arguments; set last.
-    #[arg(long, value_name = "FIELD")]
-    pub(crate) secret: Option<String>,
 }
 
 #[derive(Args, Clone)]
@@ -424,40 +377,6 @@ pub(crate) struct ReplayVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct DevVerb {
-    /// The built app: an `.apk`, or an iOS Simulator `.app` folder.
-    pub(crate) artifact: PathBuf,
-    /// The saved path to the screen being worked on; `<app id>/<name>` when two apps have a path of that name.
-    #[arg(long, value_name = "NAME")]
-    pub(crate) path: String,
-    /// Install, go down the path and print the difference once, then exit: 0 when the path arrived, 1 when not.
-    #[arg(long)]
-    pub(crate) once: bool,
-    /// A value for a blank of the path, as `replay --var`.
-    #[arg(long = "var", value_name = "NAME=VALUE", value_parser = parse_var)]
-    pub(crate) vars: Vec<(String, String)>,
-    /// The build command, after `--`: `dev app-debug.apk --path checkout -- ./gradlew assembleDebug`. With it,
-    /// `dev` watches the files git lists in this folder and runs the command on each change; a build that
-    /// fails prints its last lines and installs nothing.
-    #[arg(last = true, value_name = "BUILD")]
-    pub(crate) build: Vec<String>,
-    /// Reload a Flutter or React Native app in place after a change to its Dart or JavaScript instead of building
-    /// and installing; a change to native code, build files or dependencies is built (with a build command) or waits
-    /// for your build. `auto` reloads Flutter when `--vm-service` is given and React Native when this folder is a
-    /// React Native project. With `--once`, only `flutter` or `rn` reload.
-    #[arg(long, value_name = "WHICH", value_enum, num_args = 0..=1, default_value_t, default_missing_value = "auto")]
-    pub(crate) hot_reload: crate::dev::HotReload,
-    /// Flutter: the VM service of a running `flutter run`, as the `http://127.0.0.1:…` address it prints, or the
-    /// file it writes with `--vmservice-out-file`.
-    #[arg(long, value_name = "ADDRESS|FILE")]
-    pub(crate) vm_service: Option<String>,
-    /// React Native: the port Metro listens on, on this machine.
-    #[arg(long, value_name = "PORT", default_value_t = 8081)]
-    pub(crate) metro_port: u16,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
 pub(crate) struct TeachVerb {
     /// The steps file: `internet` saves `internet.steps`; `paths/<app id>/<name>.steps` saves a path of that app.
     #[arg(required_unless_present = "stop")]
@@ -490,178 +409,6 @@ pub(crate) struct RecordVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct DemoVerb {
-    /// `on` or `off`; without it, say whether the status bar is dressed.
-    #[arg(value_parser = ["on", "off"])]
-    pub(crate) action: Option<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct EnvVerb {
-    /// `set` or `restore`; without one, say what is pinned.
-    #[arg(value_parser = ["set", "restore"])]
-    pub(crate) action: Option<String>,
-    /// With `set`: `key=value` pairs. The keys are locale, tz, clock, font, theme, animations, time, battery, wifi and demo. `clock` is `12` or `24`, the hour format: it does not set or freeze the time. `time` pins the time the status bar shows (`9:41` or `2026-12-01T09:41:00Z`); `battery` is `15`, `15:unplugged`, `100:charging` or `100:charged`; `wifi` is `on` or `off`. On the Simulator `time`, `battery` and `wifi` change only the status bar.
-    pub(crate) pairs: Vec<String>,
-    /// With `set`: read the pairs from this file (pairs on the command line win).
-    #[arg(long, value_name = "FILE")]
-    pub(crate) from: Option<PathBuf>,
-    /// With `set`: write the pairs to this file, for `replay` to pin beside the steps.
-    #[arg(long, value_name = "FILE")]
-    pub(crate) save: Option<PathBuf>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct MatrixVerb {
-    /// The steps file.
-    pub(crate) file: PathBuf,
-    /// Locales, such as `en-US,de-DE,ja-JP`.
-    #[arg(long, alias = "locales", value_delimiter = ',')]
-    pub(crate) locale: Vec<String>,
-    /// `light`, `dark` or both.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) theme: Vec<String>,
-    /// Font scales, such as `1,1.3,2`.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) font: Vec<String>,
-    /// Screen sizes as pixels and density, such as `default,720x1280@320`, on an Android emulator. `default` is
-    /// the device's own size, which Android does not pin.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) size: Vec<String>,
-    /// Time zones, such as `Europe/Berlin,Asia/Tokyo`.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) tz: Vec<String>,
-    /// `12` and `24`.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) clock: Vec<String>,
-    /// Networks of an Android emulator, as `sensor network` takes them: `full,3g,edge,lossy,offline`. Each run puts
-    /// the network back after it, also when it fails.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) network: Vec<String>,
-    /// Batteries, as `env set battery=` takes them: `100:charged,15:unplugged`.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) battery: Vec<String>,
-    /// `on`, `off` or both: the Wi-Fi, as `env set wifi=` takes it.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) wifi: Vec<String>,
-    /// Times the status bar shows, as `env set time=` takes them: `09:41,23:15`.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) time: Vec<String>,
-    /// Devices to spread the runs over, at once; each device runs its share one after another.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) on: Vec<String>,
-    /// Check each screen for cut text, and for text that stays the same across locales.
-    #[arg(long)]
-    pub(crate) text: bool,
-    /// With `--text`: strings that are the same in every language on purpose.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) keep: Vec<String>,
-    /// Check each screen for what is drawn wrong, as `snapshot --layout` does.
-    #[arg(long)]
-    pub(crate) layout: bool,
-    /// With `--layout`: list the contrast findings on stock iOS buttons and bars too.
-    #[arg(long, requires = "layout")]
-    pub(crate) all: bool,
-    /// Where failure screenshots go.
-    #[arg(long, value_name = "DIR")]
-    pub(crate) out: Option<PathBuf>,
-    /// A value for `{{name}}` in the file's text, as in `replay`.
-    #[arg(long = "var", value_name = "NAME=VALUE", value_parser = parse_var)]
-    pub(crate) vars: Vec<(String, String)>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct DiffBuildsVerb {
-    /// The steps file.
-    pub(crate) file: PathBuf,
-    /// The old build: an `.apk`, or a Simulator's `.app`.
-    #[arg(long, value_name = "FILE")]
-    pub(crate) old: PathBuf,
-    /// The new build of the same app.
-    #[arg(long, value_name = "FILE")]
-    pub(crate) new: PathBuf,
-    /// Runs of each build, in turns. What differs counts when it differs in every pair; times need 2.
-    #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=20))]
-    pub(crate) runs: u32,
-    /// Devices to spread the pairs of runs over, at once: pair 1 runs whole on the first, pair 2 on the second, and so
-    /// on round. They have to be alike: one system version and one screen size.
-    #[arg(long, value_delimiter = ',')]
-    pub(crate) on: Vec<String>,
-    /// Where the report goes (`diff-builds-<date>-<time>`).
-    #[arg(short, long, value_name = "DIR")]
-    pub(crate) out: Option<PathBuf>,
-    /// A value for `{{name}}` in the file's text, as in `replay`.
-    #[arg(long = "var", value_name = "NAME=VALUE", value_parser = parse_var)]
-    pub(crate) vars: Vec<(String, String)>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct StoreShotsVerb {
-    #[command(subcommand)]
-    pub(crate) command: StoreShotsCommand,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct LogsVerb {
-    /// The app's name or id; the default is the app in front.
-    pub(crate) app: Option<String>,
-    /// Keep only lines containing one of these words, separated by `|`, ignoring case.
-    #[arg(long)]
-    pub(crate) grep: Option<String>,
-    /// Keep this many of the last lines (default 20, 40 requests with `--net`; 0 keeps all).
-    #[arg(long)]
-    pub(crate) head: Option<usize>,
-    /// Read this many seconds back (default 60).
-    #[arg(long)]
-    pub(crate) since: Option<u64>,
-    /// List the web page's requests seen in this session, newest last, instead of log lines.
-    #[arg(long)]
-    pub(crate) net: bool,
-    /// With `--net`, only the requests that failed.
-    #[arg(long, requires = "net")]
-    pub(crate) failed: bool,
-    /// With `--net`, show paths even after a password or code field was on screen: what a person typed there may be
-    /// in them, and it cannot be masked.
-    #[arg(long, requires = "net")]
-    pub(crate) paths: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct SensorVerb {
-    #[command(subcommand)]
-    pub(crate) command: SensorCommand,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct NotificationsVerb {
-    /// Only this app's: a name or an id.
-    #[arg(long)]
-    pub(crate) app: Option<String>,
-    /// How many to list (the default is 20).
-    #[arg(long)]
-    pub(crate) limit: Option<u32>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct PageVerb {
-    /// Keep only lines containing one of these words, separated by `|`, ignoring case.
-    #[arg(long)]
-    pub(crate) grep: Option<String>,
-    /// Print the whole page, however long.
-    #[arg(long)]
-    pub(crate) all: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
 pub(crate) struct SettingVerb {
     /// What to do: `find`, `get`, `set`, `open` or `restore`.
     #[arg(value_parser = ["find", "get", "set", "open", "restore"])]
@@ -673,30 +420,6 @@ pub(crate) struct SettingVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct FilesVerb {
-    /// `push` (to the device), `pull` (from it) or `list`.
-    #[arg(value_parser = ["push", "pull", "list"])]
-    pub(crate) action: String,
-    /// For `push`, a file in the allowed folder; for `pull`, a path on the device such as `Download/a.pdf`;
-    /// for `list`, one folder to see more of.
-    pub(crate) name: Option<String>,
-    /// Where a push goes instead of the folder its type picks: `photos` or `downloads`.
-    #[arg(long, value_parser = ["photos", "downloads"])]
-    pub(crate) to: Option<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct ClipboardVerb {
-    /// `get` (the default) or `set`.
-    #[arg(value_parser = ["get", "set"])]
-    pub(crate) action: Option<String>,
-    /// The text for `set`.
-    pub(crate) text: Option<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
 pub(crate) struct PressVerb {
     /// The key or button.
     pub(crate) key: String,
@@ -704,50 +427,9 @@ pub(crate) struct PressVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
-pub(crate) struct WaitVerb {
-    /// `settled`, a text or `@ref` to appear, `gone:<text>` (or `gone:@ref`) to leave, `vpn:up`, `vpn:down`,
-    /// `log:<text>`, `notification:<text>` or `request:<text>`.
-    pub(crate) condition: String,
-    /// With `log:` or `notification:`, only this app's: its name or id.
-    #[arg(long)]
-    pub(crate) app: Option<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct CheckVerb {
-    /// The text beside the value, or an `@ref`.
-    pub(crate) target: String,
-    /// Fail unless the value is this (case, width and runs of spaces aside).
-    #[arg(long)]
-    pub(crate) equals: Option<String>,
-    /// A name for the value in the reply.
-    #[arg(long = "as", value_name = "NAME")]
-    pub(crate) name: Option<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
 pub(crate) struct BatchVerb {
     /// One command line per step, in quotes.
     pub(crate) steps: Vec<String>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct ExpectVerb {
-    /// `dismiss:"<label>"` or `alerts:allow|deny|stop`. Setting replaces the orders in force.
-    pub(crate) orders: Vec<String>,
-    /// Remove the session's orders.
-    #[arg(long)]
-    pub(crate) clear: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct ProfileVerb {
-    #[command(subcommand)]
-    pub(crate) command: crate::profile::ProfileCommand,
 }
 
 #[derive(Args, Clone)]
@@ -864,59 +546,6 @@ pub(crate) struct LiveVerb {
 pub(crate) struct IosVerb {
     #[command(subcommand)]
     pub(crate) command: IosCommand,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct AssertVerb {
-    /// What to hold the screen to, and the text, target or file it takes. `perf` takes limits on the app in front,
-    /// all of which must hold: `jank<=P` (percent of the frames that were janky), `slow_ui<=P`, `worst_ms<=N`,
-    /// `mem_mb<=N`, and on iOS `cpu<=P` (percent of one core) and `threads<=N`; `=` reads as `<=`. Frames are those drawn since the count was last started (`--expect perf`
-    /// on the action before starts it); an emulator's frame times say little about a phone's. `storage` takes
-    /// `clean`, `max-added=N` or `no-secrets`, against the session's `storage --begin`.
-    pub(crate) args: Vec<String>,
-    /// With `pixels`: only this part of the screen, `x,y,width,height` in screen coordinates (Android physical pixels, iOS points).
-    #[arg(long)]
-    pub(crate) region: Option<String>,
-    /// With `pixels`: the share of the picture, in percent, that may differ (default 0).
-    #[arg(long)]
-    pub(crate) tolerance: Option<f32>,
-    /// With `pixels`: keep the screen as it is now as the baseline file.
-    #[arg(long)]
-    pub(crate) update: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct RoutesVerb {
-    /// The app, by name or id; the one in front by default.
-    pub(crate) app: Option<String>,
-    /// Send each link the awkward inputs.
-    #[arg(long)]
-    pub(crate) fuzz: bool,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct DrainVerb {
-    /// The app, by name or id; the one in front by default.
-    pub(crate) app: Option<String>,
-    /// Keep the counters now, to compare against.
-    #[arg(long)]
-    pub(crate) begin: bool,
-    /// Send the app home for this many seconds and measure there, even when a baseline was kept.
-    #[arg(long)]
-    pub(crate) idle: Option<u64>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct StorageVerb {
-    /// The app, by name or id; the one in front by default.
-    pub(crate) app: Option<String>,
-    /// Keep the data as it is now, to compare against.
-    #[arg(long)]
-    pub(crate) begin: bool,
 }
 
 fn at_least_one(s: &str) -> Result<usize, String> {

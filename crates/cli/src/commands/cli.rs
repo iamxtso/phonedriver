@@ -34,16 +34,6 @@ Settings by environment variable are in its Environment variables table (PHONEDR
 /// How the refusal of a replay on another build ends.
 pub(crate) const ANOTHER_BUILD: &str = "its screens may differ";
 
-pub(super) const SET_VALUES: &str = "Values:
-  on, off            a switch or a checkbox
-  50% or 50          a slider: that far along its track, or that number
-  2026-12-18, 19:45  a date or a time picker (24-hour)
-  anything else      the text to type into a field, or the option to choose from a dropdown
-  A radio button or a tab takes `on`.
-
-Example:
-  phonedriver set \"Name=Ada Lovelace\" \"Dark theme=on\" \"Volume=50%\" \"Plan=Pro\"";
-
 #[derive(Parser)]
 #[command(
     name = "phonedriver",
@@ -70,13 +60,13 @@ pub struct Cli {
     /// Do not wait for the screen to settle after the action.
     #[arg(long, global = true)]
     pub(super) no_settle: bool,
-    /// How long to wait, in milliseconds: for the screen to settle after an action, or for what `wait` waits for (default 5000).
+    /// How long to wait, in milliseconds, for the screen to settle after an action (default 5000).
     #[arg(long, global = true)]
     pub(super) timeout: Option<u64>,
     /// How long to wait for an action's first visible change, in milliseconds (default 500).
     #[arg(long, global = true)]
     pub(super) expect_change: Option<u64>,
-    /// A standing order for this command, repeatable: `dismiss:"No thanks"` taps the control with exactly that label when it interrupts (a dialog, a sheet, a system alert, the first screen of a launch); `alerts:allow`, `alerts:deny` or `alerts:stop` says what to do with a permission alert; `net` names every request the page made. Each is named in the reply. `phonedriver expect` keeps orders for the session.
+    /// A standing order for this command, repeatable: `dismiss:"No thanks"` taps the control with exactly that label when it interrupts (a dialog, a sheet, a system alert, the first screen of a launch); `alerts:allow`, `alerts:deny` or `alerts:stop` says what to do with a permission alert; `net` names every request the page made. Each is named in the reply.
     #[arg(long, global = true, action = clap::ArgAction::Append, value_name = "ORDER")]
     pub(super) expect: Vec<String>,
     /// Name every request the page made during the action in the reply, the slowest first, not only the failed and
@@ -108,16 +98,9 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
         ],
     ),
     ("layout", &["no_settle", "timeout", "expect_change"]),
-    ("wait", &["no_settle"]),
-    ("check", &["no_settle", "timeout", "expect_change"]),
-    ("assert", &["no_settle", "expect_change"]),
     ("screen", &["no_settle", "timeout", "expect_change"]),
     ("apps", &["no_settle", "timeout", "expect_change"]),
     ("find", &["no_settle", "timeout", "expect_change"]),
-    ("where", &["no_settle", "timeout", "expect_change"]),
-    ("clipboard", &["no_settle", "timeout", "expect_change"]),
-    ("files", &["no_settle", "timeout", "expect_change"]),
-    ("sensor", &["no_settle", "timeout", "expect_change"]),
     ("release", &["no_settle", "timeout", "expect_change"]),
     ("daemon", ALL_GLOBALS),
     ("farm", ALL_GLOBALS),

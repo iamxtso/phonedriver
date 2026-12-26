@@ -37,27 +37,6 @@ export interface OpenOptions {
   noSettle?: boolean;
 }
 
-export interface SnapshotOptions {
-  /** Only what changed since the last observation. */
-  diff?: boolean;
-  /** Only elements that can be acted on. */
-  interactive?: boolean;
-  /** Only this element (an @ref) and its children. */
-  within?: string;
-  /** Cut the output to this many lines. */
-  maxLines?: number;
-  /** Read the pixels with OCR and add text the tree lacks. */
-  pixels?: boolean;
-  /** Add accessibility findings. */
-  audit?: boolean;
-  /** The web page as text. */
-  page?: boolean;
-  /** The notifications on show. */
-  notifications?: boolean;
-  /** Add the source line of each element (debug builds). */
-  source?: boolean;
-}
-
 export interface TapOptions {
   /** With a text target: only an element of this role. */
   role?: string;
@@ -228,17 +207,6 @@ export interface AssertScreenOptions {
   timeoutMs?: number;
 }
 
-export interface AssertPixelsOptions {
-  /** Only this part of the screen, `x,y,width,height` in points. */
-  region?: string;
-  /** The share of the picture, in percent, that may differ (default 0). */
-  tolerance?: number;
-  /** Keep the screen as it is now as the baseline, inside the working folder. */
-  update?: boolean;
-  /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
-  callTimeoutMs?: number;
-}
-
 export interface AssertNetSeenOptions {
   /** How long to wait for it to hold, in milliseconds (default 5000; 0 reads once). */
   timeoutMs?: number;
@@ -268,21 +236,6 @@ export interface AssertStorageOptions {
   noSecrets?: boolean;
 }
 
-export interface ScreenshotOptions {
-  /** Box each element with its @ref. */
-  marks?: boolean;
-  /** Describe the changes since the last screenshot instead. */
-  compare?: boolean;
-  /** Only this element. */
-  within?: string;
-  /** Only the controls with no text. */
-  unlabeled?: boolean;
-  /** Only the parts with detail the snapshot has no text for. */
-  unexplained?: boolean;
-  /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
-  callTimeoutMs?: number;
-}
-
 export interface ReplayOptions {
   /** Write this session's actions to the file instead. */
   save?: boolean;
@@ -304,73 +257,6 @@ export interface ReplayOptions {
   callTimeoutMs?: number;
 }
 
-export interface MatrixOptions {
-  /** Locales, such as `de-DE`. */
-  locale?: string[];
-  /** `light`, `dark`. */
-  theme?: string[];
-  /** Font scales, such as `1.3`. */
-  font?: string[];
-  /** Screen sizes, such as `default` or `720x1280@320`. */
-  size?: string[];
-  /** Time zones. */
-  tz?: string[];
-  /** `12`, `24`. */
-  clock?: string[];
-  /** `full`, `3g`, `edge`, `lossy`, `offline`. */
-  network?: string[];
-  /** Such as `100:charged`, `15:unplugged`. */
-  battery?: string[];
-  /** `on`, `off`. */
-  wifi?: string[];
-  /** Times the status bar shows, such as `09:41`. */
-  time?: string[];
-  /** Devices to spread the runs over. */
-  on?: string[];
-  /** Check each screen for cut or untranslated text. */
-  text?: boolean;
-  /** With `text`: strings the same in every language. */
-  keep?: string[];
-  /** Check each screen for what is drawn wrong. */
-  layout?: boolean;
-  /** With `layout`: also contrast findings on stock iOS controls. */
-  all?: boolean;
-  /** Where failure screenshots go. */
-  out?: string;
-  /** Values for `{{name}}` in the file. */
-  vars?: Record<string, string>;
-  /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
-  callTimeoutMs?: number;
-}
-
-export interface StoreShotsOptions {
-  /** Store sizes, such as `iphone-6.9`, `android-phone`. */
-  sizes?: string[];
-  /** Locales. */
-  locales?: string[];
-  /** Devices to share the sizes and languages. */
-  on?: string[];
-  /** Where the pictures and `manifest.json` go. */
-  out?: string;
-  /** Values for `{{name}}` in the file. */
-  vars?: Record<string, string>;
-  /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
-  callTimeoutMs?: number;
-}
-
-export interface DiffBuildsOptions {
-  /** Runs of each build (default 3). */
-  runs?: number;
-  /** Devices to spread the pairs over. */
-  on?: string[];
-  /** Where the report goes. */
-  out?: string;
-  /** Values for `{{name}}` in the file. */
-  vars?: Record<string, string>;
-  /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
-  callTimeoutMs?: number;
-}
-
 export interface BugOptions {
   /** The page, or a folder for it. */
   output?: string;
@@ -380,21 +266,6 @@ export interface BugOptions {
   text?: boolean;
   /** Hand back Markdown and write nothing. */
   md?: boolean;
-  /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
-  callTimeoutMs?: number;
-}
-
-export interface DevOptions {
-  /** Values for `{{name}}` in the file. */
-  vars?: Record<string, string>;
-  /** Reload a Flutter or React Native app in place. */
-  hotReload?: "auto" | "flutter" | "rn" | "off";
-  /** Flutter's VM service address or file. */
-  vmService?: string;
-  /** Metro's port (default 8081). */
-  metroPort?: number;
-  /** A build command to run first. */
-  build?: string[];
   /** How long this call may take, in milliseconds; default the phone's `callTimeoutMs`. */
   callTimeoutMs?: number;
 }
@@ -621,16 +492,12 @@ export const OPTION_WIRE: Readonly<Record<string, string>> = {
   "timeoutMs": "timeout_ms",
   "noSettle": "no_settle",
   "callTimeoutMs": "call_timeout_ms",
-  "maxLines": "max_lines",
   "slowUi": "slow_ui",
   "worstMs": "worst_ms",
   "memMb": "mem_mb",
   "maxAdded": "max_added",
   "noSecrets": "no_secrets",
   "anyBuild": "any_build",
-  "hotReload": "hot_reload",
-  "vmService": "vm_service",
-  "metroPort": "metro_port",
   "imageB64": "image_b64",
   "idleS": "idle_s",
   "noIdle": "no_idle",
@@ -681,23 +548,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "app",
       "timeout_ms",
       "no_settle"
-    ]
-  },
-  "snapshot": {
-    "tool": "snapshot",
-    "reply": "snapshot",
-    "positional": 0,
-    "options": true,
-    "takes": [
-      "diff",
-      "interactive",
-      "within",
-      "max_lines",
-      "pixels",
-      "audit",
-      "page",
-      "notifications",
-      "source"
     ]
   },
   "find": {
@@ -908,19 +758,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "timeout_ms"
     ]
   },
-  "assert_pixels": {
-    "tool": "assert_pixels",
-    "reply": "text",
-    "positional": 1,
-    "options": true,
-    "takes": [
-      "baseline",
-      "region",
-      "tolerance",
-      "update",
-      "call_timeout_ms"
-    ]
-  },
   "assert_audit": {
     "tool": "assert",
     "reply": "text",
@@ -970,20 +807,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "no_secrets"
     ]
   },
-  "screenshot": {
-    "tool": "screenshot",
-    "reply": "screenshot",
-    "positional": 0,
-    "options": true,
-    "takes": [
-      "marks",
-      "compare",
-      "within",
-      "unlabeled",
-      "unexplained",
-      "call_timeout_ms"
-    ]
-  },
   "replay": {
     "tool": "replay",
     "reply": "replay",
@@ -1002,73 +825,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "call_timeout_ms"
     ]
   },
-  "matrix": {
-    "tool": "matrix",
-    "reply": "matrix",
-    "positional": 1,
-    "options": true,
-    "takes": [
-      "file",
-      "locale",
-      "theme",
-      "font",
-      "size",
-      "tz",
-      "clock",
-      "network",
-      "battery",
-      "wifi",
-      "time",
-      "on",
-      "text",
-      "keep",
-      "layout",
-      "all",
-      "out",
-      "vars",
-      "call_timeout_ms"
-    ]
-  },
-  "store_shots": {
-    "tool": "store_shots",
-    "reply": "store_shots",
-    "positional": 1,
-    "options": true,
-    "takes": [
-      "file",
-      "sizes",
-      "locales",
-      "on",
-      "out",
-      "vars",
-      "call_timeout_ms"
-    ]
-  },
-  "mark_shot": {
-    "tool": "mark",
-    "reply": "text",
-    "positional": 1,
-    "options": false,
-    "takes": [
-      "name"
-    ]
-  },
-  "diff_builds": {
-    "tool": "diff_builds",
-    "reply": "diff_builds",
-    "positional": 3,
-    "options": true,
-    "takes": [
-      "file",
-      "old_build",
-      "new_build",
-      "runs",
-      "on",
-      "out",
-      "vars",
-      "call_timeout_ms"
-    ]
-  },
   "bug": {
     "tool": "bug",
     "reply": "bug",
@@ -1079,22 +835,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "last",
       "text",
       "md",
-      "call_timeout_ms"
-    ]
-  },
-  "dev": {
-    "tool": "dev",
-    "reply": "dev",
-    "positional": 2,
-    "options": true,
-    "takes": [
-      "artifact",
-      "path",
-      "vars",
-      "hot_reload",
-      "vm_service",
-      "metro_port",
-      "build",
       "call_timeout_ms"
     ]
   },
@@ -1409,11 +1149,6 @@ export abstract class Verbs {
     return this.run("open", { "url": url }, options) as Promise<Reply>;
   }
 
-  /** Read the screen as text: one line per element, each with a @ref to act on. */
-  snapshot(options: SnapshotOptions = {}): Promise<Snapshot> {
-    return this.run("snapshot", {  }, options) as Promise<Snapshot>;
-  }
-
   /** The elements whose label or hint contains `text`, in any case. */
   find(text: string): Promise<Element[]> {
     return this.run("find", { "find": text }, {}) as Promise<Element[]>;
@@ -1494,11 +1229,6 @@ export abstract class Verbs {
     return this.run("assert_screen", { "text": landmark }, options) as Promise<Reply>;
   }
 
-  /** Fail with AssertFailed when the screen differs from the baseline picture, a .png the server reads in its working folder. */
-  assertPixels(baseline: string, options: AssertPixelsOptions = {}): Promise<Reply> {
-    return this.run("assert_pixels", { "baseline": baseline }, options) as Promise<Reply>;
-  }
-
   /** Fail with AssertFailed when the screen has a control `snapshot` audit finds fault with. */
   assertAudit(): Promise<Reply> {
     return this.run("assert_audit", {  }, {}) as Promise<Reply>;
@@ -1524,44 +1254,14 @@ export abstract class Verbs {
     return this.run("assert_storage", {  }, options) as Promise<Reply>;
   }
 
-  /** A picture of the screen. */
-  screenshot(options: ScreenshotOptions = {}): Promise<Screenshot> {
-    return this.run("screenshot", {  }, options) as Promise<Screenshot>;
-  }
-
   /** Run a saved steps file in one call; stops at the first failure. */
   replay(file: string, options: ReplayOptions = {}): Promise<ReplayReply> {
     return this.run("replay", { "file": file }, options) as Promise<ReplayReply>;
   }
 
-  /** Run a saved run under every combination of these settings; a run that fails raises with the report. */
-  matrix(file: string, options: MatrixOptions = {}): Promise<MatrixReply> {
-    return this.run("matrix", { "file": file }, options) as Promise<MatrixReply>;
-  }
-
-  /** Take the app store pictures at each `shot` step of a saved run; a picture that fails raises with the manifest. */
-  storeShots(file: string, options: StoreShotsOptions = {}): Promise<StoreShots> {
-    return this.run("store_shots", { "file": file }, options) as Promise<StoreShots>;
-  }
-
-  /** Mark this moment of the session as a store screenshot, a `shot` step of the run `replay` saves. */
-  markShot(name: string): Promise<Reply> {
-    return this.run("mark_shot", { "name": name }, {}) as Promise<Reply>;
-  }
-
-  /** Play one saved run on an old and a new build and say what differs. */
-  diffBuilds(file: string, oldBuild: string, newBuild: string, options: DiffBuildsOptions = {}): Promise<BuildDiff> {
-    return this.run("diff_builds", { "file": file, "old_build": oldBuild, "new_build": newBuild }, options) as Promise<BuildDiff>;
-  }
-
   /** Write a bug report of the device's last calls as one HTML page, or as text. */
   bug(options: BugOptions = {}): Promise<BugReport> {
     return this.run("bug", {  }, options) as Promise<BugReport>;
-  }
-
-  /** Install a build, go down a saved path to the screen being worked on and say what changed (`dev --once`); a path that does not arrive raises. */
-  dev(artifact: string, path: string, options: DevOptions = {}): Promise<DevRound> {
-    return this.run("dev", { "artifact": artifact, "path": path }, options) as Promise<DevRound>;
   }
 
   /** The app's log lines of the last seconds, oldest first. */

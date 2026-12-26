@@ -149,49 +149,12 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
             }
             a
         }
-        Verb::Set(SetVerb {
-            fields,
-            secret: named,
-            persona,
-            ..
-        }) => {
-            let mut all = Vec::new();
-            for pair in fields {
-                let (field, value) = pair.split_once('=').ok_or_else(|| {
-                    Failure::Local(format!(
-                        "`{pair}` is not `field=value`: name the field, then `=`, then the value\nexample: phonedriver set \"Name=Ada Lovelace\" \"Dark theme=on\""
-                    ))
-                })?;
-                all.push(json!({"field": set_target(field)?, "value": value}));
-            }
-            if let Some(field) = named {
-                all.push(json!({"field": set_target(field)?, "value": secret.unwrap_or_default(), "secret": true}));
-            }
-            let mut set = json!({"kind": "set", "fields": all});
-            if let Some(name) = persona {
-                if phonedriver_core::personas::get(name).is_none() {
-                    return Err(Failure::Local(crate::daemon::actor::set::unknown_persona(
-                        name,
-                    )));
-                }
-                set["persona"] = json!(name);
-            }
-            set
-        }
         Verb::Clear(ClearVerb { target, .. }) => {
             json!({"kind": "clear", "target": parse_target(target)})
         }
         Verb::Press(PressVerb { key, .. }) => json!({"kind": "press", "key": key}),
         Verb::Back => json!({"kind": "press", "key": "back"}),
         Verb::Home => json!({"kind": "press", "key": "home"}),
-        Verb::Wait(WaitVerb { condition, app }) => {
-            json!({"kind": "wait", "condition": wait_asked(condition, app.as_deref())?})
-        }
-        Verb::Check(..) => {
-            let mut step = check_json(verb);
-            step["kind"] = json!("check");
-            step
-        }
         Verb::Find(FindVerb { text, role: None }) => json!({"kind": "snapshot", "find": text}),
         _ => {
             return Err(Failure::Local(
@@ -199,26 +162,6 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
             ));
         }
     })
-}
-
-/// The params of a `check`: its target, and `equals` and `as` when given.
-pub(super) fn check_json(verb: &Verb) -> Value {
-    let Verb::Check(CheckVerb {
-        target,
-        equals,
-        name,
-    }) = verb
-    else {
-        return Value::Null;
-    };
-    let mut p = json!({"target": parse_target(target)});
-    if let Some(e) = equals {
-        p["equals"] = json!(e);
-    }
-    if let Some(n) = name {
-        p["as"] = json!(n);
-    }
-    p
 }
 
 /// Splits a command line into words: spaces separate them, single or double quotes keep spaces in one, a backslash
@@ -271,39 +214,19 @@ pub(super) fn parse_step_line(line: &str) -> Result<Value, String> {
     };
     let cli = Cli::from_arg_matches(&matches).map_err(first_line)?;
     let verb = cli.command.ok_or("the step is empty")?;
-    let waits = matches!(&verb, Verb::Wait(..));
     // Issue #50: a step took the batch's options, ran without them and answered ok, so `press home --device` with
     // another device's id pressed home on the batch's device.
     if let Some(flag) = Cli::command()
         .get_arguments()
         .filter(|a| a.is_global_set() && typed(a))
-        .find_map(|a| a.get_long().filter(|l| !(waits && *l == "timeout")))
+        .find_map(|a| a.get_long())
     {
-        return Err(format!(
-            "`--{flag}` goes on the batch, not on a step{}",
-            if flag == "timeout" {
-                "; only a `wait` step takes its own"
-            } else {
-                ""
-            }
-        ));
+        return Err(format!("`--{flag}` goes on the batch, not on a step"));
     }
     if matches!(&verb, Verb::Type(TypeVerb { secret: true, .. })) {
         return Err("secret text cannot go in a batch; run `type --secret` on its own".into());
     }
-    if matches!(
-        &verb,
-        Verb::Set(SetVerb {
-            secret: Some(_),
-            ..
-        })
-    ) {
-        return Err("secret text cannot go in a batch; run `set --secret` on its own".into());
-    }
-    let mut step = step_json(&verb, None).map_err(|f| f.message())?;
-    if let Some(ms) = cli.timeout.filter(|_| waits) {
-        step["timeout_ms"] = json!(ms);
-    }
+    let step = step_json(&verb, None).map_err(|f| f.message())?;
     Ok(step)
 }
 

@@ -25,8 +25,6 @@ pub(crate) struct Replay {
     pub people: Vec<(String, String)>,
     /// Reads the screen after each step, for `matrix --text`.
     pub probe: Option<crate::matrix::Probe>,
-    /// Where a `shot` step puts its picture, for `store-shots`.
-    pub shots: Option<crate::storeshots::Sink>,
     /// Interruptions between the steps, for `--chaos`.
     pub chaos: Option<crate::chaos::Chaos>,
     /// Conditions held after every step, for `--invariant` (decision D1121).
@@ -202,7 +200,6 @@ impl Replay {
             names,
             people: Vec::new(),
             probe: None,
-            shots: None,
             chaos: None,
             invariants: Vec::new(),
             watch: None,
@@ -1046,10 +1043,9 @@ impl Replay {
                         (None, _) => client.call("camera", with(params)).await,
                     }
                 }
-                (None, Some("shot")) => {
-                    crate::storeshots::take(self.shots.as_ref(), client, with, &step["params"])
-                        .await
-                }
+                (None, Some("shot")) => Ok(json!({
+                    "summary": format!("shot \"{}\" passed by", step["params"]["name"].as_str().unwrap_or_default())
+                })),
                 (None, Some("files")) => {
                     let mut params = own_params(&step["params"]);
                     if let Some(folder) = files_folder() {

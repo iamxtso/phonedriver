@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { failure, type Binary, type Ran } from "./cli.js";
 import { defaultBinary } from "./launcher.js";
@@ -8,10 +7,7 @@ import { orders, plan, refuse, type Args } from "./plan.js";
 import { appsOf, BatchReply, devicesOf, Forked, Forks, logsOf, matching, Reading, Recording, Reply, Screenshot, screenshotOf, shellOf, snapshotOf, textOf } from "./results.js";
 import type { Env } from "./socket.js";
 import { refusal, Session } from "./transport.js";
-import {
-  bugCommand, bugReply, devCommand, devReply, diffBuildsCommand, diffBuildsReply, flag, matrixCommand, matrixReply, pairs,
-  replayCommand, replayReply, storeShotsCommand, storeShotsReply, type Command,
-} from "./workflows.js";
+import { bugCommand, bugReply, flag, pairs, replayCommand, replayReply, type Command } from "./workflows.js";
 
 export interface ConnectOptions {
   /** The device every call runs on, as `phonedriver devices` names it. Default: the only one, or PHONEDRIVER_DEVICE. */
@@ -24,14 +20,14 @@ export interface ConnectOptions {
   cwd?: string;
   /**
    * How long one call may take, in milliseconds, the commands the SDK runs among them. Default: 300000, and 3600000
-   * for `replay`, `matrix`, `storeShots`, `diffBuilds`, `bug` and `dev`.
+   * for `replay` and `bug`.
    */
   callTimeoutMs?: number;
 }
 
 const CALL_MS = 300_000;
 const LONG_MS = 3_600_000;
-const LONG = new Set(["replay", "matrix", "store_shots", "diff_builds", "bug", "dev"]);
+const LONG = new Set(["replay", "bug"]);
 
 /** The time a verb may take when the call names none: the phone's own, else the default for that verb. */
 export const callTimeout = (verb: string, set?: number): number => set ?? (LONG.has(verb) ? LONG_MS : CALL_MS);
@@ -44,7 +40,6 @@ function environment(extra: Env = {}): Env {
 
 /** A device, driven by one session of the phonedriver daemon. Its lease ends when `close()` runs or the process dies. */
 export class Phone extends Verbs {
-  private lastShot: { device: string | undefined; png: Buffer } | null = null;
 
   private constructor(
     private readonly daemon: Session,
@@ -101,21 +96,10 @@ export class Phone extends Verbs {
     switch (verb) {
       case "replay":
         return this.replayed(args, timeoutMs);
-      case "assert_pixels":
-        return this.pixels(args, timeoutMs);
-      case "matrix":
-        return matrixReply(await this.command(matrixCommand(args), args, timeoutMs));
-      case "store_shots":
-        return storeShotsReply(await this.command(storeShotsCommand(args), args, timeoutMs));
-      case "diff_builds":
-        return diffBuildsReply(await this.command(diffBuildsCommand(args), args, timeoutMs), this.binary.cwd);
       case "bug":
         return bugReply(await this.command(bugCommand(args), args, timeoutMs), args);
-      case "dev":
-        return devReply(await this.command(devCommand(args), args, timeoutMs));
     }
     if (verb === "launch" && (args.path != null || args.vars != null)) return this.alongPath(args, timeoutMs);
-    if (verb === "screenshot" && args.compare) return this.compared(args, timeoutMs);
     const calls = plan(verb, args, { env: this.binary.env, cwd: this.binary.cwd, device: this.device });
     let method = "";
     let data: any;
@@ -142,7 +126,6 @@ export class Phone extends Verbs {
         return new Reading(textOf(method, data), data, label, value);
       }
       case "screenshot":
-        if (!args.marks && !data.origin && data.data_b64) this.lastShot = { device: args.device ?? this.device, png: Buffer.from(data.data_b64, "base64") };
         return screenshotOf(data);
       case "devices":
         return devicesOf(data);
@@ -208,34 +191,6 @@ export class Phone extends Verbs {
     const ran = await this.command({ args, after: [a.app] }, a, timeoutMs, await this.kept(a, timeoutMs));
     if (ran.code !== 0) throw failure(ran);
     return new Reply(ran.stdout.trimEnd(), ran);
-  }
-
-  private async pixels(a: Args, timeoutMs: number): Promise<Reply> {
-    const args = ["assert", "pixels", ...flag("--region", a.region), ...flag("--tolerance", a.tolerance), ...(a.update ? ["--update"] : []), "--json"];
-    const ran = await this.command({ args, after: [a.baseline] }, a, timeoutMs);
-    if (ran.code !== 0) throw failure(ran);
-    const data = JSON.parse(ran.stdout);
-    return new Reply(textOf("assert", data), data);
-  }
-
-  private async compared(a: Args, timeoutMs: number): Promise<unknown> {
-    const { compare: _, ...plain } = a;
-    if (plain.marks || plain.within || plain.unlabeled || plain.unexplained) throw refuse("`compare` takes the whole screen, so it goes with no other option");
-    const before = this.lastShot?.device === (a.device ?? this.device) ? this.lastShot?.png : undefined;
-    const shot = (await this.dispatch("screenshot", { ...plain, call_timeout_ms: timeoutMs })) as ReturnType<typeof screenshotOf>;
-    if (!before) throw refuse("`compare` needs an earlier screenshot of this device: take one, act, then compare");
-    const dir = await mkdtemp(join(tmpdir(), "phonedriver-sdk-"));
-    try {
-      const files = [join(dir, "before.png"), join(dir, "after.png")];
-      await writeFile(files[0]!, before);
-      await writeFile(files[1]!, shot.png!);
-      const ran = await this.daemon.run(this.binary, ["screenshot", "--compare", ...files], timeoutMs);
-      if (ran.code !== 0) throw failure(ran);
-      const masked = await this.send("mask", { text: ran.stdout.trimEnd() }, timeoutMs);
-      return screenshotOf({ ...(shot.data as object), data_b64: shot.png!.toString("base64") }, masked.text);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
   }
 
   private async screenReply(args: Args, data: any): Promise<Screenshot> {
