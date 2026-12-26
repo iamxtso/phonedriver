@@ -29,8 +29,6 @@ pub(crate) struct Replay {
     pub chaos: Option<crate::chaos::Chaos>,
     /// Conditions held after every step, for `--invariant` (decision D1121).
     pub invariants: Vec<crate::assertion::Invariant>,
-    /// Reads the screen, picture and time after each step, for `diff-builds`.
-    pub watch: Option<crate::diffbuilds::Watch>,
     /// Where a step's install path is looked for: the MCP server's folder, else the working directory.
     pub folder: Option<PathBuf>,
 }
@@ -202,7 +200,6 @@ impl Replay {
             probe: None,
             chaos: None,
             invariants: Vec::new(),
-            watch: None,
             folder: None,
         })
     }
@@ -672,7 +669,6 @@ impl Replay {
                 (self.screens.is_some(), "--screens"),
                 (self.keep_going, "--keep-going"),
                 (self.probe.is_some(), "matrix --text or --layout"),
-                (self.watch.is_some(), "diff-builds"),
             ]
             .into_iter()
             .find_map(|(on, flag)| on.then_some(flag))
@@ -1085,19 +1081,6 @@ impl Replay {
                     .crash_stopped(client, with, i + 1, &done, &r["crashed"], &typed)
                     .await);
             }
-            let replied = outcome.as_ref().ok().map(|r| {
-                let ms = |key: &str| r[key].as_u64().and_then(|ms| u32::try_from(ms).ok());
-                (
-                    (
-                        ms("settle_ms"),
-                        ms("drawn_ms"),
-                        r["perf"]["stall_ms"]
-                            .as_u64()
-                            .and_then(|ms| u32::try_from(ms).ok()),
-                    ),
-                    r["crashed"]["what"].as_str().map(str::to_string),
-                )
-            });
             let mut line = match outcome {
                 Ok(r) => {
                     let line = format!(
@@ -1191,9 +1174,6 @@ impl Replay {
             done.push(line);
             if let Some(probe) = &self.probe {
                 probe.look(client, with, i + 1).await;
-            }
-            if let (Some(watch), Some((times, crashed))) = (&self.watch, replied) {
-                watch.look(client, with, i + 1, times, crashed).await;
             }
             if let Err((failure, hint)) = self.still_holds(client, with, i + 1).await {
                 return Err(self
