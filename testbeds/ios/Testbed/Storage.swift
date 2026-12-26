@@ -1,7 +1,7 @@
 import SQLite3
 import SwiftUI
 
-/// Writes of each kind `phonedriver storage` reads: a preference, a SQLite row, a file, a token and a secret note.
+/// Writes of each kind the storage reader reads: a preference, a SQLite row, a file, a token and a secret note.
 struct StorageScreen: View {
     @State private var note = ""
     @State private var status = ""

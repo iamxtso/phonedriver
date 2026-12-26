@@ -2207,8 +2207,6 @@ version = "0.2.1"
 dependencies = [
  "phonedriver",
  "phonedriver-android",
- "phonedriver-core",
- "phonedriver-ios",
  "serde",
  "serde_json",
  "serde_yaml",

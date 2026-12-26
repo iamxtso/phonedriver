@@ -38,7 +38,7 @@ private enum Held {
     }
 }
 
-/// What `phonedriver drain` can see on iOS: CPU time the app spends after it is sent home, under a background task.
+/// What the drain reader can see on iOS: CPU time the app spends after it is sent home, under a background task.
 struct DrainScreen: View {
     @State private var armed = false
     @State private var status = ""
