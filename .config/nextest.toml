@@ -16,7 +16,7 @@ test-group = "video"
 priority = 100
 
 [[profile.ci.overrides]]
-filter = 'test(/^(pickers|guard_property|dx)::/)'
+filter = 'test(/^pickers::/)'
 priority = 100
 
 [[profile.ci.overrides]]
