@@ -65,8 +65,6 @@ pub(super) async fn execute_verb(
         | Verb::Type(..)
         | Verb::Clear(..)
         | Verb::Press(..)
-        | Verb::Back
-        | Verb::Home
         | Verb::Shell(..)
         | Verb::Batch(..) => Box::pin(act_verb(client, verb, secret, g)).await,
         Verb::Devices

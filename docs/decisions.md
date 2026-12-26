@@ -11287,7 +11287,7 @@ A refusal's message gets the same rewrite as its hint (`message_for_mcp`), so `p
 
 **Evidence.** `mcp::a_refused_tool_result_carries_its_code_name_and_data_in_meta` asserts `_meta.phonedriver` has no `screen`.
 
-## D1168. The verbs 0.2.0 folded still run, hidden (2026-12-04, amends D1111)
+## D1168. The verbs 0.2.0 folded still run, hidden (2026-12-04, amends D1111; superseded by D1428)
 
 **Choice.** Before parsing, a command line whose verb is one of the five folded verbs 0.1.8 shipped (`pair`, `untether`, `compare`, `network`, and `ios wifi`) is rewritten to the command that does it now (`compare --image` to `screenshot --compare --diff-image`), and a note on stderr names the new command. Only the top-level verb is read: leading global options and their values are skipped (`--device pair snapshot` names a device), nothing after the verb is read (`wifi status`, `tap status`), and a word that is a verb of 0.2.0 is never rewritten. `--help` lists only the new verbs. The other verbs D1111 folded (`location`, `camera`, `rewind`, `why`, `i18n`, `shot`, `up`, `down`, `status`) never shipped in a release, so they are not forwarded: `phonedriver down` is an unknown verb, not `farm down`. The verbs D1110 removed are not forwarded either.
 
@@ -13845,3 +13845,9 @@ Live A/B on `ace28498` over the zoutao tunnel (same static screen, baseline `d8d
 On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.2 MB, after it 66.4 MB; the 241.8 MB was allocator retention, not live frames. T8 capture p50 is +0.5 ms (p95 is 0.9 ms lower and mean equal); memory is +2.1 MB while annotate is 38 ms faster. The remaining ace capture floor is the ~10–11 ms `video_barrier` round trip through the adb tunnel plus CLI startup/transport; the PNG encode and barrier overlap. `screen capture` still waits for the barrier, so stale-frame protection is unchanged. No coordinate or protocol field changed.
 
 **Limits.** The allocator threshold is a measured heuristic; allocations below 4 MB stay with the platform heap. The CLI fast JSON extraction applies only to a no-debug/no-warning successful `screen` reply and falls back to full parsing for every other shape. Windows uses `VirtualAlloc`/`VirtualFree` for allocations >=4 MB and was built/smoke-tested, not benchmarked on a Windows host. A capped stream still uses the `screencap -p` fallback described in D1426. Temporary benchmark, probe, and spike files were removed.
+
+## D1428. Remaining duplicate CLI entries are removed (2026-12-26, supersedes D1168, amends D150)
+
+**Choice.** Remove the hidden top-level aliases `back` and `home`; `press back` and `press home` replace them. Remove the 0.1.8 folded-verb forwards (`pair`, `untether`, `ios wifi`) and the pre-parse rewrite that ran them; every removed top-level verb exits 2 as an unknown subcommand. Remove the global `--net` option; `--expect net` is the single command-line spelling of the `net` standing order. `checkpoint <name>` and `checkpoint save <name>` both stay, and `launch --source` stays as the refused placeholder for Compose source lines.
+
+**Why.** These were compatibility or shorthand shells for the verbs and flags that remain, so keeping them added parser layers and help noise without a capability. The 0.2.0 cleanup (D1168) kept the forwarded verbs for 0.1 scripts; that compatibility is dropped with this release line.

@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use phonedriver::commands::{command, forwarded, start};
+use phonedriver::commands::{command, start};
 
 #[cfg(unix)]
 #[allow(unsafe_code)]
@@ -104,5 +104,5 @@ mod alloc {
 }
 
 fn main() -> ExitCode {
-    start(command().get_matches_from(forwarded(std::env::args_os())))
+    start(command().get_matches())
 }

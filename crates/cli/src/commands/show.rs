@@ -61,7 +61,7 @@ pub(crate) fn show_record(result: &Value) -> String {
     out
 }
 
-/// `logs --net`: how many earlier requests were left out, then a line each, newest last.
+/// `logs` with `net`: how many earlier requests were left out, then a line each, newest last.
 pub(crate) fn show_requests(result: &Value, failed: bool) -> String {
     let lines: Vec<&str> = result["requests"]
         .as_array()
@@ -76,7 +76,7 @@ pub(crate) fn show_requests(result: &Value, failed: bool) -> String {
             "no requests were seen"
         };
         return format!(
-            "{what} in this session; requests are seen from a page in Chrome or in a debug build's web view (Android), and from an app launched with `launch <app> --net` (iOS Simulator, an iPhone on the cable)"
+            "{what} in this session; requests are seen from a page in Chrome or in a debug build's web view (Android), and from an app launched with `launch <app> --expect net` (iOS Simulator, an iPhone on the cable)"
         );
     }
     let mut out = Vec::new();

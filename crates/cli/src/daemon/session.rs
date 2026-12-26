@@ -94,7 +94,7 @@ pub struct Session {
     /// When this session's last action began, on the actor's clock: a wait for a notification counts the ones
     /// posted since then.
     pub acted_at: Option<std::time::Duration>,
-    /// When this session first called on the device: `logs --net` lists the requests seen since.
+    /// When this session first called on the device: `logs` with `net` lists the requests seen since.
     pub opened: Option<tokio::time::Instant>,
     /// What the actions run under the `perf` order cost the app (decision D445).
     pub perf: phonedriver_core::perf::Log,

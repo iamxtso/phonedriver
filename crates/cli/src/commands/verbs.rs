@@ -2,63 +2,6 @@ use super::*;
 
 pub(super) const DIRECTIONS: [&str; 4] = ["up", "down", "left", "right"];
 
-/// The verbs 0.1.8 shipped that 0.2.0 folded into others (decision D1111), and the words that run them now. The other
-/// verbs D1111 folded never shipped in a release, so no script names them.
-const FOLDED: &[(&str, &[&str])] = &[
-    ("pair", &["wifi", "pair"]),
-    ("untether", &["wifi", "untether"]),
-];
-
-/// A command line whose verb is a folded one, as the verb that does it now, with a note on stderr, so a 0.1 script
-/// keeps working while `--help` lists only the new verb (decision D1168). Only the top-level verb is read, after the
-/// global options and their values; any other command line is returned as it is.
-pub fn forwarded(args: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
-    let mut args: Vec<std::ffi::OsString> = args.into_iter().collect();
-    let cli = command();
-    let valued: Vec<String> = cli
-        .get_arguments()
-        .filter(|a| a.get_action().takes_values())
-        .filter_map(|a| a.get_long())
-        .map(|l| format!("--{l}"))
-        .collect();
-    let mut at = 1;
-    while let Some(a) = args.get(at).and_then(|a| a.to_str()) {
-        if valued.iter().any(|v| v == a) {
-            at += 2;
-        } else if a.starts_with("--") {
-            at += 1;
-        } else {
-            break;
-        }
-    }
-    let word = |i: usize| args.get(i).and_then(|a| a.to_str()).map(str::to_string);
-    let Some(verb) = word(at) else {
-        return args;
-    };
-    if verb == "ios"
-        && word(at + 1).as_deref() == Some("wifi")
-        && cli
-            .find_subcommand("ios")
-            .is_some_and(|ios| ios.find_subcommand("wifi").is_none())
-    {
-        args.remove(at);
-        eprintln!("note: `phonedriver ios wifi` is now `phonedriver wifi`");
-        return args;
-    }
-    if cli.find_subcommand(&verb).is_some() {
-        return args;
-    }
-    let Some((_, now)) = FOLDED.iter().find(|(old, _)| *old == verb) else {
-        return args;
-    };
-    eprintln!(
-        "note: `phonedriver {verb}` is now `phonedriver {}`",
-        now.join(" ")
-    );
-    args.splice(at..=at, now.iter().map(|w| std::ffi::OsString::from(*w)));
-    args
-}
-
 #[derive(Subcommand, Clone)]
 pub(crate) enum Verb {
     /// List devices, tier, capabilities and leases. `(default)` marks the one `start` saved, which a command that
@@ -133,12 +76,6 @@ pub(crate) enum Verb {
     /// `wrong-fingerprint` with another. On an iOS Simulator they show Face ID a face that matches or one that
     /// does not.
     Press(PressVerb),
-    /// `press back`.
-    #[command(hide = true)]
-    Back,
-    /// `press home`.
-    #[command(hide = true)]
-    Home,
     /// Run steps in order and print one diff at the end; stops at the first step that fails. Each step is a
     /// command line in quotes, such as `batch "tap @e3" "type hello --submit" "press enter"`.
     Batch(BatchVerb),

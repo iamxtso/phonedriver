@@ -622,7 +622,7 @@ impl Actor {
         let Some(log) = self.device()?.requests() else {
             return Err(Error::Unsupported {
                 op: Op::Page,
-                reason: "this device's requests cannot be seen; those of a page in Chrome or in a debug build's web view on Android can, and those of an app launched with `launch <app> --net` on an iOS Simulator or an iPhone on the cable",
+                reason: "this device's requests cannot be seen; those of a page in Chrome or in a debug build's web view on Android can, and those of an app launched with `launch <app> --expect net` on an iOS Simulator or an iPhone on the cable",
             });
         };
         let since = s.acted_at.map_or(self.base, |at| self.base + at);
@@ -727,7 +727,7 @@ impl Actor {
         let app = app.map_or_else(|| "<app>".into(), |a| a.0);
         Err(Error::Refused {
             detail: format!(
-                "no request was heard, and {app}, in front, was not started to be watched, so this says nothing about its requests: `launch {app} --net` starts it watched. Nothing was checked"
+                "no request was heard, and {app}, in front, was not started to be watched, so this says nothing about its requests: `launch {app} --expect net` starts it watched. Nothing was checked"
             ),
         })
     }

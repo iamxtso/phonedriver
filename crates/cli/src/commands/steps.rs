@@ -152,8 +152,6 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
             json!({"kind": "clear", "target": parse_target(target)})
         }
         Verb::Press(PressVerb { key, .. }) => json!({"kind": "press", "key": key}),
-        Verb::Back => json!({"kind": "press", "key": "back"}),
-        Verb::Home => json!({"kind": "press", "key": "home"}),
         Verb::Find(FindVerb { text, role: None }) => json!({"kind": "snapshot", "find": text}),
         _ => {
             return Err(Failure::Local(

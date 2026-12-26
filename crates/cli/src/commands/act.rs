@@ -18,9 +18,7 @@ pub(super) async fn act_verb(
         | Verb::Open(..)
         | Verb::Type(..)
         | Verb::Clear(..)
-        | Verb::Press(..)
-        | Verb::Back
-        | Verb::Home) => {
+        | Verb::Press(..)) => {
             let action = step_json(&verb, secret.as_deref())?;
             let r = client.call("act", act(action)).await?;
             let mut shown = show_action(&r, g.json)?;

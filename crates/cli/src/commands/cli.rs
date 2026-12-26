@@ -69,10 +69,6 @@ pub struct Cli {
     /// A standing order for this command, repeatable: `dismiss:"No thanks"` taps the control with exactly that label when it interrupts (a dialog, a sheet, a system alert, the first screen of a launch); `alerts:allow`, `alerts:deny` or `alerts:stop` says what to do with a permission alert; `net` names every request the page made. Each is named in the reply.
     #[arg(long, global = true, action = clap::ArgAction::Append, value_name = "ORDER")]
     pub(super) expect: Vec<String>,
-    /// Name every request the page made during the action in the reply, the slowest first, not only the failed and
-    /// the unfinished ones (`--expect net`; Chrome and debug web views on Android, and on the iOS Simulator an app started by `launch --net`).
-    #[arg(long, global = true)]
-    pub(super) net: bool,
     /// Which screen to work on (Android): `main`, the phone's own screen (default), or `hidden`, a second screen the person holding the phone cannot see (Android 13 and later).
     #[arg(
         long,
@@ -150,8 +146,8 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
 
 /// The commands an action goes through: only they take `--expect`.
 pub(super) const TAKES_EXPECT: &[&str] = &[
-    "tap", "drag", "pinch", "launch", "open", "swipe", "scroll", "type", "clear", "press", "back",
-    "home", "batch", "replay",
+    "tap", "drag", "pinch", "launch", "open", "swipe", "scroll", "type", "clear", "press", "batch",
+    "replay",
 ];
 
 pub(super) const ALL_GLOBALS: &[&str] = &[
@@ -169,7 +165,6 @@ pub(super) fn ignored_here(id: &'static str) -> clap::Arg {
         "no_settle" => "no-settle",
         "expect_change" => "expect-change",
         "expect" => "expect",
-        "net" => "net",
         "device" => "device",
         "session" => "session",
         "json" => "json",
@@ -179,7 +174,7 @@ pub(super) fn ignored_here(id: &'static str) -> clap::Arg {
     };
     let arg = clap::Arg::new(id).long(long).hide(true);
     match id {
-        "json" | "no_settle" | "net" => arg.action(clap::ArgAction::SetTrue),
+        "json" | "no_settle" => arg.action(clap::ArgAction::SetTrue),
         "display" => arg.num_args(1).value_parser(["main", "hidden"]),
         "expect" => arg.num_args(1).action(clap::ArgAction::Append),
         "timeout" | "expect_change" => arg.num_args(1).value_parser(clap::value_parser!(u64)),
@@ -213,11 +208,7 @@ pub fn command() -> clap::Command {
         .filter(|n| !TAKES_EXPECT.contains(&n.as_str()))
         .collect();
     for name in names {
-        cmd = cmd.mut_subcommand(name, |s| {
-            let own = s.get_arguments().any(|a| a.get_id() == "net");
-            let s = s.arg(ignored_here("expect"));
-            if own { s } else { s.arg(ignored_here("net")) }
-        });
+        cmd = cmd.mut_subcommand(name, |s| s.arg(ignored_here("expect")));
     }
     cmd = cmd.mut_subcommand("devices", |s| s.arg(clear_default_arg()));
     cmd.build();

@@ -43,8 +43,6 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Record(..)
         | Verb::Setting(..)
         | Verb::Press(..)
-        | Verb::Back
-        | Verb::Home
         | Verb::Batch(..)
         | Verb::Release
         | Verb::Bug(..)
@@ -202,11 +200,7 @@ pub fn run(cli: Cli) -> ExitCode {
                 no_settle: cli.no_settle,
                 timeout: cli.timeout,
                 expect_change: cli.expect_change,
-                expect: cli
-                    .expect
-                    .into_iter()
-                    .chain(cli.net.then(|| "net".to_string()))
-                    .collect(),
+                expect: cli.expect,
                 display: display_mode(&cli.display),
                 folder: None,
                 mcp: false,

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 pub struct Extras {
     /// The snapshot of the screen now, with source lines when the app gives them.
     pub screen: Option<String>,
-    /// The failed requests, as `logs --net --failed` lists them.
+    /// The failed requests, as the SDK `logs` call with `net` and `failed` lists them.
     pub requests: Option<String>,
     /// The steps file's lines, to put inside the report when no file is written beside it.
     pub steps: Option<String>,
