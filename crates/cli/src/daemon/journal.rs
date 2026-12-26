@@ -238,7 +238,7 @@ impl Kept {
     /// The step for this action once it has worked. `changed` lets a replay tell a step that did nothing this time:
     /// it is true only when the reply listed a change, a new screen or an element that changed. A step that only drew
     /// (a scroll bar fading, a canvas redrawn) is not held to it (decision D325). A `set` that stopped is kept as the
-    /// fields it set, and none when it set none; a stopped `set --persona` is not kept, since the fields it chose are
+    /// fields it set, and none when it set none; a stopped `set` with a persona is not kept, since the fields it chose are
     /// not in its action.
     pub fn step(mut self, result: &ActionResult) -> Option<Value> {
         if matches!(

@@ -89,11 +89,6 @@ pub trait DeviceScreen: DeviceCore {
     async fn calendar_names(&self, _app: Option<&AppId>) -> Result<Option<CalendarNames>> {
         Ok(None)
     }
-    /// How many times the apps with a Compose reader have applied changes from recomposing, as one word to compare
-    /// before and after a read (decision D908); `None` when no reader runs.
-    async fn compose_changes(&self) -> Option<String> {
-        None
-    }
     /// The platform's own tree JSON with a `density` key, for saving fixtures; `None` when the platform has none.
     /// The screen size now, for a device that cannot announce a rotation as `DisplayChanged` in time for the next
     /// header. `None` means the daemon tracks the size from events.

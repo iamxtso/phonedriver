@@ -1,9 +1,8 @@
 //! Accessibility fixes in the code's own words (decision D500): for a finding of an audit on an element
 //! whose source line is known, the one change that makes the finding go away. It is printed and never applied, and
-//! only when the change is certain: a layout attribute the layout does not have, a size the layout writes as a
-//! number or as `wrap_content`, or a semantics name for a Compose call with no name (decision D903). Anything else,
-//! a Compose call's size among them (its other modifiers decide what a size modifier does), and every element a
-//! Flutter or React Native build placed, leaves the finding as it is.
+//! only when the change is certain: a layout attribute the layout does not have, or a size the layout writes as a
+//! number or as `wrap_content`. Anything else, and every element a Flutter or React Native build placed, leaves the
+//! finding as it is.
 
 use std::path::Path;
 
@@ -16,7 +15,6 @@ pub fn fix(sight: &Sight, finding: &Finding, e: &Element, folder: Option<&Path>)
     let (i, _) = sight.locate(e).ok()?;
     let m = &sight.made[i];
     let change = match finding {
-        Finding::Unnamed(..) if m.boxed => compose_name(sight, m, e)?,
         _ if !m.exact => return None,
         Finding::Unnamed(..) => layout_unnamed(m, e)?,
         Finding::SmallTarget(..) => layout_size(m, e)?,
@@ -25,51 +23,6 @@ pub fn fix(sight: &Sight, finding: &Finding, e: &Element, folder: Option<&Path>)
         "fix {}:{}: {change}",
         sight.shown(&m.file, folder),
         m.line
-    ))
-}
-
-/// A name for a Compose call (decision D907). A call in a loop draws one element per item, and a text field takes a
-/// label, which TalkBack reads with the text typed into it; a field without a `label` parameter gets no fix.
-fn compose_name(sight: &Sight, m: &Made, e: &Element) -> Option<String> {
-    let field = matches!(
-        e.role,
-        Role::TextField | Role::SearchField | Role::SecureField
-    );
-    let looped = m.repeats
-        || sight
-            .made
-            .iter()
-            .filter(|o| o.boxed && o.file == m.file && o.line == m.line)
-            .nth(1)
-            .is_some();
-    if looped {
-        let how = if field {
-            "label = { Text(...) }"
-        } else {
-            "Modifier.semantics { contentDescription = ... } to its modifier"
-        };
-        return Some(format!(
-            "the {} runs once for each item of its loop, so one fixed name would name every one alike: add {how}, \
-             built from the item",
-            m.widget
-        ));
-    }
-    let name = Some(suggestion(e, m)).filter(|n| !n.is_empty());
-    if field {
-        return ["TextField", "OutlinedTextField"]
-            .contains(&m.widget.as_str())
-            .then(|| {
-                let name = name.unwrap_or_else(|| "<what to type>".into());
-                format!(
-                    "give the {} a label: label = {{ Text(\"{name}\") }}",
-                    m.widget
-                )
-            });
-    }
-    let name = name.unwrap_or_else(|| "<what it does>".into());
-    Some(format!(
-        "add Modifier.semantics {{ contentDescription = \"{name}\" }} to the {}'s modifier",
-        m.widget
     ))
 }
 

@@ -163,7 +163,6 @@ pub struct FakeDevice {
     shell: Mutex<ShellReply>,
     page: Mutex<Option<WebPage>>,
     sight: Mutex<FakeSight>,
-    compose_changes: Mutex<std::collections::VecDeque<String>>,
     on_text: Mutex<Option<TextHook>>,
     on_field: Mutex<Option<FieldHook>>,
     on_fill: Mutex<Option<FillHook>>,
@@ -320,7 +319,6 @@ impl FakeDevice {
             shell: Mutex::new(ShellReply::default()),
             page: Mutex::new(None),
             sight: Mutex::new(FakeSight::Refuse),
-            compose_changes: Mutex::new(std::collections::VecDeque::new()),
             on_text: Mutex::new(None),
             on_field: Mutex::new(None),
             on_fill: Mutex::new(None),
@@ -1116,9 +1114,6 @@ impl DeviceScreen for FakeDevice {
         _app: Option<&AppId>,
     ) -> Result<Option<crate::calendar::CalendarNames>> {
         Ok(lock(&self.names).clone())
-    }
-    async fn compose_changes(&self) -> Option<String> {
-        lock(&self.compose_changes).pop_front()
     }
 }
 

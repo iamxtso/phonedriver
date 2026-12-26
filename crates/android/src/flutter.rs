@@ -49,8 +49,8 @@ fn refused(detail: String) -> Error {
 }
 
 /// The app processes (`serial app pid`) whose log named no Dart VM service and no React Native library and that no
-/// Metro listed: their next source read goes straight to the APK and the Compose reader, skipping the Metro probe,
-/// which cost about 300 ms on win-pc (decision D873). A Flutter engine an app starts later still shows in its log.
+/// Metro listed: their next source read goes straight to the APK, skipping the Metro probe, which cost about
+/// 300 ms on win-pc (decision D873). A Flutter engine an app starts later still shows in its log.
 fn plain() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
     static PLAIN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
         std::sync::OnceLock::new();
@@ -581,7 +581,6 @@ pub(crate) async fn read<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(Sight {
         framework: "Flutter debug build".into(),
         note: None,
-        drawn: None,
         root,
         made,
     })

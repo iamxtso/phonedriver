@@ -694,7 +694,7 @@ error: assert failed: the audit found 2 findings: @e15 searchbox "Search": 336x3
 
 Two checks, from the element list alone: a control (a button, field, switch, tab or anything that can be tapped or typed into) with no label, hint or text inside it, which a screen reader has nothing to say for (`@e1 button: no name a screen reader can say`); and a tap target smaller than 44 by 44 points on iOS or 48 by 48 dp on Android, reported in dp (pt on iOS), the size Apple's and Google's guidelines ask for. A target cut off by the screen's edge or by the list around it, and a link, are not measured. Decision D90.
 
-The daemon's `snapshot` method accepts `audit: true` for the detailed audit text and `source: true` to add a `fix:` line under a finding on an Android view that a layout declares: for example `set android:layout_width to "48dp" (it is 24dp)` on a view narrower than 48dp, or `add android:contentDescription="Share"` on an unlabeled view. A fix is printed only when it is certain; nothing in your files is touched. Decisions D500, D501, D903 and D907.
+The daemon's `snapshot` method accepts `audit: true` for the detailed audit text and `source: true` to add a `fix:` line under a finding on an Android view that a layout declares: for example `set android:layout_width to "48dp" (it is 24dp)` on a view narrower than 48dp, or `add android:contentDescription="Share"` on an unlabeled view. A fix is printed only when it is certain; nothing in your files is touched. Decisions D500 and D501.
 
 ### Back on a web page (iOS)
 
@@ -1152,7 +1152,7 @@ testbeds/android/app/src/main/res/layout/sight_views.xml:99  ImageButton
 
 A view is placed at the line of its tag in the layout file, read from the compiled XML inside the app's APK (every element keeps its source line there), by its `android:id` or, when the element or the view has no id, by its text. The APK is read over adb once and kept until it changes; nothing runs on the device and nothing needs a debug build. An id that two layouts declare is told apart by the element's text, else `where` says `made in 2 places`; layouts the support libraries name (`abc_`, `design_`, `m3_`, `mtrl_`, `material_`, `notification_` and others) are left out. A view the code makes with `new Button(context)` has no layout line and gets none. Run the SDK with `cwd` set to your project folder to get paths from there and the line where each tag begins; a layout found nowhere under it is a library's and is left out. Elsewhere the path is the one inside the APK and the line is the tag's last.
 
-**Compose.** Not in 0.2.0: Compose source lines are switched off, because on screens that move by themselves (a pager, a list that jumps to an item, texts moved by an offset every frame) a re-check found wrong lines that nothing flagged, so `where` gives a Compose app its layout lines only and says `Compose source lines are not in this release`. A debuggable app built with Jetpack Compose would give the file and line of each composable call once started with phonedriver's reader in it (Android 10 or later; run on an x86_64 API 37 emulator only).
+**Compose.** Not in 0.2.0: Compose source lines are not read, because on screens that move by themselves (a pager, a list that jumps to an item, texts moved by an offset every frame) a re-check found wrong lines that nothing flagged, so `where` gives a Compose app its layout lines only and says `Compose source lines are not in this release`. The Compose source reader is not shipped in this release (D908, D910, D1430).
 
 ### Why a tap changed nothing
 

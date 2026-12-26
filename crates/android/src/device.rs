@@ -1129,9 +1129,6 @@ impl DeviceScreen for AndroidDevice {
         }
         found
     }
-    async fn compose_changes(&self) -> Option<String> {
-        compose_changes(&self.adb, &self.serial).await
-    }
     async fn calendar_names(&self, app: Option<&AppId>) -> Result<Option<CalendarNames>> {
         if self.profile().is_some() {
             return Ok(None);
@@ -2544,13 +2541,6 @@ async fn app_list(control: &Control) -> Result<Value> {
     control
         .request(Op::Apps, json!({"op": "apps"}), APPS_RUNS_FOR)
         .await
-}
-
-async fn compose_changes(adb: &Adb, serial: &str) -> Option<String> {
-    if !crate::native::COMPOSE_LINES {
-        return None;
-    }
-    crate::compose::changes(adb, serial).await
 }
 
 #[cfg(test)]

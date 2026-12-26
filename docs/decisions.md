@@ -13854,6 +13854,12 @@ On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.
 
 ## D1429. The bare `checkpoint <name>` form and the refused `launch --source` placeholder are removed (2026-12-26, amends D1428, D160, D161, D865, D910)
 
-**Choice.** `checkpoint` takes only explicit actions: `checkpoint save <name>`, `checkpoint rewind <name>`, `checkpoint list` and `checkpoint rm <name>`; `checkpoint <name>` is refused with the usage. `launch --source` is removed, along with `LaunchVerb.source`, the launch action's `source` wire field, `Device::launch_sourced` and its platform, fake and counting implementations, and the launch-only Compose reader copy code. `compose::read` and its parsing and matching helpers remain for the layout-line path.
+**Choice.** `checkpoint` takes only explicit actions: `checkpoint save <name>`, `checkpoint rewind <name>`, `checkpoint list` and `checkpoint rm <name>`; `checkpoint <name>` is refused with the usage. `launch --source` is removed, along with `LaunchVerb.source`, the launch action's `source` wire field, `Device::launch_sourced` and its platform, fake and counting implementations, and the launch-only Compose reader copy code. `compose::read` and its parsing and matching helpers were removed with the reader by D1430.
 
 **Why.** The bare form was a second spelling of `save`, and `--source` was refused in this release (D910), so both were parser and device surface with no capability. D1428 kept both; this release line removes them.
+
+## D1430. The dead Compose source-reader path is removed (2026-12-26, amends D864 to D869, D903, D907, D908, D910, D1429)
+
+**Choice.** Delete `phonedriver-android::compose` and its reader, parsing and matching helpers. Remove `COMPOSE_LINES`, `DeviceScreen::compose_changes` and every implementation, forwarder and fake, and the Compose-only `Sight`/`Made` fields and branches (`Sight::drawn`, `Made::{boxed,inner,unsure,repeats}`, box-overlap matching, `calls_on`, `Unplaced::Unsure`, and `core::fix::compose_name`). Android keeps APK layout reading and Compose detection so a Compose app keeps the closing note that Compose source lines are not in this release. `where` and `snapshot source` keep working for Android layout lines, Flutter and React Native.
+
+**Why.** D1429 removed `launch --source` and D910 had already turned Compose source lines off in 0.2.0, so `COMPOSE_LINES` was false and none of this path could run. The `android-agent` ComposeReader and JVMTI sources and their build packaging are left untouched for a follow-up.

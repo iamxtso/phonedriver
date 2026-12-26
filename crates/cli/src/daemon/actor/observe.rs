@@ -589,7 +589,7 @@ impl Actor {
             Some(st)
         };
         let before = if p.source {
-            Some(self.before_read().await)
+            Some(self.before_read())
         } else {
             None
         };

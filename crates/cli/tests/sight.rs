@@ -70,7 +70,6 @@ fn sight() -> Sight {
     Sight {
         framework: "Flutter debug build".into(),
         note: None,
-        drawn: None,
         root: BUILT_IN.into(),
         made: vec![
             made("ListView", 113, None),

@@ -18,7 +18,7 @@ pub struct Persona {
     pub name: &'static str,
     pub about: &'static str,
     pub values: [&'static str; BLANKS.len()],
-    /// What `set --persona` types into a password field, as a secret.
+    /// What a `set` with a persona types into a password field, as a secret.
     pub password: &'static str,
 }
 

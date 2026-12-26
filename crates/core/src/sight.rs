@@ -14,14 +14,6 @@ use crate::render::Rendered;
 /// How far a measured view may differ from an element's bounds, in points, and still be the same view.
 const BOUNDS_SLACK: f32 = 1.5;
 
-/// The least share of their union a Compose call's box and an element's must both cover. Compose widens an
-/// element's accessibility box beyond its layout box on its own: on the API 37 emulator a list item's covered 0.80
-/// of the union, a text field's 0.78 (docs/spikes/compose-source.md).
-const MIN_OVERLAP: f32 = 0.5;
-
-/// Calls whose overlaps differ by less than this have the same box.
-const SAME_OVERLAP: f32 = 0.01;
-
 /// What the app's own code made on the screen now, read from a framework's debug build.
 #[derive(Clone, PartialEq)]
 pub struct Sight {
@@ -34,9 +26,6 @@ pub struct Sight {
     pub made: Vec<Made>,
     /// Something the read could not do that a person should know, ended on the closing line.
     pub note: Option<String>,
-    /// What the app's Compose reader counted as it read the screen, `pid=changes:layout`, to compare with the count
-    /// before the screen was read (decision D908).
-    pub drawn: Option<String>,
 }
 
 /// The build machine's folders hold a person's user name, so they stay out of every debug print and trace.
@@ -72,16 +61,6 @@ pub struct Made {
     /// The few attributes of a layout element that an accessibility fix reads, as the layout wrote them:
     /// `layout_width` `24dp`, `contentDescription` `Share`.
     pub attrs: Vec<(String, String)>,
-    /// This entry is a Compose call, found by where it is drawn: `bounds` is its box (decision D866).
-    pub boxed: bool,
-    /// A Compose call's box without its own modifiers, when that differs: an element drawn inside the app's own
-    /// padding matches this one (decision D901).
-    pub inner: Option<Rect>,
-    /// A Compose call whose line cannot be told after a recomposition: an element it draws gets no line rather than
-    /// the line of a call around it (decision D904).
-    pub unsure: bool,
-    /// A Compose call inside a loop: each round draws another element from this one line.
-    pub repeats: bool,
 }
 
 /// Where one element was made.
@@ -103,8 +82,6 @@ pub enum Unplaced {
     NotMade,
     /// The app's widgets that carry the element's text were made in this many places.
     Places(usize),
-    /// The Compose call drawn there lost its line in a recomposition.
-    Unsure,
 }
 
 impl Sight {
@@ -124,11 +101,8 @@ impl Sight {
         false
     }
 
-    /// The widget that made `e`: the Compose call drawn where it is, else by its id and then by its label.
+    /// The widget that made `e`: by its id and then by its label.
     pub fn locate(&self, e: &Element) -> Result<(usize, Option<usize>), Unplaced> {
-        if let Some(found) = self.locate_boxed(e) {
-            return found.map(|i| (i, None));
-        }
         if self.made.iter().any(|m| m.exact) {
             return self.locate_exact(e).map(|i| (i, None));
         }
@@ -210,48 +184,6 @@ impl Sight {
         }
     }
 
-    /// The Compose call whose box overlaps `e`'s the most, by at least `MIN_OVERLAP` of their union, and the innermost
-    /// of calls with that same box. `None` when no call is drawn there.
-    fn locate_boxed(&self, e: &Element) -> Option<Result<usize, Unplaced>> {
-        let scored: Vec<(usize, f32)> = (0..self.made.len())
-            .filter(|&i| self.made[i].boxed)
-            .filter_map(|i| {
-                let m = &self.made[i];
-                let outer = overlap(m.bounds.as_ref()?, &e.bounds);
-                let inner = m.inner.as_ref().map_or(0.0, |b| overlap(b, &e.bounds));
-                Some((i, outer.max(inner)))
-            })
-            .filter(|&(_, o)| o >= MIN_OVERLAP)
-            .collect();
-        let best = scored.iter().map(|&(_, o)| o).reduce(f32::max)?;
-        let top: Vec<usize> = scored
-            .iter()
-            .filter(|&&(_, o)| best - o < SAME_OVERLAP)
-            .map(|&(i, _)| i)
-            .collect();
-        let mut over = vec![false; self.made.len()];
-        let mut seen = vec![false; self.made.len()];
-        for &j in &top {
-            let mut i = j;
-            while let Some(p) = self.made[i].parent.filter(|&p| p < i) {
-                over[p] = true;
-                if seen[p] {
-                    break;
-                }
-                seen[p] = true;
-                i = p;
-            }
-        }
-        let inner: Vec<usize> = top.iter().copied().filter(|&i| !over[i]).collect();
-        if inner.iter().any(|&i| self.made[i].unsure) {
-            return Some(Err(Unplaced::Unsure));
-        }
-        Some(match self.places(&inner) {
-            1 => Ok(inner[0]),
-            n => Err(Unplaced::Places(n)),
-        })
-    }
-
     fn places(&self, v: &[usize]) -> usize {
         let mut p: Vec<(&str, u32)> = v
             .iter()
@@ -297,8 +229,7 @@ impl Sight {
     /// For an Android app, whose layout files are named by their place in the package (`res/layout/shop.xml`):
     /// each file found once under `folder` gets its path from there and its line moves to where the tag begins, a
     /// file found nowhere under it is a library's and not the app's, so its entries go, and a file found twice keeps
-    /// its name. A Compose call's file is named alone (`ComposeScreen.kt`) and gets its path the same way, but stays
-    /// when it is not found. A folder that holds none of the files is not the project, and nothing changes.
+    /// its name. A folder that holds none of the files is not the project, and nothing changes.
     pub fn placed(mut self, folder: Option<&Path>) -> Sight {
         let Some(folder) = folder.filter(|_| self.root.is_empty()) else {
             return self;
@@ -306,7 +237,7 @@ impl Sight {
         let mut wanted: Vec<String> = self
             .made
             .iter()
-            .filter(|m| (m.exact || m.boxed) && !m.unsure)
+            .filter(|m| m.exact)
             .map(|m| m.file.clone())
             .collect();
         wanted.sort_unstable();
@@ -332,9 +263,6 @@ impl Sight {
                     && let Some(src) = src
                 {
                     m.line = tag_start(src, m.line);
-                }
-                if m.boxed && !m.unsure && !src.as_deref().is_some_and(|s| calls_on(s, m)) {
-                    m.unsure = true;
                 }
             }
         }
@@ -461,17 +389,6 @@ fn tag_start(src: &str, line: u32) -> u32 {
     at as u32
 }
 
-/// The share of two boxes' union that both cover.
-fn overlap(a: &Rect, b: &Rect) -> f32 {
-    let w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
-    let h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
-    if w <= 0.0 || h <= 0.0 {
-        return 0.0;
-    }
-    let both = w * h;
-    both / (a.w * a.h + b.w * b.h - both)
-}
-
 fn near(a: &Rect, b: &Rect) -> bool {
     [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)]
         .iter()
@@ -495,16 +412,6 @@ impl Spot {
         }
         s
     }
-}
-
-/// Whether a Compose call's line is in its file and names the call there (decision D906): `Text` on the line of
-/// `Text("Pay")`, `colorScheme` for the getter `<get-colorScheme>`.
-fn calls_on(src: &str, m: &Made) -> bool {
-    let name = m.widget.trim_start_matches("<get-").trim_end_matches('>');
-    m.line
-        .checked_sub(1)
-        .and_then(|at| src.lines().nth(at as usize))
-        .is_some_and(|line| !name.is_empty() && line.contains(name))
 }
 
 /// A snapshot's text with `  ← lib/main.dart:118` after each element line whose element has a location, and the

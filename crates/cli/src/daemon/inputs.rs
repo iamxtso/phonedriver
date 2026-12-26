@@ -162,9 +162,6 @@ impl DeviceScreen for Counted {
     async fn calendar_names(&self, app: Option<&AppId>) -> Result<Option<CalendarNames>> {
         self.inner.calendar_names(app).await
     }
-    async fn compose_changes(&self) -> Option<String> {
-        self.inner.compose_changes().await
-    }
     fn current_screen(&self) -> Option<Size> {
         self.inner.current_screen()
     }

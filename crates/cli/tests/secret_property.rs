@@ -233,7 +233,7 @@ enum Step {
         in_batch: bool,
         password_first: bool,
     },
-    /// A `set --persona`, whose password the caller never typed, beside a note marked secret or no field at all
+    /// A `set` with a persona, whose password the caller never typed, beside a note marked secret or no field at all
     /// (decision D1122).
     Persona {
         in_batch: bool,
@@ -956,7 +956,7 @@ async fn session(
                 } else {
                     call("s", "act", json!({"action": action})).await
                 };
-                ("set --persona", said)
+                ("set persona", said)
             }
         };
         let on_disk: Vec<(PathBuf, String)> = files(home)

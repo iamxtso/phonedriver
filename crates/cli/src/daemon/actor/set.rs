@@ -37,7 +37,7 @@ pub fn unknown_persona(name: &str) -> String {
     )
 }
 
-/// The fields a `set --persona` fills on this screen, each with the name a reply calls it by, and the text fields it
+/// The fields a `set` with a persona fills on this screen, each with the name a reply calls it by, and the text fields it
 /// has nothing for. A field the caller also named takes the caller's value in the persona's place; the caller's other
 /// fields come after, in the order given.
 type Plan = (Vec<(SetField, String)>, Vec<String>);
