@@ -16761,3 +16761,46 @@ Evidence:
 - `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
 - `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed; `strings target/debug/phonedriver` contains the new annotated-screenshot hint.
 
+## 2026-12-26. A whole-screen System UI window is the app in front and hides the app's elements (D1435)
+
+Changed:
+- `crates/core/src/taken.rs`: added `screen_cover` (the highest-layer non-alert, non-bar, non-keyboard window above the front application window that spans the screen and holds a visible node) and `covered_windows` (windows below its layer).
+- `crates/core/src/prune.rs`: nodes of windows a whole-screen cover hides are left out of the snapshot; added `a_whole_screen_system_ui_window_hides_the_app_under_it` (whole-screen cover leaves only the cover's elements; a partial window leaves both).
+- `crates/cli/src/daemon/actor/ops.rs`: the header's `app` line names the screen cover when there is one, and names apps through `app_called` (`com.android.systemui` prints `System UI`).
+- `crates/cli/src/daemon/actor/aim.rs`: `app_called` is `pub(super)` for the header's naming.
+- `docs/architecture.md`, `docs/reference.md`, `docs/decisions.md`: documented the rule and recorded D1435, including the limit that two screens of one app still share its app name.
+
+Evidence:
+- Before the fix, on the car unit still showing the control center: `phonedriver snapshot` printed `app com.sgmw.local.media (MediaCenter)` and 87 lines including MediaCenter's music list; `phonedriver layout` showed 70 nodes in the `type-1` `com.android.systemui` window and 96 in the `APPLICATION com.sgmw.local.media` window; `dumpsys activity activities` printed `topResumedActivity=ActivityRecord{7e681b8 u0 com.sgmw.local.media/com.sgmw.mediacenter.activity.MainActivity}`. Screenshot looked at: only the control center is visible.
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver-core -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver-core --lib` -> 39 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver-core -p phonedriver --all-targets -- -D warnings` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` rebuilt `target/debug/phonedriver` (blaze is not installed on this machine: `which blaze` exited 1). `phonedriver daemon stop` then `phonedriver snapshot` on the same control center screen printed `app com.android.systemui (System UI)`, 21 elements, zero matches for `酷我音乐|排行榜|推荐`, and `snapshot --json` reported `{"id": "com.android.systemui", "name": "System UI"}`.
+- After the control center was closed: `phonedriver snapshot` printed `app com.sgmw.local.media (MediaCenter)` and the Kuwo screen's 64 elements; `--json` reported `{"id": "com.sgmw.local.media", "name": "MediaCenter"}`.
+
+## 2026-12-26. Android home package header prints only its package id (D1436)
+
+Changed:
+- `crates/cli/src/daemon/actor.rs` and `crates/cli/src/daemon/actor/live.rs`: keep the package `home_app()` names in `Actor.home_app`, and leave it out of the app labels put into `names` so the launcher's `BTPhone` label never reaches the header.
+- `crates/cli/src/daemon/actor/ops.rs`: the header omits the parenthetical for that package; refusal messages keep `the home screen` through `app_called`, and iOS SpringBoard is unchanged.
+- `docs/architecture.md`, `docs/reference.md`, `docs/decisions.md`: recorded D1436.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` rebuilt `target/debug/phonedriver`.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` passed.
+- On the car unit's app center (`com.sgmw.launcher/.AppListActivity`), after restarting the daemon: `phonedriver snapshot` printed `app com.sgmw.launcher` (no parenthetical) followed by `text "应用中心" selected`; `--json` reported `{"id": "com.sgmw.launcher", "name": null}` and 23 elements. On Kuwo (MediaCenter) the header stayed `app com.sgmw.local.media (MediaCenter)`.
+- On the desktop (MainActivity): `phonedriver snapshot` printed `app com.sgmw.launcher` (no name), 11 elements with the launcher dock; `--json` reported `{"id": "com.sgmw.launcher", "name": null}`.
+
+## 2026-12-26. Probe: window-state events do not carry the returning home activity
+
+Question: could the header tell the launcher's `MainActivity` from `AppListActivity` with zero extra device calls by caching `TYPE_WINDOW_STATE_CHANGED` classes?
+
+Evidence: stopped the daemon and ran `adb -s trinket-for-arm64.tailb1a95f.ts.net:5555 shell 'uiautomator events'` while switching 桌面 -> 应用中心 -> 桌面. The log held two `TYPE_WINDOW_STATE_CHANGED` lines with `PackageName: com.sgmw.launcher; ClassName: com.sgmw.launcher.AppListActivity; Text: [BTPhone]`, and zero occurrences of `MainActivity`; `dumpsys activity activities` right after showed `topResumedActivity=ActivityRecord{9d6a77c u0 com.sgmw.launcher/.MainActivity}`. The event cache would have stayed on `AppListActivity` after returning to the desktop, and the only alternative is a `dumpsys` read (~70 ms on this device) after page changes.
+
+Decision: keep the package-level header from D1436; no Activity plumbing. The daemon was restarted; the desktop snapshot printed `app com.sgmw.launcher`.

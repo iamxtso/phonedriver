@@ -1,5 +1,5 @@
 use crate::element::{Actions, ElementState, ItemPos, Role};
-use crate::geometry::Rect;
+use crate::geometry::{Rect, Size};
 use crate::raw::{NodeFlags, RawTree};
 
 /// A node that survives pruning (architecture 4.4 rules 1 to 4), before it has a ref.
@@ -50,6 +50,17 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
         .map(|w| w.bounds)
         .reduce(|a, b| a.union(b))
         .or_else(|| tree.nodes.first().map(|r| r.bounds));
+    let under_cover: Vec<i32> = screen
+        .map(|s| {
+            crate::taken::covered_windows(
+                tree,
+                Size {
+                    w: s.x + s.w,
+                    h: s.y + s.h,
+                },
+            )
+        })
+        .unwrap_or_default();
     let mut children = vec![Vec::new(); n];
     for (i, node) in tree.nodes.iter().enumerate() {
         if let Some(p) = node.parent {
@@ -85,7 +96,8 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
             // know it exists (and that the keyboard hides it).
             let covered = node.flags.contains(NodeFlags::VISIBLE)
                 && keyboard.is_some_and(|k| k.contains(node.bounds));
-            let visible = (node.flags.contains(NodeFlags::VISIBLE_TO_USER) || covered)
+            let visible = !under_cover.contains(&node.window)
+                && (node.flags.contains(NodeFlags::VISIBLE_TO_USER) || covered)
                 && node.bounds.area() > 0.0;
             let bounds = match screen {
                 Some(s) => node.bounds.clip(s),
@@ -1062,6 +1074,34 @@ mod tests {
 
     fn settings() -> Vec<Node> {
         prune(&RawTree::from_android_json(FIXTURE, 3.0).unwrap())
+    }
+
+    fn with_cover(cover_bounds: &str) -> Vec<Node> {
+        let json = format!(
+            r#"{{"windows":[
+                {{"id":9,"type":"system","package":"com.android.systemui","layer":2,"bounds":{cover_bounds}}},
+                {{"id":1,"type":"application","package":"com.example","bounds":[0,0,400,800]}}],
+                "nodes":[
+                {{"p":-1,"w":9,"cls":"android.widget.TextView","text":"Control Center","b":[10,30,350,70],"f":"vVe"}},
+                {{"p":-1,"w":1,"cls":"android.widget.TextView","text":"Hidden app","b":[10,100,350,150],"f":"vVe"}}]}}"#
+        );
+        prune(&RawTree::from_android_json(&json, 1.0).unwrap())
+    }
+
+    #[test]
+    fn a_whole_screen_system_ui_window_hides_the_app_under_it() {
+        let labels = |nodes: Vec<Node>| nodes.into_iter().map(|n| n.label).collect::<Vec<_>>();
+        assert_eq!(
+            labels(with_cover("[0,0,400,800]")),
+            [Some("Control Center".to_string())]
+        );
+        assert_eq!(
+            labels(with_cover("[0,0,400,400]")),
+            [
+                Some("Control Center".to_string()),
+                Some("Hidden app".to_string())
+            ]
+        );
     }
 
     #[test]

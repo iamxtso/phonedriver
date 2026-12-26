@@ -352,6 +352,7 @@ pub fn spawn(
         reshaped: None,
         leaving: None,
         names: Arc::default(),
+        home_app: Arc::default(),
         recording: None,
         tape: Arc::default(),
         ended_by_release: None,
@@ -530,6 +531,9 @@ struct Actor {
     /// Claims made while a screen was rendered, for the call's trace line (decision D779).
     claims: Mutex<Vec<Value>>,
     names: Arc<Mutex<HashMap<String, String>>>,
+    /// The package the system's Home opens on this device, kept so the header does not call every screen of it the
+    /// home screen (decision D1436).
+    home_app: Arc<Mutex<Option<String>>>,
     recording: Option<Taping>,
     /// Shared with every connection of this actor, which adds the gestures it sends while a recording draws them.
     tape: Arc<super::inputs::Tape>,

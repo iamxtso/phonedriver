@@ -1655,13 +1655,16 @@ impl Actor {
         let (left, right) = front.map_or((false, false), |w| {
             (w.bounds.x > 1.0, w.bounds.x + w.bounds.w < screen.w - 1.0)
         });
-        let app = front.and_then(|w| w.package.clone()).map(|id| {
-            let name = self
-                .names
+        let shown = phonedriver_core::taken::screen_cover(tree, screen).or(front);
+        let app = shown.and_then(|w| w.package.clone()).map(|id| {
+            let called = self.app_called(&id);
+            let at_home = self
+                .home_app
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .get(&id)
-                .cloned();
+                .as_deref()
+                == Some(id.as_str());
+            let name = (!at_home && called != id).then_some(called);
             AppLine { id, name }
         });
         let keyboard = tree

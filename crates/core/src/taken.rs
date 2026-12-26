@@ -4,7 +4,7 @@
 use crate::alert;
 use crate::element::Actions;
 use crate::geometry::{Point, Rect, Size};
-use crate::raw::{RawNode, RawTree, RawWindow};
+use crate::raw::{NodeFlags, RawNode, RawTree, RawWindow};
 use crate::scope;
 
 /// Packages that draw nothing but a call: a telecom or in-call UI in front is a call.
@@ -185,6 +185,39 @@ pub fn over_front(tree: &RawTree, screen: Size) -> Option<Cover> {
         !is_taskbar(tree, w, screen) && !is_caret_handle(tree, w)
     })
     .map(|w| cover(tree, w))
+}
+
+/// The window a snapshot shows when a window over the front application window takes the whole screen: System UI's
+/// control center or an expanded notification shade. Its elements are the screen; the app under it is not listed.
+pub fn screen_cover(tree: &RawTree, screen: Size) -> Option<&RawWindow> {
+    let front = front_window(tree, screen)?;
+    above(tree, screen, front.id)
+        .filter(|w| {
+            w.package.is_some()
+                && !is_taskbar(tree, w, screen)
+                && !is_caret_handle(tree, w)
+                && w.bounds.x <= 0.5
+                && w.bounds.y <= 0.5
+                && w.bounds.x + w.bounds.w >= screen.w - 0.5
+                && w.bounds.y + w.bounds.h >= screen.h - 0.5
+                && tree
+                    .nodes
+                    .iter()
+                    .any(|n| n.window == w.id && n.flags.contains(NodeFlags::VISIBLE_TO_USER))
+        })
+        .max_by_key(|w| w.layer)
+}
+
+/// The windows a whole-screen cover hides: every window below the cover's layer.
+pub fn covered_windows(tree: &RawTree, screen: Size) -> Vec<i32> {
+    let Some(cover) = screen_cover(tree, screen) else {
+        return Vec::new();
+    };
+    tree.windows
+        .iter()
+        .filter(|w| w.layer < cover.layer)
+        .map(|w| w.id)
+        .collect()
 }
 
 /// The handle Android puts under a caret is a window of the app's own that names no app and holds nothing: 40 points

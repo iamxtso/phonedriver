@@ -487,22 +487,30 @@ impl Actor {
         let motion = device.motion();
         let screen = device.info().screen;
         let names = self.names.clone();
+        let home_id = self.home_app.clone();
         let kept = self.apps.clone();
         let for_names = device.clone();
         tokio::spawn(async move {
             let (apps, home) = tokio::join!(for_names.apps(), for_names.home_app());
+            let home = home.ok().flatten();
+            if let Some(h) = &home {
+                *home_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(h.0.clone());
+            }
             if let Ok(apps) = apps {
                 let mut map = names.lock().unwrap_or_else(|e| e.into_inner());
                 for a in &apps {
+                    if home.as_ref().is_some_and(|h| h.0 == a.id.0) {
+                        continue;
+                    }
                     map.insert(a.id.0.clone(), a.name.clone());
                 }
                 kept.lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .get_or_insert(apps);
             }
-            if let Ok(Some(home)) = home {
+            if let Some(h) = home {
                 let mut map = names.lock().unwrap_or_else(|e| e.into_inner());
-                map.insert(home.0, "the home screen".into());
+                map.insert(h.0, "the home screen".into());
             }
         });
         self.keep_the_profile_of(&*device);

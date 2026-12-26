@@ -438,7 +438,7 @@ impl Actor {
         }
     }
 
-    fn app_called(&self, package: &str) -> String {
+    pub(super) fn app_called(&self, package: &str) -> String {
         if package == "com.apple.springboard" {
             return "the home screen".to_string();
         }
