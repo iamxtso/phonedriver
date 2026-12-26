@@ -16536,3 +16536,9 @@ Evidence: `cargo fmt --all -- --check` rc 0; `git diff --check` rc 0; `git statu
 Removed the `.config/nextest.toml` override for the deleted Compose reader test, removed the `/spikes/*` ignore rules from `.gitignore` (the root `spikes/` directory was already removed), and deleted the unreferenced `.github/assets/demo-poster.png` and `.github/assets/demo-vertical.mp4`; the `reads.figure.cjs` generator and its `reads.capture.json` source remain for regenerating the README figure.
 
 Evidence: `git diff --check` rc 0; `python3 -c "import tomllib; tomllib.load(open('.config/nextest.toml', 'rb'))"` rc 0; `find .github/assets -maxdepth 1 -type f -exec basename {} \; | sort` checked; `git status --short`.
+
+## 2026-12-26. Update the macOS network sandbox test and README for the current CLI/MCP verbs
+
+`crates/cli/tests/network.rs` now runs `layout` instead of the removed `snapshot` verb in its sandboxed CLI sequence, and `README.md` names `layout` in that test's command list and MCP call (the MCP server exposes `layout` and `screen`).
+
+Evidence: `FFMPEG_DIR=/tmp/ffmpeg-mac PHONEDRIVER_AGENT_JAR=$PWD/android-agent/build/phonedriver-agent.jar cargo test --offline -p phonedriver --test all network::` -> 2 passed; `git diff --check` rc 0.

@@ -109,7 +109,7 @@ async fn a_session_talks_only_to_the_daemon_socket_adb_and_the_local_usbmuxd_add
     assert!(table.contains("android:emulator-5554"), "{table}");
     for args in [
         vec!["devices", "--json"],
-        vec!["snapshot"],
+        vec!["layout"],
         vec!["apps"],
         vec!["doctor"],
         vec!["version"],
