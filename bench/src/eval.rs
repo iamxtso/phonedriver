@@ -118,9 +118,9 @@ impl Ctx {
         self.shell("logcat -c").await.map(drop)
     }
 
-    fn layout(&self) -> Result<Value, String> {
-        let out = self.cli(&["layout"])?;
-        serde_json::from_str(&out).map_err(|e| format!("layout: {e}: {out}"))
+    fn observation(&self) -> Result<Value, String> {
+        let out = self.cli(&["--json", "snapshot"])?;
+        serde_json::from_str(&out).map_err(|e| format!("snapshot: {e}: {out}"))
     }
 
     async fn testbed(&self, tab: &str) -> Result<(), String> {
@@ -130,7 +130,7 @@ impl Ctx {
         .await?;
         let started = Instant::now();
         loop {
-            if testbed_ready(&self.layout()?) {
+            if testbed_ready(&self.observation()?) {
                 break;
             }
             if started.elapsed() > EXPECT_WITHIN {
@@ -180,7 +180,7 @@ impl Ctx {
 
     async fn check(&self, e: &Expect) -> Result<(), String> {
         if let Some(t) = &e.text {
-            let shown = self.cli(&["layout"])?;
+            let shown = self.cli(&["snapshot"])?;
             if !shown.contains(t.as_str()) {
                 return Err(format!("{t:?} is not on screen:\n{shown}"));
             }
@@ -222,26 +222,11 @@ impl Ctx {
     }
 }
 
-fn testbed_ready(windows: &Value) -> bool {
-    windows.as_array().is_some_and(|ws| {
-        ws.iter().any(|w| {
-            w["package"] == PACKAGE
-                && w["content"]
-                    .as_array()
-                    .is_some_and(|nodes| count_nodes(nodes) > 6)
-        })
-    })
-}
-
-fn count_nodes(nodes: &[Value]) -> usize {
-    nodes
-        .iter()
-        .map(|n| {
-            1 + n["children"]
-                .as_array()
-                .map_or(0, |children| count_nodes(children))
-        })
-        .sum()
+fn testbed_ready(observation: &Value) -> bool {
+    observation["header"]["app"]["id"] == PACKAGE
+        && observation["elements"]
+            .as_array()
+            .is_some_and(|elements| elements.len() > 6)
 }
 
 fn stop_daemon(home: &Path) {
@@ -335,7 +320,7 @@ pub async fn eval_main(args: &[String]) -> i32 {
             let mut ctx = Ctx {
                 bin: PathBuf::from(bin),
                 device: format!("android:{serial}"),
-                adb: Adb::from_env(&phonedriver::daemon::socket::home()),
+                adb: Adb::from_env(&phonedriver::daemon::socket::roots()),
                 serial,
                 home,
                 answer: tail

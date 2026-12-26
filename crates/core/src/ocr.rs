@@ -80,6 +80,7 @@ pub fn merge(
             children: Vec::new(),
         });
         rendered.parents.push(None);
+        rendered.raw.push(None);
     }
 }
 

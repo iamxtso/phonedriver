@@ -29,6 +29,10 @@ A daemon of another version is shut down and replaced only when it reports no ot
 
 ## The calls
 
+`phone.call("snapshot", { elements: true })` returns the canonical `Observation` JSON in `.data` (`windows` and flat `elements`); add `full: true` for every raw tree node, including hidden and non-rendered ones. `find(text)` returns the rendered matching elements.
+
+
+
 | Call | What it does |
 |---|---|
 | `launch(app, {restart, grant, path, vars})` | open an app by name or id; returns its first screen |
@@ -52,7 +56,6 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `clear`, `checkpoint`, `rewind`, `release` | a field emptied, saved app states, the device let go |
 | `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | device controls: clipboard, allowed-folder files, system settings, network shaping, location, emulator camera, pinned environment and status-bar dressing |
 | `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
-| `layout({flat, full, noIdle})` | the layout tree as JSON text in the Android CLI shape |
 | `screen({command, annotate, output, edgeThreshWeak, edgeThreshStrong, minArea, minRect, minRound, minNestedArea, distance, features, threshold, debug, screenshot, string})` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
 | `assertText(text, {timeoutMs})`, `assertNoText(text)`, `assertValue(target, expected, {timeoutMs})`, `assertScreen(landmark, {timeoutMs})` | hold the screen to a condition; one that does not hold throws `AssertFailed` |

@@ -145,7 +145,7 @@ fn daemon(source: Arc<FakeSource>) -> (Arc<Daemon>, tempfile::TempDir) {
     let d = Daemon::new(
         source,
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, home)
@@ -401,11 +401,7 @@ fn type_params(text: &str, secret: bool) -> Value {
 }
 
 fn trace_text(home: &Path) -> String {
-    let mut all = String::new();
-    for entry in std::fs::read_dir(home.join("traces")).unwrap() {
-        all += &std::fs::read_to_string(entry.unwrap().path()).unwrap();
-    }
-    all
+    crate::fakes::trace_text(home)
 }
 
 #[tokio::test(start_paused = true)]
@@ -1320,13 +1316,9 @@ async fn a_closed_mcp_connection_drops_its_sessions_state_and_a_closed_cli_conne
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let traces_of_s = || {
-            std::fs::read_dir(home.path().join("traces"))
-                .unwrap()
-                .filter(|f| {
-                    std::fs::read_to_string(f.as_ref().unwrap().path())
-                        .unwrap()
-                        .contains("\"session\":\"s\"")
-                })
+            crate::fakes::trace_events(home.path())
+                .iter()
+                .filter(|e| e["session"] == json!("s"))
                 .count()
         };
         let mut saved = ok(&d, "s", "journal", json!({})).await;
@@ -1339,7 +1331,7 @@ async fn a_closed_mcp_connection_drops_its_sessions_state_and_a_closed_cli_conne
         }
         assert_eq!(saved["steps"].as_array().unwrap().len(), usize::from(kept));
         let traces = traces_of_s();
-        assert_eq!(traces, if kept { 1 } else { 2 }, "{client}");
+        assert_eq!(traces, 3, "{client}");
     }
 }
 

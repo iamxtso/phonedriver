@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -99,7 +98,7 @@ fn setup_on(tree: RawTree) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) 
     let d = Daemon::start(
         Arc::new(One(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
         TraceOptions {
             full: true,
@@ -120,19 +119,6 @@ fn sights(fake: &FakeDevice) -> usize {
         .iter()
         .filter(|c| matches!(c, Call::Sight(_)))
         .count()
-}
-
-fn everything_under(dir: &Path) -> String {
-    let mut all = String::new();
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            all.push_str(&everything_under(&path));
-        } else if let Ok(text) = std::fs::read_to_string(&path) {
-            all.push_str(&text);
-        }
-    }
-    all
 }
 
 #[tokio::test(start_paused = true)]
@@ -163,7 +149,7 @@ async fn a_snapshot_with_sources_puts_each_placed_line_beside_its_element_and_co
         "{text}"
     );
     assert_eq!(sights(&fake), 1);
-    let on_disk = everything_under(home.path());
+    let on_disk = crate::fakes::trace_text(home.path());
     assert!(
         on_disk.contains("lib/main.dart:118"),
         "the trace holds the reply"

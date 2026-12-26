@@ -1,13 +1,12 @@
 //! Per-session trace files (architecture 5). Typed text is never written, only its length.
 
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::Write;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
+use phonedriver_core::home;
+use phonedriver_core::store;
 use serde_json::{Value, json};
 
 use super::rpc::RpcError;
@@ -19,35 +18,29 @@ pub struct TraceOptions {
     pub screens: bool,
 }
 
-struct Open {
-    file: File,
-    stem: String,
-    shots: u32,
-}
-
 pub struct Traces {
-    dir: PathBuf,
+    home: home::Roots,
     options: TraceOptions,
-    files: Mutex<HashMap<String, Open>>,
+    sessions: Mutex<HashMap<String, ()>>,
 }
 
 impl Traces {
-    pub fn new(dir: PathBuf, options: TraceOptions) -> Traces {
+    pub fn new(home: home::Roots, options: TraceOptions) -> Traces {
         Traces {
-            dir,
+            home,
             options,
-            files: Mutex::default(),
+            sessions: Mutex::default(),
         }
     }
 
     pub fn close(&self, session: &str) {
-        self.files
+        self.sessions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(session);
+        let _ = store::close_session(&self.home, session);
     }
 
-    #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
     pub fn record(
         &self,
@@ -103,46 +96,40 @@ impl Traces {
             .map_or(0, |d| d.as_millis() as u64);
         let mut params = sanitize(method, params, self.options.full);
         super::secrets::hide_value(&mut params, secrets);
-        let mut line = json!({
-            "t": at, "session": session, "method": method,
-            "params": params,
-            "ok": ok, "reply": reply, "ms": took.as_millis() as u64, "settle_ms": settle_ms,
-        });
-        if let Some(device) = device {
-            line["device"] = json!(device);
-        }
+        let mut extra = serde_json::Map::new();
         if !pictures.is_empty() {
-            line["pictures"] = json!(pictures);
+            extra.insert("pictures".into(), json!(pictures));
         }
         if !phases.is_empty() {
             let mut summed = std::collections::BTreeMap::<&str, u64>::new();
             for (k, v) in phases {
                 *summed.entry(k).or_default() += u64::from(*v);
             }
-            line["phases"] = summed
-                .into_iter()
-                .map(|(k, v)| (k.to_string(), json!((v as f64 / 100.0).round() / 10.0)))
-                .collect();
+            extra.insert(
+                "phases".into(),
+                summed
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), json!((v as f64 / 100.0).round() / 10.0)))
+                    .collect(),
+            );
         }
-        if method == "act"
+        let changed = if method == "act"
             && let Ok(v) = result
             && let Some(changed) = v["changed"].as_bool()
         {
-            line["changed"] = json!(changed);
-        }
-        if matches!(method, "act" | "batch" | "wait")
-            && let Ok(v) = result
-            && v["changed"] == true
-            && v["observation"]["kind"] == "full"
-        {
-            line["new_screen"] = json!(true);
-        }
+            Some(changed)
+        } else {
+            None
+        };
+        let new_screen = (matches!(method, "act" | "batch" | "wait")
+            && matches!(result, Ok(v) if v["changed"] == true && v["observation"]["kind"] == "full"))
+            .then_some(true);
         let (remarks, settles): (Vec<&Value>, Vec<&Value>) =
             settles.iter().partition(|v| v.get("remark").is_some());
         if !remarks.is_empty() {
             let mut said = json!(remarks.iter().map(|v| &v["remark"]).collect::<Vec<_>>());
             super::secrets::hide_value(&mut said, secrets);
-            line["remarks"] = said;
+            extra.insert("remarks".into(), said);
         }
         let (claims, settles): (Vec<&Value>, Vec<&Value>) = settles
             .into_iter()
@@ -150,15 +137,18 @@ impl Traces {
         if !claims.is_empty() {
             let mut kept = json!(claims.iter().map(|v| &v["claimed"]).collect::<Vec<_>>());
             super::secrets::hide_value(&mut kept, secrets);
-            line["claims"] = kept;
+            extra.insert("claims".into(), kept);
         }
         let (touches, settles): (Vec<&Value>, Vec<&Value>) =
             settles.into_iter().partition(|v| v.get("touch").is_some());
         if !touches.is_empty() {
-            line["touches"] = json!(touches.iter().map(|v| &v["touch"]).collect::<Vec<_>>());
+            extra.insert(
+                "touches".into(),
+                json!(touches.iter().map(|v| &v["touch"]).collect::<Vec<_>>()),
+            );
         }
         if self.options.full && !settles.is_empty() {
-            line["settles"] = json!(settles);
+            extra.insert("settles".into(), json!(settles));
         }
         if self.options.full
             && let Ok(v) = result
@@ -167,34 +157,13 @@ impl Traces {
                 .or_else(|| v["observation"]["text"].as_str())
                 .filter(|t| !t.is_empty())
         {
-            line["observation"] = json!(text);
+            extra.insert("observation".into(), json!(text));
         }
-        let mut files = self.files.lock().unwrap_or_else(|e| e.into_inner());
-        if !files.contains_key(session) {
-            let stem = ulid::Ulid::generate().to_string();
-            match self.create(&format!("{stem}.jsonl")) {
-                Ok(file) => {
-                    files.insert(
-                        session.to_string(),
-                        Open {
-                            file,
-                            stem,
-                            shots: 0,
-                        },
-                    );
-                }
-                Err(_) => return,
-            }
-        }
-        let Some(open) = files.get_mut(session) else {
-            return;
-        };
+        let mut screen_sha256 = None;
         if self.options.screens
             && let Ok(v) = result
             && method == "screenshot"
         {
-            open.shots += 1;
-            let name = format!("{}-{}.png", open.stem, open.shots);
             let picture = match v["path"].as_str().filter(|p| !p.is_empty()) {
                 Some(path) => std::fs::read(path).ok(),
                 None => base64::engine::general_purpose::STANDARD
@@ -202,23 +171,30 @@ impl Traces {
                     .ok(),
             };
             if let Some(bytes) = picture.filter(|b| !b.is_empty())
-                && self
-                    .create(&name)
-                    .and_then(|mut file| file.write_all(&bytes))
-                    .is_ok()
+                && let Ok(sha) = store::put_blob(&self.home, "screenshot", &bytes)
             {
-                line["screen"] = json!(name);
+                screen_sha256 = Some(sha);
             }
         }
-        let _ = writeln!(open.file, "{line}");
-    }
-
-    fn create(&self, name: &str) -> std::io::Result<File> {
-        crate::private::dir(&self.dir)?;
-        crate::private::options()
-            .write(true)
-            .create_new(true)
-            .open(self.dir.join(name))
+        let extra_value = (!extra.is_empty()).then_some(Value::Object(extra));
+        let event = store::EventInput {
+            t_ms: at as i64,
+            session,
+            device,
+            method,
+            params: &params,
+            ok,
+            summary: &reply,
+            ms: took.as_millis() as i64,
+            settle_ms: settle_ms.map(|v| v as i64),
+            changed,
+            new_screen,
+            extra: extra_value.as_ref(),
+            screen_sha256: screen_sha256.as_deref(),
+        };
+        if let Err(e) = store::insert_event(&self.home, &event) {
+            eprintln!("trace: {e}");
+        }
     }
 }
 
@@ -374,7 +350,6 @@ const KEPT_AS_SENT: &[&str] = &[
     "release",
     "snapshot",
     "screenshot",
-    "layout",
     "screen",
     "heal",
     "apps",
@@ -412,42 +387,9 @@ fn redact(v: &mut Value) {
     }
 }
 
-/// Removes files older than `age` under `dir`, and the folders under it that this left empty or that were empty and
-/// older than `age`. A symbolic link to a folder is not followed: it may point outside phonedriver's home (a user
-/// keeping evidence), and only what is really under `dir` is ours to clean.
+/// Removes files older than `age` under `dir`, without following symlinks.
 pub fn clean_older_than(dir: &std::path::Path, age: Duration) {
-    sweep(dir, age);
-}
-
-fn sweep(dir: &std::path::Path, age: Duration) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    let older = |entry: &std::fs::DirEntry| {
-        entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|m| m.elapsed().ok())
-            .is_some_and(|e| e > age)
-    };
-    let mut removed = false;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            let emptied = sweep(&path, age);
-            if (emptied || older(&entry)) && std::fs::remove_dir(&path).is_ok() {
-                removed = true;
-            }
-            removed |= emptied;
-        } else if older(&entry) && std::fs::remove_file(path).is_ok() {
-            removed = true;
-        }
-    }
-    removed
+    let _ = store::sweep_older_than(dir, age);
 }
 
 #[cfg(all(test, unix))]

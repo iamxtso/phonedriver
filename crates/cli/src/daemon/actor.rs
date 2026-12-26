@@ -51,10 +51,10 @@ use super::verify::{Expect, Verdict, Verify};
 use crate::wire::{
     ActParams, Action, ActionResult, Animating, AppParams, BatchParams, BatchResult, BuildParams,
     CheckParams, CheckSameParams, ClipboardParams, Crashed, FindParams, JournalParams, Kind,
-    LayoutParams, LogsParams, NotificationsParams, Observation, OnScreen, PageParams,
-    PinchDirection, RecordAction, RecordParams, ScreenParams, ScreenshotParams, ScreenshotResult,
-    SettingParams, ShellParams, ShellResult, SnapshotParams, Step, StepFailure, StepResult, Target,
-    Transient, TypeMode, VpnState, WaitCondition, WaitParams,
+    LogsParams, NotificationsParams, Observation, OnScreen, PageParams, PinchDirection,
+    RecordAction, RecordParams, ScreenParams, ScreenshotParams, ScreenshotResult, SettingParams,
+    ShellParams, ShellResult, SnapshotParams, Step, StepFailure, StepResult, Target, Transient,
+    TypeMode, VpnState, WaitCondition, WaitParams,
 };
 use crate::wire::{HIDDEN, PATH_LEFT_OUT, PATHS_NOTE};
 
@@ -62,7 +62,6 @@ use crate::wire::{HIDDEN, PATH_LEFT_OUT, PATHS_NOTE};
 pub enum Call {
     Snapshot(SnapshotParams),
     Screenshot(ScreenshotParams),
-    Layout(LayoutParams),
     Screen(ScreenParams),
     Act(ActParams),
     Wait(WaitParams),
@@ -118,7 +117,6 @@ impl Call {
             Call::Act(_) => "action",
             Call::Batch(_) => "batch",
             Call::Snapshot(_) => "snapshot",
-            Call::Layout(_) => "layout",
             Call::Screen(_) => "screen",
             _ => "call",
         }
@@ -163,7 +161,6 @@ impl Call {
             Call::Env(_) => "Run the SDK `env` call",
             Call::Checkpoint(_) => "Run `phonedriver checkpoint list`",
             Call::Record(_) => "Run `phonedriver record stop` if a recording is running",
-            Call::Layout(_) => "Run `phonedriver snapshot`",
             Call::Screen(_) => "Run `phonedriver screen capture`",
             _ => "Run `phonedriver snapshot`",
         }
@@ -182,7 +179,6 @@ impl Call {
             self,
             Call::Snapshot(_)
                 | Call::Screenshot(_)
-                | Call::Layout(_)
                 | Call::Screen(_)
                 | Call::Wait(_)
                 | Call::Assert(_)
@@ -264,7 +260,7 @@ pub struct Handle {
 pub fn spawn(
     id: String,
     source: Arc<dyn DeviceSource>,
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     secrets: Arc<Secrets>,
     pictures: Arc<super::pictures::Pictures>,
 ) -> Handle {
@@ -385,7 +381,7 @@ struct Actor {
     previous: &'static str,
     held: watch::Sender<Held>,
     source: Arc<dyn DeviceSource>,
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     lease: Option<Lease>,
     busy: bool,
     live: Option<Live>,

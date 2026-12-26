@@ -2,7 +2,7 @@ use super::*;
 
 /// Groups used by `--help`. Every top-level verb appears once.
 const COMMAND_GROUPS: &[(&str, &[&str])] = &[
-    ("read the screen", &["screen", "snapshot", "layout", "find"]),
+    ("read the screen", &["screen", "snapshot", "find"]),
     (
         "touch, type and press",
         &[
@@ -12,7 +12,14 @@ const COMMAND_GROUPS: &[(&str, &[&str])] = &[
     ("open and manage apps", &["apps", "launch", "open"]),
     (
         "manage devices and sessions",
-        &["devices", "setting", "shell", "checkpoint", "release"],
+        &[
+            "devices",
+            "paths",
+            "setting",
+            "shell",
+            "checkpoint",
+            "release",
+        ],
     ),
     (
         "save and replay runs",
@@ -109,7 +116,6 @@ pub(super) const UNUSED_GLOBALS: &[(&str, &[&str])] = &[
         ],
     ),
     ("snapshot", &["expect_change"]),
-    ("layout", &["no_settle", "timeout", "expect_change"]),
     ("screen", &["no_settle", "timeout", "expect_change"]),
     ("apps", &["no_settle", "timeout", "expect_change"]),
     ("find", &["no_settle", "timeout", "expect_change"]),
@@ -343,7 +349,7 @@ pub fn start(matches: clap::ArgMatches) -> ExitCode {
     if let Some(("devices", devices)) = matches.subcommand()
         && devices.get_flag(CLEAR_DEFAULT)
     {
-        return clear_default(&socket::home(), matches.get_flag("json"));
+        return clear_default(&socket::roots(), matches.get_flag("json"));
     }
     run(<Cli as clap::FromArgMatches>::from_arg_matches(&matches).unwrap_or_else(|e| e.exit()))
 }
@@ -357,7 +363,10 @@ pub(super) fn clear_default_arg() -> clap::Arg {
         .help("Forget the device `start` saved as the default, marked `(default)` in the list")
 }
 
-pub(super) fn clear_default(home: &std::path::Path, json: bool) -> ExitCode {
+pub(super) fn clear_default(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    json: bool,
+) -> ExitCode {
     match crate::start::forget(home) {
         Ok(was) => {
             match was {

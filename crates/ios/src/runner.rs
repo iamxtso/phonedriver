@@ -223,24 +223,29 @@ impl Token {
         &self.0
     }
 
-    fn file(home: &Path, udid: &str) -> Result<PathBuf> {
-        Ok(home
-            .join("runner")
-            .join(format!("{}.token", crate::transport::file_udid(udid)?)))
+    fn id(udid: &str) -> Result<String> {
+        crate::transport::file_udid(udid).map(str::to_string)
     }
 
     /// The token of the runner this home last started on `udid`, so a later daemon can reuse that runner.
-    pub fn kept(home: &Path, udid: &str) -> Option<Token> {
-        Token::from_hex(
-            std::fs::read_to_string(Token::file(home, udid).ok()?)
-                .ok()?
-                .trim(),
-        )
+    pub fn kept(home: &(impl phonedriver_core::home::Home + ?Sized), udid: &str) -> Option<Token> {
+        let id = Token::id(udid).ok()?;
+        let text = phonedriver_core::store::token_get(home, "runner", &id).ok()??;
+        Token::from_hex(text.trim())
     }
 
-    /// Keeps the token in `<home>/runner/<udid>.token`, readable by its owner only on Unix.
-    pub fn keep(&self, home: &Path, udid: &str) -> Result<()> {
-        crate::transport::write_private(&Token::file(home, udid)?, self.0.as_bytes())
+    /// Keeps the token in `tokens`, readable by its owner only.
+    pub fn keep(
+        &self,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        udid: &str,
+    ) -> Result<()> {
+        let id = Token::id(udid)?;
+        phonedriver_core::store::token_put(home, "runner", &id, &self.0).map_err(|e| {
+            Error::Transport {
+                detail: format!("cannot keep the runner token: {e}"),
+            }
+        })
     }
 
     fn mac(&self, side: &str, nonce: &str) -> hmac::Hmac<Sha256> {
@@ -563,26 +568,37 @@ static BUILDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Builds the runner for the Simulator once per source hash, under `<home>/runner/<hash>`, and removes the builds
 /// of other sources.
-pub async fn build(home: &Path) -> Result<Build> {
+pub async fn build(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Result<Build> {
     build_for(home, None).await
 }
 
 /// With `team`, builds for physical devices signed with that Apple developer team, under `<home>/runner/<hash>-device`,
 /// and builds again when the signing profile of that build has run out.
-pub async fn build_for(home: &Path, team: Option<&str>) -> Result<Build> {
+pub async fn build_for(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    team: Option<&str>,
+) -> Result<Build> {
     build_signed(home, team, None).await
 }
 
 /// Builds the device runner again for the device `udid`, letting Xcode add that device to the team's Apple
 /// developer account, which is the only way its signing profile comes to include the device.
-pub async fn register(home: &Path, team: &str, udid: &str) -> Result<Build> {
+pub async fn register(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    team: &str,
+    udid: &str,
+) -> Result<Build> {
     build_signed(home, Some(team), Some(udid)).await
 }
 
-async fn build_signed(home: &Path, team: Option<&str>, register: Option<&str>) -> Result<Build> {
+async fn build_signed(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    team: Option<&str>,
+    register: Option<&str>,
+) -> Result<Build> {
     let _one_at_a_time = BUILDING.lock().await;
     let hash = build_hash();
-    let root = home.join("runner");
+    let root = phonedriver_core::home::runner_cache_dir(home);
     let dir = root.join(match team {
         Some(_) => format!("{hash}-device"),
         None => hash.clone(),
@@ -602,13 +618,14 @@ async fn build_signed(home: &Path, team: Option<&str>, register: Option<&str>) -
         detail: format!("cannot prepare the runner build in {}: {e}", dir.display()),
     };
     let _ = std::fs::remove_dir_all(&dir);
+    phonedriver_core::home::create_dir_private(&dir).map_err(io)?;
     let src = dir.join("src");
     for (path, text) in SOURCES {
         let file = src.join(path);
         if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent).map_err(io)?;
+            phonedriver_core::home::create_dir_private(parent).map_err(io)?;
         }
-        std::fs::write(&file, text).map_err(io)?;
+        phonedriver_core::home::write_private(&file, text.as_bytes()).map_err(io)?;
     }
     let log = dir.join("build.log");
     let arch = if cfg!(target_arch = "aarch64") {
@@ -651,11 +668,13 @@ async fn build_signed(home: &Path, team: Option<&str>, register: Option<&str>) -
         ),
     })?;
     if let Some(id) = &id {
-        std::fs::write(products.join(SIGNED_AS), id).map_err(io)?;
+        phonedriver_core::home::write_private(&products.join(SIGNED_AS), id.as_bytes())
+            .map_err(io)?;
     }
     for stale in stale_builds(&root, &hash) {
         let _ = std::fs::remove_dir_all(stale);
     }
+    let _ = phonedriver_core::home::own_tree(&root);
     Ok(Build {
         xctestrun,
         hash,
@@ -924,7 +943,10 @@ impl Runner {
     /// Connects to this simulator's runner if one with the same version and build already answers on a runner port;
     /// otherwise builds the runner (once per source hash) and starts it with `xcodebuild test-without-building` on
     /// the first free port from `PORT_BASE`, as a child in this process's process group.
-    pub async fn start(udid: &str, home: &Path) -> Result<Runner> {
+    pub async fn start(
+        udid: &str,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+    ) -> Result<Runner> {
         let device = format!("sim:{udid}");
         let hash = build_hash();
         let kept = Token::kept(home, udid);
@@ -962,7 +984,7 @@ impl Runner {
         let build = build(home).await?;
         let token = Token::generate()?;
         token.keep(home, udid)?;
-        let log = home.join("runner").join(format!("{udid}.log"));
+        let log = phonedriver_core::home::runner_logs_dir(home).join(format!("{udid}.log"));
         let mut candidates = free.into_iter();
         loop {
             let (port, claim) = candidates
@@ -973,9 +995,21 @@ impl Runner {
                         PORT_BASE + PORT_COUNT - 1
                     ),
                 })?;
-            let file = std::fs::File::create(&log).map_err(|e| Error::Transport {
-                detail: format!("cannot write {}: {e}", log.display()),
-            })?;
+            if let Some(parent) = log.parent() {
+                phonedriver_core::home::create_dir_private(parent).map_err(|e| {
+                    Error::Transport {
+                        detail: format!("cannot write {}: {e}", parent.display()),
+                    }
+                })?;
+            }
+            let file = phonedriver_core::home::options_private()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&log)
+                .map_err(|e| Error::Transport {
+                    detail: format!("cannot write {}: {e}", log.display()),
+                })?;
             let err = file.try_clone().map_err(|e| Error::Transport {
                 detail: format!("cannot write {}: {e}", log.display()),
             })?;
@@ -1138,8 +1172,12 @@ impl DevicePort {
 /// `xcodebuild test-without-building`, which runs the runner, for `xctestrun` on `udid`. Xcode otherwise leaves a new
 /// folder in its own DerivedData at every start, and when the runner is stopped it gathers 120 to 250 MB of the
 /// Simulator's system logs into it; here the logs go under `home`, replaced at every start, and none are gathered.
-fn test_without_building(xctestrun: &Path, udid: &str, home: &Path) -> Command {
-    let logs = home.join("runner").join(format!("{udid}.dd"));
+fn test_without_building(
+    xctestrun: &Path,
+    udid: &str,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Command {
+    let logs = phonedriver_core::home::runner_cache_dir(home).join(format!("{udid}.dd"));
     let _ = std::fs::remove_dir_all(&logs);
     let mut xcodebuild = Command::new("xcodebuild");
     xcodebuild
@@ -1161,8 +1199,11 @@ fn test_without_building(xctestrun: &Path, udid: &str, home: &Path) -> Command {
 
 /// The pids of the runners of `home` in a `ps -axo pid=,command=` listing: each `xcodebuild test-without-building`
 /// whose `xctestrun` is under `home/runner`.
-fn runners_of(listing: &str, home: &Path) -> Vec<u32> {
-    let under = format!("{}/runner/", home.display());
+fn runners_of(listing: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<u32> {
+    let under = format!(
+        "{}/",
+        phonedriver_core::home::runner_cache_dir(home).display()
+    );
     listing
         .lines()
         .filter_map(|line| {
@@ -1173,7 +1214,11 @@ fn runners_of(listing: &str, home: &Path) -> Vec<u32> {
         .collect()
 }
 
-fn runner_listed(listing: &str, home: &Path, udid: &str) -> bool {
+fn runner_listed(
+    listing: &str,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    udid: &str,
+) -> bool {
     let destination = format!("id={udid}");
     listing.lines().any(|line| {
         line.split_whitespace().any(|word| word == destination)
@@ -1195,7 +1240,7 @@ fn listed(columns: &str) -> Option<String> {
 
 /// Whether no runner of `home` is still at work on `udid`: none is listed, or the one that outlived its daemon has
 /// finished the inputs it was given.
-pub async fn idle(udid: &str, home: &Path) -> bool {
+pub async fn idle(udid: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> bool {
     if !processes().is_some_and(|listing| runner_listed(&listing, home, udid)) {
         return true;
     }
@@ -1235,7 +1280,7 @@ async fn finished(udid: &str, token: &Token, wait: Duration) -> bool {
 
 /// Ends the runners of `home` still running after its daemon has stopped, and returns their pids: the daemon's own,
 /// and any that an earlier daemon left running, which the next daemon reuses by its token and does not stop.
-pub fn end_orphans(home: &Path) -> Vec<u32> {
+pub fn end_orphans(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<u32> {
     let Some(listing) = processes() else {
         return Vec::new();
     };
@@ -1250,7 +1295,7 @@ pub fn end_orphans(home: &Path) -> Vec<u32> {
 
 /// Each runner of `home` with the pid of the process that started it. Read before a daemon is stopped: once it has
 /// exited, its runners no longer name it.
-pub fn parents(home: &Path) -> Vec<(u32, u32)> {
+pub fn parents(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<(u32, u32)> {
     listed("pid=,ppid=,command=").map_or_else(Vec::new, |listing| parents_of(&listing, home))
 }
 
@@ -1266,7 +1311,10 @@ pub fn left_behind(ended: &[u32], before: &[(u32, u32)], daemon: Option<u32>) ->
         .count()
 }
 
-fn parents_of(listing: &str, home: &Path) -> Vec<(u32, u32)> {
+fn parents_of(
+    listing: &str,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Vec<(u32, u32)> {
     listing
         .lines()
         .filter_map(|line| {
@@ -1285,7 +1333,7 @@ impl Runner {
         provider: std::sync::Arc<dyn idevice::provider::IdeviceProvider>,
         udid: &str,
         team: &str,
-        home: &Path,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
     ) -> Result<Runner> {
         let device = format!("ios:{udid}");
         let hash = build_hash();
@@ -1305,11 +1353,19 @@ impl Runner {
         let build = build_for(home, Some(team)).await?;
         let token = Token::generate()?;
         token.keep(home, udid)?;
-        let log = home.join("runner").join(format!("{udid}.log"));
+        let log = phonedriver_core::home::runner_logs_dir(home).join(format!("{udid}.log"));
         let io = |e: std::io::Error| Error::Transport {
             detail: format!("cannot write {}: {e}", log.display()),
         };
-        let file = std::fs::File::create(&log).map_err(io)?;
+        if let Some(parent) = log.parent() {
+            phonedriver_core::home::create_dir_private(parent).map_err(io)?;
+        }
+        let file = phonedriver_core::home::options_private()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&log)
+            .map_err(io)?;
         let err = file.try_clone().map_err(io)?;
         let mut child = test_without_building(&build.xctestrun, udid, home)
             .env("TEST_RUNNER_PHONEDRIVER_PORT", DEVICE_PORT.to_string())
@@ -1441,7 +1497,7 @@ impl Runner {
     pub async fn start_installed(
         device: &crate::transport::Attached,
         services: &mut crate::transport::Services,
-        home: &Path,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
     ) -> Result<Runner> {
         use idevice::services::dvt::xctest::{TestConfig, XCUITestService};
         use idevice::services::installation_proxy::InstallationProxyClient;
@@ -1483,13 +1539,20 @@ impl Runner {
         env.insert("PHONEDRIVER_UDID".into(), udid.into());
         env.insert("PHONEDRIVER_TOKEN".into(), token.env().into());
         config.runner_env = Some(env);
-        let dir = home.join("runner");
+        let dir = phonedriver_core::home::runner_logs_dir(home);
         let log = dir.join(format!("{udid}.log"));
         let io = |e: std::io::Error| Error::Transport {
             detail: format!("cannot write {}: {e}", log.display()),
         };
-        std::fs::create_dir_all(&dir).map_err(io)?;
-        let mut listener = RunnerLog(std::fs::File::create(&log).map_err(io)?);
+        phonedriver_core::home::create_dir_private(&dir).map_err(io)?;
+        let mut listener = RunnerLog(
+            phonedriver_core::home::options_private()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&log)
+                .map_err(io)?,
+        );
         let mut session = XctestSession(match services {
             crate::transport::Services::Lockdown(provider) => {
                 let service = XCUITestService::new(provider.clone());
@@ -1775,10 +1838,10 @@ mod tests {
     #[test]
     fn only_the_runners_of_this_home_are_orphans_to_end() {
         let home = Path::new("/Users/me/.phonedriver");
-        let listing = "  101 /Applications/Xcode.app/usr/bin/xcodebuild test-without-building -xctestrun /Users/me/.phonedriver/runner/ab12/dd/x.xctestrun -destination id=U1\n\
+        let listing = "  101 /Applications/Xcode.app/usr/bin/xcodebuild test-without-building -xctestrun /Users/me/.phonedriver/cache/runner/ab12/dd/x.xctestrun -destination id=U1\n\
   102 /Applications/Xcode.app/usr/bin/xcodebuild test-without-building -xctestrun /Users/me/other/runner/ab12/dd/x.xctestrun -destination id=U1\n\
-  103 /Applications/Xcode.app/usr/bin/xcodebuild build -project /Users/me/.phonedriver/runner/ab12/p.xcodeproj\n\
-  104 /usr/bin/vim /Users/me/.phonedriver/runner/notes\n";
+  103 /Applications/Xcode.app/usr/bin/xcodebuild build -project /Users/me/.phonedriver/cache/runner/ab12/p.xcodeproj\n\
+  104 /usr/bin/vim /Users/me/.phonedriver/cache/runner/notes\n";
         assert_eq!(runners_of(listing, home), [101]);
         assert!(runner_listed(listing, home, "U1"));
         assert!(!runner_listed(listing, home, "U2"));
@@ -1921,11 +1984,20 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let file = home.path().join("runner").join("A.token");
+            let db = phonedriver_core::home::store_db(home.path());
             assert_eq!(
-                std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+                std::fs::metadata(&db).unwrap().permissions().mode() & 0o777,
                 0o600
             );
+            let conn = phonedriver_core::store::open(home.path()).unwrap();
+            let count: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM tokens WHERE kind = 'runner' AND id = 'A'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1);
         }
         let again = Token::generate().unwrap();
         again.keep(home.path(), "A").unwrap();

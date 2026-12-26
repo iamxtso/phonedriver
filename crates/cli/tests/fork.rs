@@ -134,7 +134,7 @@ fn start(source: &Arc<Source>, home: &tempfile::TempDir) -> Arc<Daemon> {
     Daemon::new(
         source.clone(),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     )
 }
@@ -262,13 +262,16 @@ async fn a_fork_record_whose_id_another_boot_took_is_forgotten_and_nothing_is_st
     );
 }
 
-/// A `forks.json` that cannot be read is said, with its path, and left as it was: read as empty, the next fork would
+/// A store that cannot be read is said, with its path, and left as it was: read as empty, the next fork would
 /// write over it and every running fork in it would be forgotten (decision D1163).
 #[tokio::test]
 async fn a_corrupt_forks_file_is_named_and_never_written_over() {
     let (d, source, home) = setup();
-    let file = home.path().join("forks.json");
-    std::fs::write(&file, "[{\"id\": \"fake:fork1\", \"of\": ").unwrap();
+    let file = phonedriver_core::home::store_db(home.path());
+    phonedriver_core::store::open(home.path()).unwrap();
+    let conn = phonedriver_core::store::rusqlite::Connection::open(&file).unwrap();
+    conn.pragma_update(None, "user_version", 999).unwrap();
+    drop(conn);
     for (method, params) in [
         ("fork", json!({"device": "fake:1"})),
         ("fork_list", json!({})),
@@ -282,8 +285,8 @@ async fn a_corrupt_forks_file_is_named_and_never_written_over() {
         );
     }
     assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        "[{\"id\": \"fake:fork1\", \"of\": "
+        phonedriver_core::store::existing_schema(home.path()).unwrap(),
+        Some(999)
     );
     assert_eq!(*source.made.lock().unwrap(), 0, "nothing was forked");
 }

@@ -137,9 +137,6 @@ class Phone(Verbs):
         for method, params in plan(verb, args, Context(self._binary.env, self._binary.cwd, self.device)):
             data = self._send(method, params, timeout)
         kind = SPECS[verb]["reply"]
-        if verb == "layout":
-            raw = data.get("json", "") if isinstance(data, dict) else ""
-            return Reply(str(raw), data)
         if verb == "screen":
             return self._screen(args, data)
         if kind == "snapshot":

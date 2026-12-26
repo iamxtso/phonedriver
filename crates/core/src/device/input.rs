@@ -70,6 +70,19 @@ pub trait DeviceInput: DeviceCore {
         self.gesture(g).await
     }
     async fn key(&self, k: Key) -> Result<()>;
+    /// Presses arbitrary key names or codes, in order or as a chord, with optional hold and delay.
+    async fn keys(
+        &self,
+        _keys: &[String],
+        _hold_ms: Option<u32>,
+        _delay_ms: Option<u32>,
+        _chord: bool,
+    ) -> Result<()> {
+        Err(Error::Unsupported {
+            op: Op::Key,
+            reason: "this device cannot send arbitrary keys",
+        })
+    }
     async fn button(&self, b: Button) -> Result<()>;
     /// Whether a key sent since the last call waited past the time an app gives the keyboard to answer it (2.5 s on
     /// Android): the app then handles the key itself and handles it again when the keyboard answers (decision D319).

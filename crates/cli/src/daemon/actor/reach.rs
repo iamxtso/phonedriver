@@ -2912,6 +2912,7 @@ impl Actor {
             let drag = Action::Drag {
                 from: point(start),
                 to: point(drop),
+                ms: None,
             };
             let before = place(&now, what);
             let then = self.press_for(s, params, drag).await?;
@@ -4636,6 +4637,7 @@ impl Actor {
                     Some(y) => Action::Drag {
                         from: point(holder.bounds.center().x, y),
                         to: point(holder.bounds.center().x, top),
+                        ms: None,
                     },
                     None => Action::Scroll {
                         direction: Direction::Down,

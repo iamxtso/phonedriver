@@ -5,7 +5,7 @@
 //! (D233).
 
 use std::io::{BufRead, Write};
-use std::path::{Path, PathBuf};
+
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -47,7 +47,7 @@ pub trait Machine {
 
 /// This machine.
 pub struct Here {
-    pub home: PathBuf,
+    pub home: phonedriver_core::home::Roots,
 }
 
 #[async_trait]
@@ -99,58 +99,43 @@ impl Machine for Here {
     }
 }
 
-const DEFAULT_DEVICE: &str = "default-device";
-const WIFI_ANSWERS: &str = "start-wifi";
-
 /// The device `start` last drove, which a command that names no device takes when several are connected (D234).
-pub fn remembered(home: &Path) -> Option<String> {
-    std::fs::read_to_string(home.join(DEFAULT_DEVICE))
+pub fn remembered(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Option<String> {
+    phonedriver_core::store::default_device_get(home)
         .ok()
+        .flatten()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
 }
 
 /// Forgets the saved default device, and says which it was.
-pub fn forget(home: &Path) -> std::io::Result<Option<String>> {
-    let was = remembered(home);
-    match std::fs::remove_file(home.join(DEFAULT_DEVICE)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(was),
-    }
+pub fn forget(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> std::io::Result<Option<String>> {
+    phonedriver_core::store::default_device_clear(home).map_err(std::io::Error::other)
 }
 
-fn remember(home: &Path, id: &str) {
-    let _ = std::fs::create_dir_all(home);
-    let _ = std::fs::write(home.join(DEFAULT_DEVICE), format!("{id}\n"));
+fn remember(home: &(impl phonedriver_core::home::Home + ?Sized), id: &str) {
+    let _ = phonedriver_core::store::default_device_set(home, id);
 }
 
 /// The answer a person gave to the Wi-Fi offer for the phone `id`.
-fn wifi_answer(home: &Path, id: &str) -> Option<bool> {
-    std::fs::read_to_string(home.join(WIFI_ANSWERS))
-        .ok()?
-        .lines()
-        .find_map(|l| match l.rsplit_once(' ') {
-            Some((who, "yes")) if who == id => Some(true),
-            Some((who, "no")) if who == id => Some(false),
-            _ => None,
-        })
+fn wifi_answer(home: &(impl phonedriver_core::home::Home + ?Sized), id: &str) -> Option<bool> {
+    phonedriver_core::store::wifi_offer_get(home, id)
+        .ok()
+        .flatten()
 }
 
-fn keep_wifi_answer(home: &Path, id: &str, yes: bool) {
-    use std::io::Write as _;
-    let _ = std::fs::create_dir_all(home);
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(home.join(WIFI_ANSWERS))
-    {
-        let _ = writeln!(f, "{id} {}", if yes { "yes" } else { "no" });
-    }
+fn keep_wifi_answer(home: &(impl phonedriver_core::home::Home + ?Sized), id: &str, yes: bool) {
+    let _ = phonedriver_core::store::wifi_offer_set(home, id, yes);
 }
 
 /// What keeps a phone on the cable on Wi-Fi, when it is a phone on a cable that can be: the command, whether it
 /// is safe for `--yes` (none is: a phone's connection is the person's to change), and what the question says it does.
-fn wifi_offer(home: &Path, d: &DeviceEntry) -> Option<(&'static str, bool, &'static str)> {
+fn wifi_offer(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    d: &DeviceEntry,
+) -> Option<(&'static str, bool, &'static str)> {
     match d.id.split_once(':')? {
         ("ios", udid)
             if !phonedriver_ios::lan::remembered(home)
@@ -336,7 +321,7 @@ pub async fn sequence(
     client: &mut Client,
     machine: &dyn Machine,
     term: &mut Terminal<'_>,
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
     device: Option<&str>,
 ) -> u8 {
     let started = Instant::now();
@@ -669,7 +654,12 @@ fn agents(machine: &dyn Machine, out: &mut Out<'_, '_>) -> bool {
 }
 
 /// `phonedriver start`: `start` holds its device as the caller's own session, so the next command is not refused for the lease's 30 s.
-pub fn run(home: &Path, device: Option<&str>, yes: bool, session: &str) -> ExitCode {
+pub fn run(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    device: Option<&str>,
+    yes: bool,
+    session: &str,
+) -> ExitCode {
     use std::io::IsTerminal;
     let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -688,7 +678,7 @@ pub fn run(home: &Path, device: Option<&str>, yes: bool, session: &str) -> ExitC
         yes,
     };
     let machine = Here {
-        home: home.to_path_buf(),
+        home: phonedriver_core::home::Home::roots(home),
     };
     let code = rt.block_on(Box::pin(async {
         match Client::connect(session.to_string()).await {

@@ -1,14 +1,15 @@
 //! `phonedriver wifi on`, `wifi off` and `phonedriver ios register`: one-time steps for a physical iOS device.
 
 use std::future::Future;
-use std::path::Path;
 use std::time::Duration;
 
 use phonedriver_ios::lan::{self, Lan};
 use phonedriver_ios::transport::{self, Attached, Link};
 
 /// The devices on a cable and the remembered ones on the network, for a command that runs once.
-pub(crate) async fn attached(home: &Path) -> Result<Vec<Attached>, String> {
+pub(crate) async fn attached(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<Vec<Attached>, String> {
     let udids = lan::remembered(home);
     let browse = match udids.is_empty() {
         true => None,
@@ -98,7 +99,11 @@ const ANSWER: &str = "Unlock it and answer any prompt on its screen (Trust or Al
 
 /// The setting is read back only on the cable: turned off over Wi-Fi, the device drops the connection that would
 /// read it (observed 2026-11-12, "device socket io failed", with the setting off).
-async fn flow(home: &Path, on: bool, wanted: Option<&str>) -> Result<String, String> {
+async fn flow(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    on: bool,
+    wanted: Option<&str>,
+) -> Result<String, String> {
     let attached = attached(home).await?;
     let device = pick(&attached, wanted)?;
     let hinted = |e: phonedriver_core::error::Error| format!("{e}. {}", e.hint());
@@ -160,7 +165,10 @@ async fn flow(home: &Path, on: bool, wanted: Option<&str>) -> Result<String, Str
     Ok(done(device, on))
 }
 
-async fn register_flow(home: &Path, wanted: Option<&str>) -> Result<String, String> {
+async fn register_flow(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    wanted: Option<&str>,
+) -> Result<String, String> {
     let team = phonedriver_ios::team::signing_team().map_err(|e| format!("{e}. {}", e.hint()))?;
     let attached = attached(home).await?;
     let device = pick(&attached, wanted)?;
@@ -178,11 +186,15 @@ async fn register_flow(home: &Path, wanted: Option<&str>) -> Result<String, Stri
 }
 
 /// `phonedriver ios register`.
-pub fn register(home: &Path, wanted: Option<&str>) -> bool {
+pub fn register(home: &(impl phonedriver_core::home::Home + ?Sized), wanted: Option<&str>) -> bool {
     report(|rt| rt.block_on(Box::pin(register_flow(home, wanted))))
 }
 
-pub fn run(home: &Path, on: bool, wanted: Option<&str>) -> bool {
+pub fn run(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    on: bool,
+    wanted: Option<&str>,
+) -> bool {
     report(|rt| rt.block_on(Box::pin(flow(home, on, wanted))))
 }
 

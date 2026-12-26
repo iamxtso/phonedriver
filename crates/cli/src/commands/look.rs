@@ -12,13 +12,18 @@ pub(super) async fn look_verb(
             interactive,
             within,
             max_lines,
+            full,
         }) => {
+            if full && !g.json {
+                return Err(Failure::Local("`--full` needs `--json`".into()));
+            }
             let mut p = json!({
                 "diff": diff,
                 "interactive": interactive,
                 "max_lines": max_lines,
                 "no_settle": g.no_settle,
                 "elements": g.json,
+                "full": full,
             });
             if let Some(w) = within {
                 p["within"] = json!(w.trim_start_matches('@'));
@@ -41,19 +46,6 @@ pub(super) async fn look_verb(
                 out.push_str(EMPTY_SCREEN);
             }
             Ok(out)
-        }
-        Verb::Layout(LayoutVerb {
-            flat,
-            full,
-            no_idle,
-        }) => {
-            let result = client
-                .call(
-                    "layout",
-                    with(json!({"flat": flat, "full": full, "no_idle": no_idle})),
-                )
-                .await?;
-            Ok(result["json"].as_str().unwrap_or("[]").to_string())
         }
         Verb::Screen(ScreenVerb {
             command: ScreenCommand::Resolve(resolve),
@@ -226,9 +218,16 @@ pub(crate) fn resolve_file(path: &std::path::Path, text: &str) -> Result<String,
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("'{}' does not exist", path.display()));
+            let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            return Err(format!(
+                "{} does not exist. Run `phonedriver screen capture --annotate` to create one first.",
+                absolute.display()
+            ));
         }
-        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        Err(e) => {
+            let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            return Err(format!("cannot read {}: {e}", absolute.display()));
+        }
     };
     let features = crate::screen::feature_data(&bytes)
         .map_err(|_| format!("No feature data found in {}", path.display()))?;

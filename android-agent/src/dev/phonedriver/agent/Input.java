@@ -13,11 +13,13 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -84,6 +86,124 @@ final class Input {
             inject(new KeyEvent(now, now, KeyEvent.ACTION_UP, keycode, 0), FINISH);
         }
         sent(now);
+    }
+
+    private static int keycode(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty()) {
+            throw new IllegalArgumentException("key must not be empty");
+        }
+        if (s.matches("[0-9]+")) {
+            try {
+                return Integer.parseInt(s);
+            } catch (NumberFormatException e) {
+            }
+        }
+        String n = s.toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        switch (n) {
+            case "ESC": n = "ESCAPE"; break;
+            case "ESCAPE": n = "ESCAPE"; break;
+            case "BACKSPACE": case "DELETE": case "DEL": n = "DEL"; break;
+            case "UP": case "ARROW_UP": n = "DPAD_UP"; break;
+            case "DOWN": case "ARROW_DOWN": n = "DPAD_DOWN"; break;
+            case "LEFT": case "ARROW_LEFT": n = "DPAD_LEFT"; break;
+            case "RIGHT": case "ARROW_RIGHT": n = "DPAD_RIGHT"; break;
+            case "CTRL": case "CONTROL": n = "CTRL_LEFT"; break;
+            case "SHIFT": n = "SHIFT_LEFT"; break;
+            case "ALT": n = "ALT_LEFT"; break;
+            case "META": n = "META_LEFT"; break;
+            case "DPAD_CENTER": case "CENTER": case "PRESS": n = "DPAD_CENTER"; break;
+            case "POWER": case "LOCK": n = "POWER"; break;
+            case "RECENTS": case "APP_SWITCH": n = "APP_SWITCH"; break;
+            case "VOLUME_UP": case "VOLUME_DOWN": break;
+            default:
+                if (n.length() == 1) {
+                    n = "KEYCODE_" + n;
+                }
+                break;
+        }
+        if (!n.startsWith("KEYCODE_")) {
+            n = "KEYCODE_" + n;
+        }
+        try {
+            Field field = KeyEvent.class.getField(n);
+            return field.getInt(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalArgumentException("unknown key `" + raw + "`");
+        }
+    }
+
+    private static void sleepUntil(long at) {
+        long wait = at - SystemClock.uptimeMillis();
+        if (wait > 0) {
+            SystemClock.sleep(wait);
+        }
+    }
+
+    private static void keyHold(int code, long holdMs) {
+        long down = SystemClock.uptimeMillis();
+        inject(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0), FINISH);
+        if (holdMs > 0) {
+            if (holdMs >= 400) {
+                sleepUntil(down + 400);
+                long repeatAt = SystemClock.uptimeMillis();
+                inject(new KeyEvent(down, repeatAt, KeyEvent.ACTION_DOWN, code, 1, 0, 0, 0,
+                        KeyEvent.FLAG_LONG_PRESS), FINISH);
+            }
+            sleepUntil(down + holdMs);
+        }
+        long up = SystemClock.uptimeMillis();
+        inject(new KeyEvent(down, up, KeyEvent.ACTION_UP, code, 0), FINISH);
+        sent(down);
+    }
+
+    private static int metaFor(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_CTRL_LEFT: return KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
+            case KeyEvent.KEYCODE_CTRL_RIGHT: return KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_RIGHT_ON;
+            case KeyEvent.KEYCODE_SHIFT_LEFT: return KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+            case KeyEvent.KEYCODE_SHIFT_RIGHT: return KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_RIGHT_ON;
+            case KeyEvent.KEYCODE_ALT_LEFT: return KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON;
+            case KeyEvent.KEYCODE_ALT_RIGHT: return KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
+            case KeyEvent.KEYCODE_META_LEFT: return KeyEvent.META_META_ON | KeyEvent.META_META_LEFT_ON;
+            case KeyEvent.KEYCODE_META_RIGHT: return KeyEvent.META_META_ON | KeyEvent.META_META_RIGHT_ON;
+            default: return 0;
+        }
+    }
+
+    static void keys(JSONArray rawKeys, long holdMs, long delayMs, boolean chord) throws JSONException {
+        List<Integer> codes = new ArrayList<>();
+        for (int i = 0; i < rawKeys.length(); i++) {
+            codes.add(keycode(rawKeys.getString(i)));
+        }
+        if (codes.isEmpty()) {
+            throw new IllegalArgumentException("keys must not be empty");
+        }
+        if (chord) {
+            int meta = 0;
+            for (int code : codes) {
+                meta |= metaFor(code);
+            }
+            long down = SystemClock.uptimeMillis();
+            for (int code : codes) {
+                inject(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0, meta), FINISH);
+            }
+            if (holdMs > 0) {
+                SystemClock.sleep(holdMs);
+            }
+            long up = SystemClock.uptimeMillis();
+            for (int code : codes) {
+                inject(new KeyEvent(down, up, KeyEvent.ACTION_UP, code, 0, meta), FINISH);
+            }
+            sent(down);
+            return;
+        }
+        for (int i = 0; i < codes.size(); i++) {
+            keyHold(codes.get(i), holdMs > 0 ? holdMs : 0);
+            if (delayMs > 0 && i + 1 < codes.size()) {
+                SystemClock.sleep(delayMs);
+            }
+        }
     }
 
     static void selectAll() {

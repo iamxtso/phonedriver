@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,45 +16,27 @@ const SERVICE: &str = "_apple-mobdev2._tcp.local.";
 const FIRST_ANSWERS: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(50);
 
-fn file(home: &Path) -> PathBuf {
-    home.join("ios-wifi")
-}
-
 /// The udids `phonedriver wifi on` turned Wi-Fi connections on for.
-pub fn remembered(home: &Path) -> Vec<String> {
-    std::fs::read_to_string(file(home))
-        .unwrap_or_default()
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
-        .collect()
+pub fn remembered(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<String> {
+    phonedriver_core::store::wifi_remembered(home).unwrap_or_default()
 }
 
-fn write(home: &Path, udids: &[String]) -> Result<(), Error> {
-    let path = file(home);
-    let io = |e: std::io::Error| Error::Transport {
-        detail: format!("cannot write {}: {e}", path.display()),
-    };
-    std::fs::create_dir_all(home).map_err(io)?;
-    std::fs::write(
-        &path,
-        udids.iter().map(|u| format!("{u}\n")).collect::<String>(),
-    )
-    .map_err(io)
+pub fn remember(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    udid: &str,
+) -> Result<(), Error> {
+    phonedriver_core::store::wifi_remember(home, udid).map_err(|e| Error::Transport {
+        detail: format!("cannot write wifi state: {e}"),
+    })
 }
 
-pub fn remember(home: &Path, udid: &str) -> Result<(), Error> {
-    let mut udids = remembered(home);
-    if !udids.iter().any(|u| u == udid) {
-        udids.push(udid.to_string());
-    }
-    write(home, &udids)
-}
-
-pub fn forget(home: &Path, udid: &str) -> Result<(), Error> {
-    let udids: Vec<String> = remembered(home).into_iter().filter(|u| u != udid).collect();
-    write(home, &udids)
+pub fn forget(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    udid: &str,
+) -> Result<(), Error> {
+    phonedriver_core::store::wifi_forget(home, udid).map_err(|e| Error::Transport {
+        detail: format!("cannot write wifi state: {e}"),
+    })
 }
 
 /// What a device announces. From iOS 26.4: an identifier and tags that only a computer it trusts can recompute.
@@ -186,7 +167,7 @@ fn complete(found: &[Attached], known: &[Known]) -> bool {
 
 /// A running browse for the devices in `udids`. Dropping it stops the browse.
 pub struct Lan {
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     udids: Vec<String>,
     started: Instant,
     seen: Arc<Mutex<HashMap<String, Advert>>>,
@@ -220,7 +201,10 @@ fn follow<T: Send + 'static>(
 impl Lan {
     /// Off a Mac it also browses for remote pairing services, which the devices `phonedriver wifi on` paired
     /// with announce (decision D103).
-    pub fn watch(home: &Path, udids: Vec<String>) -> Result<Lan, Error> {
+    pub fn watch(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        udids: Vec<String>,
+    ) -> Result<Lan, Error> {
         let failed = |e: mdns_sd::Error| Error::Transport {
             detail: format!("cannot browse the local network for iOS devices: {e}"),
         };
@@ -240,7 +224,7 @@ impl Lan {
             );
         }
         Ok(Lan {
-            home: home.to_path_buf(),
+            home: phonedriver_core::home::Home::roots(home),
             udids,
             started: Instant::now(),
             seen,

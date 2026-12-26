@@ -59,7 +59,7 @@ pub async fn run() -> Result<(), String> {
         tokio::io::stdin(),
         tokio::io::stdout(),
         socket::socket_path(),
-        socket::home(),
+        socket::roots(),
     )
     .await
     .map_err(|e| e.to_string())
@@ -67,12 +67,17 @@ pub async fn run() -> Result<(), String> {
 
 /// Serves the frames of `input` against the daemon listening at `daemon`, whose home is `home`, writing replies to
 /// `output`, until `input` ends.
-pub async fn serve<R, W>(input: R, output: W, daemon: PathBuf, home: PathBuf) -> std::io::Result<()>
+pub async fn serve<R, W>(
+    input: R,
+    output: W,
+    daemon: PathBuf,
+    home: phonedriver_core::home::Roots,
+) -> std::io::Result<()>
 where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let tmp = home.join("tmp");
+    let tmp = phonedriver_core::home::tmp_dir(&home);
     let (out, mut controls) = mpsc::channel::<Frame>(QUEUE);
     let (bulk, mut chunks) = mpsc::channel::<Frame>(BULK);
     let mut writer = Guard(tokio::spawn(async move {

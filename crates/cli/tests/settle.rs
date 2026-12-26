@@ -38,7 +38,7 @@ fn setup(first: RawTree) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
     let d = Daemon::new(
         Arc::new(OneDevice(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, fake, home)
@@ -179,7 +179,7 @@ fn traced(first: RawTree) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
     let d = Daemon::with_trace(
         Arc::new(OneDevice(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
         TraceOptions {
             full: true,
@@ -192,18 +192,7 @@ fn traced(first: RawTree) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
 /// What the one `act` call in the trace held in the phase named, in ms. A phase the line does not carry is an error,
 /// not a zero: the assertions here are about a phase that has to be there.
 fn phase(home: &Path, name: &str) -> f64 {
-    let mut lines = Vec::new();
-    for entry in std::fs::read_dir(home.join("traces"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
-        lines.extend(
-            text.lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap()),
-        );
-    }
+    let lines = crate::fakes::trace_events(home);
     let call = lines
         .iter()
         .find(|line| line["method"] == json!("act"))

@@ -35,6 +35,7 @@ pub(super) fn action_kind(action: &Action) -> String {
         Action::Open { .. } => "open",
         Action::Type { .. } => "type",
         Action::Press { .. } => "press",
+        Action::Keys { .. } => "keys",
         Action::Clear { .. } => "clear",
         Action::Swipe { .. } => "swipe",
         Action::Drag { .. } => "drag",

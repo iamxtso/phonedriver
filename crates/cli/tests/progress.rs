@@ -58,7 +58,7 @@ async fn lines_of_two(slow: Duration, progress: bool, beside: bool) -> (Vec<Valu
     let daemon = Daemon::new(
         Arc::new(Slow(slow)),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     let listener = socket::listen(&path).await.unwrap();

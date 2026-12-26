@@ -217,7 +217,7 @@ pub fn pair() -> ExitCode {
         return ExitCode::from(1);
     };
     match rt.block_on(Box::pin(pair_flow(&Adb::from_env(
-        &crate::daemon::socket::home(),
+        &crate::daemon::socket::roots(),
     )))) {
         Ok(serial) => {
             println!("connected: android:{serial}");
@@ -364,7 +364,7 @@ pub fn untether(device: Option<&str>) -> ExitCode {
         return ExitCode::from(1);
     };
     match rt.block_on(Box::pin(untether_flow(
-        &Adb::from_env(&crate::daemon::socket::home()),
+        &Adb::from_env(&crate::daemon::socket::roots()),
         device,
     ))) {
         Ok(target) => {

@@ -2471,6 +2471,7 @@ impl Actor {
                                 y: place.y,
                             },
                         },
+                        ms: None,
                     }
                 }
                 (None, None) => return Err(no_face()),
@@ -2589,6 +2590,7 @@ impl Actor {
                 _ => Action::Drag {
                     from: on.place((aim + 45.0) / 60.0, false, in_halves),
                     to,
+                    ms: None,
                 },
             };
             Box::pin(self.act_now(s, sub(action))).await?;

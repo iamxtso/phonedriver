@@ -43,7 +43,7 @@ fn setup() -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) {
     let d = Daemon::new(
         Arc::new(One(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, fake, home)
@@ -56,15 +56,7 @@ async fn ok(d: &Daemon, method: &str, params: Value) -> Value {
 }
 
 fn traces(home: &tempfile::TempDir) -> String {
-    let mut all = String::new();
-    for entry in std::fs::read_dir(home.path().join("traces"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        all += &std::fs::read_to_string(entry.path()).unwrap_or_default();
-    }
-    all
+    crate::fakes::trace_text(home.path())
 }
 
 #[tokio::test(start_paused = true)]

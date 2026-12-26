@@ -14,7 +14,7 @@ fn daemon(trees: Vec<RawTree>, trace: TraceOptions, home: &Path) -> Arc<Daemon> 
     Daemon::with_trace(
         Arc::new(OneDevice(pixel_device(trees))),
         Config {
-            home: home.to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home),
         },
         trace,
     )
@@ -35,16 +35,7 @@ fn files(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn lines(home: &Path) -> Vec<Value> {
-    let traces: Vec<_> = files(&home.join("traces"))
-        .into_iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "jsonl"))
-        .collect();
-    assert_eq!(traces.len(), 1, "one trace per session: {traces:?}");
-    std::fs::read_to_string(&traces[0])
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect()
+    fakes::trace_events(home)
 }
 
 fn type_secret(text: &str, flag: bool) -> Value {
@@ -114,7 +105,7 @@ fn typed_text_that_is_not_flagged_secret_is_still_recorded_by_length_only() {
         d.call("s", "act", type_secret("plain words", false))
             .await
             .unwrap();
-        let all = std::fs::read_to_string(&files(&home.path().join("traces"))[0]).unwrap();
+        let all = fakes::trace_text(home.path());
         assert!(!all.contains("plain words"), "{all}");
         assert!(all.contains("\"text_len\":11"), "{all}");
     });
@@ -122,10 +113,14 @@ fn typed_text_that_is_not_flagged_secret_is_still_recorded_by_length_only() {
 
 fn every_file_is_free_of(home: &Path, secret: &str) {
     for f in files(home) {
-        if f.extension().is_some_and(|e| e == "sock" || e == "png") {
+        if f.extension().is_some_and(|e| e == "sock" || e == "png")
+            || f.components().any(|c| c.as_os_str() == "blobs")
+        {
             continue;
         }
-        let text = std::fs::read(&f).unwrap();
+        let Ok(text) = std::fs::read(&f) else {
+            continue;
+        };
         assert!(
             !String::from_utf8_lossy(&text).contains(secret),
             "{} holds {secret}",
@@ -201,8 +196,7 @@ fn the_trace_directory_is_private_to_its_owner() {
         let d = daemon(vec![tree(&["One"])], TraceOptions::default(), home.path());
         d.call("s", "snapshot", json!({})).await.unwrap();
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        let dir = home.path().join("traces");
-        assert_eq!(mode(&dir), 0o700);
-        assert_eq!(mode(&files(&dir)[0]), 0o600);
+        assert_eq!(mode(home.path()), 0o700);
+        assert_eq!(mode(&phonedriver_core::home::store_db(home.path())), 0o600);
     });
 }

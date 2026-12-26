@@ -116,9 +116,7 @@ impl Copying {
 
 impl Taping {
     pub(super) fn steps_path(&self) -> PathBuf {
-        let mut name = self.path.clone().into_os_string();
-        name.push(".steps.jsonl");
-        PathBuf::from(name)
+        self.path.with_extension("steps.jsonl")
     }
 
     /// Adds an action that began at `at` to the steps file.

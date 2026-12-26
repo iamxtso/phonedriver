@@ -1,6 +1,4 @@
 use std::collections::HashMap;
-use std::io::Write;
-use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -8,10 +6,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use phonedriver_core::frame::CapturedFrame;
 use phonedriver_core::motion::Picture;
+use phonedriver_core::store;
 use phonedriver_video::image::encode_png;
 use serde_json::{Value, json};
 
-pub const BUDGET_BYTES: u64 = 256 << 20;
+pub const BUDGET_BYTES: u64 = store::PICTURE_BUDGET_BYTES;
 const SAME_SAMPLES: usize = 4;
 const SAME_LEVELS: u8 = 12;
 
@@ -57,19 +56,23 @@ struct SessionState {
 }
 
 struct WriteFile {
+    side: &'static str,
     name: String,
     frame: Arc<phonedriver_core::frame::Frame>,
+    seq: u64,
+    pts_us: Option<u64>,
 }
 
 enum Job {
     Submit {
-        dir: String,
-        manifest: Value,
+        picture_session: String,
+        action_session: String,
+        n: i64,
         files: Vec<WriteFile>,
     },
     ReplaceAfter {
-        dir: String,
-        n: u64,
+        picture_session: String,
+        n: i64,
         file: String,
         frame: Arc<phonedriver_core::frame::Frame>,
         seq: u64,
@@ -78,7 +81,7 @@ enum Job {
 }
 
 pub struct Pictures {
-    root: PathBuf,
+    home: phonedriver_core::home::Roots,
     enabled: bool,
     tx: Option<Sender<Job>>,
     pending: Arc<(Mutex<usize>, Condvar)>,
@@ -86,12 +89,12 @@ pub struct Pictures {
 }
 
 impl Pictures {
-    pub fn new(home: PathBuf, enabled: bool) -> Pictures {
-        let root = home.join("pictures");
+    pub fn new(home: phonedriver_core::home::Roots, enabled: bool) -> Pictures {
+        let _ = store::prune_pictures(&home);
         let pending = Arc::new((Mutex::new(0usize), Condvar::new()));
         let tx = enabled.then(|| {
             let (tx, rx) = mpsc::channel::<Job>();
-            let root2 = root.clone();
+            let home2 = home.clone();
             let pending2 = pending.clone();
             std::thread::Builder::new()
                 .name("pictures".into())
@@ -99,23 +102,57 @@ impl Pictures {
                     for job in rx {
                         match job {
                             Job::Submit {
-                                dir,
-                                manifest,
+                                picture_session,
+                                action_session,
+                                n,
                                 files,
                             } => {
-                                write_job(&root2, &dir, &manifest, &files);
-                                prune(&root2, &dir, BUDGET_BYTES);
+                                for file in files {
+                                    let Ok(bytes) = encode_png(&file.frame, 1.0) else {
+                                        continue;
+                                    };
+                                    let Ok(sha) = store::put_blob(&home2, "picture", &bytes) else {
+                                        continue;
+                                    };
+                                    let _ = store::update_action_side(
+                                        &home2,
+                                        &picture_session,
+                                        n,
+                                        file.side,
+                                        &sha,
+                                        &file.name,
+                                        bytes.len() as i64,
+                                        Some(file.seq as i64),
+                                        file.pts_us.map(|v| v as i64),
+                                    );
+                                }
+                                let _ = action_session;
+                                let _ = store::prune_pictures(&home2);
                             }
                             Job::ReplaceAfter {
-                                dir,
+                                picture_session,
                                 n,
                                 file,
                                 frame,
                                 seq,
                                 pts_us,
                             } => {
-                                replace_after(&root2, &dir, n, &file, &frame, seq, pts_us);
-                                prune(&root2, &dir, BUDGET_BYTES);
+                                if let Ok(bytes) = encode_png(&frame, 1.0)
+                                    && let Ok(sha) = store::put_blob(&home2, "picture", &bytes)
+                                {
+                                    let _ = store::update_action_side(
+                                        &home2,
+                                        &picture_session,
+                                        n,
+                                        "after",
+                                        &sha,
+                                        &file,
+                                        bytes.len() as i64,
+                                        Some(seq as i64),
+                                        pts_us.map(|v| v as i64),
+                                    );
+                                }
+                                let _ = store::prune_pictures(&home2);
                             }
                         }
                         let (lock, cv) = &*pending2;
@@ -127,20 +164,13 @@ impl Pictures {
                 .ok();
             tx
         });
-        if enabled {
-            prune(&root, "", BUDGET_BYTES);
-        }
         Pictures {
-            root,
+            home,
             enabled,
             tx,
             pending,
             sessions: Mutex::new(HashMap::new()),
         }
-    }
-
-    pub fn root(&self) -> &Path {
-        &self.root
     }
 
     pub fn enabled(&self) -> bool {
@@ -200,48 +230,40 @@ impl Pictures {
             && matches!(req.status, "stored" | "timeout" | "failed" | "missing")
         {
             if let Some(before) = &req.before {
-                let (file, fresh) = match &st.last {
+                let (file, _fresh) = match &st.last {
                     Some((thumb, file)) if same_view(thumb, &before.thumb) => (file.clone(), false),
                     _ => (format!("{n:06}-before.png"), true),
                 };
-                if fresh {
-                    files.push(WriteFile {
-                        name: file.clone(),
-                        frame: before.frame.clone(),
-                    });
-                }
+                files.push(WriteFile {
+                    side: "before",
+                    name: file.clone(),
+                    frame: before.frame.clone(),
+                    seq: before.frame_ref.seq,
+                    pts_us: before.frame_ref.device_us,
+                });
                 before_meta = json!({
                     "file": file,
                     "seq": before.frame_ref.seq,
                     "pts_us": before.frame_ref.device_us,
                 });
-                if let Some(reason) = req.missing_before {
-                    line["missing_before"] = json!(reason);
-                }
-            } else if let Some(reason) = &req.missing_before {
-                line["missing_before"] = json!(reason);
             }
             if let Some(after) = &req.after {
-                let (file, fresh) = match &st.last {
+                let (file, _fresh) = match &st.last {
                     Some((thumb, file)) if same_view(thumb, &after.thumb) => (file.clone(), false),
                     _ => (format!("{n:06}-after.png"), true),
                 };
-                if fresh {
-                    files.push(WriteFile {
-                        name: file.clone(),
-                        frame: after.frame.clone(),
-                    });
-                }
+                files.push(WriteFile {
+                    side: "after",
+                    name: file.clone(),
+                    frame: after.frame.clone(),
+                    seq: after.frame_ref.seq,
+                    pts_us: after.frame_ref.device_us,
+                });
                 after_meta = json!({
                     "file": file,
                     "seq": after.frame_ref.seq,
                     "pts_us": after.frame_ref.device_us,
                 });
-                if let Some(reason) = req.missing_after {
-                    line["missing_after"] = json!(reason);
-                }
-            } else if let Some(reason) = &req.missing_after {
-                line["missing_after"] = json!(reason);
             }
             if after_meta.is_object()
                 && let Some(file) = after_meta["file"].as_str()
@@ -255,9 +277,43 @@ impl Pictures {
                 st.last = Some((before.thumb.clone(), file.to_string()));
             }
         }
-        line["before"] = before_meta;
-        line["after"] = after_meta;
+        line["before"] = before_meta.clone();
+        line["after"] = after_meta.clone();
         let record = line.clone();
+        let before_sha = None;
+        let after_sha = None;
+        if let Err(e) = store::insert_action(
+            &self.home,
+            &store::ActionInput {
+                t_ms: now as i64,
+                session: &req.session,
+                picture_session: &dir,
+                device: &req.device,
+                method: req.method,
+                action: &req.action,
+                n: n as i64,
+                status: req.status,
+                ok: req.ok,
+                changed: req.changed,
+                settled: req.settled,
+                timeout: req.timeout,
+                nochange: line.get("nochange").filter(|v| !v.is_null()),
+                step: req.step.map(|v| v as i64),
+                missing_before: line.get("missing_before").and_then(Value::as_str),
+                missing_after: line.get("missing_after").and_then(Value::as_str),
+                withheld: req.withheld,
+                before_name: before_meta["file"].as_str(),
+                after_name: after_meta["file"].as_str(),
+                before_sha256: before_sha,
+                after_sha256: after_sha,
+                before_seq: before_meta["seq"].as_i64(),
+                before_pts_us: before_meta["pts_us"].as_i64(),
+                after_seq: after_meta["seq"].as_i64(),
+                after_pts_us: after_meta["pts_us"].as_i64(),
+            },
+        ) {
+            eprintln!("pictures: {e}");
+        }
         if let Some(tx) = &self.tx {
             let (lock, _) = &*self.pending;
             {
@@ -266,8 +322,9 @@ impl Pictures {
             }
             if tx
                 .send(Job::Submit {
-                    dir,
-                    manifest: line,
+                    picture_session: dir,
+                    action_session: req.session,
+                    n: n as i64,
                     files,
                 })
                 .is_err()
@@ -310,8 +367,8 @@ impl Pictures {
         }
         if tx
             .send(Job::ReplaceAfter {
-                dir: dir.to_string(),
-                n,
+                picture_session: dir.to_string(),
+                n: n as i64,
                 file: file.to_string(),
                 frame: frame.frame.clone(),
                 seq: frame.frame_ref.seq,
@@ -342,15 +399,21 @@ impl Pictures {
     }
 
     pub fn attach(&self, entry: &mut Value) {
-        let Some(dir) = entry["session"].as_str().map(str::to_string) else {
+        let Some(session) = entry["session"].as_str().map(str::to_string) else {
+            return;
+        };
+        let Some(n) = entry["n"].as_i64() else {
             return;
         };
         for side in ["before", "after"] {
-            let Some(file) = entry[side]["file"].as_str().map(str::to_string) else {
+            if entry[side]["file"].is_null() {
                 continue;
-            };
-            let path = self.root.join(&dir).join(&file);
-            match std::fs::read(&path) {
+            }
+            let read = store::action_sha(&self.home, &session, n, side).map_or_else(
+                || Err("no blob reference".to_string()),
+                |sha| store::get_blob(&self.home, &sha),
+            );
+            match read {
                 Ok(bytes) => {
                     entry[format!("{side}_png")] =
                         json!(base64::engine::general_purpose::STANDARD.encode(bytes));
@@ -359,140 +422,6 @@ impl Pictures {
                     entry[format!("missing_{side}")] = json!("file_missing");
                 }
             }
-        }
-    }
-}
-
-fn write_image(dir: &Path, name: &str, frame: &phonedriver_core::frame::Frame) {
-    let path = dir.join(name);
-    let encoded = match encode_png(frame, 1.0) {
-        Ok(bytes) => bytes,
-        Err(_) => return,
-    };
-    if let Ok(mut f) = crate::private::options()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&path)
-    {
-        let _ = f.write_all(&encoded);
-    }
-}
-
-fn write_job(root: &Path, dir_name: &str, manifest: &Value, files: &[WriteFile]) {
-    let dir = root.join(dir_name);
-    let _ = crate::private::dir(&dir);
-    for file in files {
-        write_image(&dir, &file.name, &file.frame);
-    }
-    let mut manifest = manifest.clone();
-    for side in ["before", "after"] {
-        if let Some(file) = manifest[side]["file"].as_str() {
-            let path = dir.join(file);
-            if let Ok(meta) = std::fs::metadata(&path) {
-                manifest[side]["bytes"] = json!(meta.len());
-            }
-        }
-    }
-    if let Ok(mut file) = crate::private::options()
-        .create(true)
-        .append(true)
-        .open(dir.join("manifest.jsonl"))
-    {
-        let _ = writeln!(file, "{manifest}");
-    }
-}
-
-fn replace_after(
-    root: &Path,
-    dir_name: &str,
-    n: u64,
-    file: &str,
-    frame: &phonedriver_core::frame::Frame,
-    seq: u64,
-    pts_us: Option<u64>,
-) {
-    let dir = root.join(dir_name);
-    write_image(&dir, file, frame);
-    let path = dir.join("manifest.jsonl");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return;
-    };
-    let mut out = String::with_capacity(text.len());
-    for line in text.lines() {
-        let Ok(mut v) = serde_json::from_str::<Value>(line) else {
-            out.push_str(line);
-            out.push('\n');
-            continue;
-        };
-        if v["n"].as_u64() == Some(n) {
-            let mut meta = json!({"file": file, "seq": seq, "pts_us": pts_us});
-            if let Ok(info) = std::fs::metadata(dir.join(file)) {
-                meta["bytes"] = json!(info.len());
-            }
-            v["after"] = meta;
-        }
-        out.push_str(&v.to_string());
-        out.push('\n');
-    }
-    if let Ok(mut f) = crate::private::options()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&path)
-    {
-        let _ = f.write_all(out.as_bytes());
-    }
-}
-
-fn dir_bytes(dir: &Path) -> u64 {
-    let mut total = 0u64;
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            total += dir_bytes(&entry.path());
-        } else if let Ok(meta) = entry.metadata() {
-            total += meta.len();
-        }
-    }
-    total
-}
-
-fn prune(root: &Path, keep: &str, budget: u64) {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    let mut dirs: Vec<(String, u64, std::time::SystemTime)> = entries
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|k| k.is_dir()))
-        .map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let time = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .unwrap_or(std::time::UNIX_EPOCH);
-            (name, dir_bytes(&e.path()), time)
-        })
-        .collect();
-    let mut total: u64 = dirs.iter().map(|(_, n, _)| *n).sum();
-    if total <= budget {
-        return;
-    }
-    dirs.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
-    for (name, size, _) in dirs {
-        if total <= budget {
-            break;
-        }
-        if name == keep {
-            continue;
-        }
-        if std::fs::remove_dir_all(root.join(&name)).is_ok() {
-            total = total.saturating_sub(size);
         }
     }
 }

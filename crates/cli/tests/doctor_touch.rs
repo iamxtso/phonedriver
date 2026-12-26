@@ -37,7 +37,7 @@ async fn client_for(device: &Arc<FakeDevice>) -> (Client, tempfile::TempDir) {
     let daemon = Daemon::new(
         Arc::new(One(device.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     let socket = if cfg!(windows) {

@@ -371,8 +371,6 @@ def _calls(verb: str, a: Args, at: Context) -> List[Call]:
         return [("setting", params)]
     if verb == "where":
         return [("where", {"target": target(a.get("target")), "folder": at.cwd})]
-    if verb == "layout":
-        return [("layout", _pick(a, "flat", "full", "no_idle"))]
     if verb == "screen":
         return [("screen", _pick(a, "annotate", "debug", "edge_thresh_weak", "edge_thresh_strong", "min_area", "min_rect", "min_round", "min_nested_area", "distance", "features", "threshold"))]
     return [(verb, _compact(a))]

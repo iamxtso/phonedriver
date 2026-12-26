@@ -88,7 +88,7 @@ fn setup(id: &'static str, settings: bool) -> (Arc<Daemon>, Arc<FakeDevice>, tem
             fake: fake.clone(),
         }),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, fake, home)
@@ -155,10 +155,14 @@ async fn restore_writes_back_what_each_key_was_before_its_first_write_and_report
     let r = ok(&d, json!({"key": DARK, "value": "maybe"})).await;
     assert!(r.get("was").is_none(), "only the first write of a key: {r}");
     ok(&d, json!({"values": {NFC: "false"}})).await;
-    let kept: Vec<_> = std::fs::read_dir(home.path().join("settings-before"))
-        .unwrap()
-        .collect();
-    assert_eq!(kept.len(), 1, "one file for the device");
+    assert_eq!(
+        fakes::count(
+            home.path(),
+            "SELECT count(DISTINCT device) FROM settings_before"
+        ),
+        1,
+        "records are kept for one device"
+    );
 
     let r = ok(&d, json!({"restore": []})).await;
     assert_eq!(

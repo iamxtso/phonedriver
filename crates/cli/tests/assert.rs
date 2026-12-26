@@ -74,7 +74,7 @@ fn rig(tree: RawTree, shot: Option<Vec<u8>>) -> Rig {
     let d = Daemon::new(
         Arc::new(OneDevice(device)),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path().join("pd")),
         },
     );
     Rig { d, fake, home }
@@ -98,7 +98,7 @@ impl Rig {
 
     async fn cli(&self, socket: &std::path::Path, args: &[&str]) -> (Option<i32>, String, String) {
         let mut c = assert_cmd::Command::cargo_bin("phonedriver").unwrap();
-        c.env("PHONEDRIVER_HOME", self.home.path())
+        c.env("PHONEDRIVER_HOME", self.home.path().join("pd"))
             .env("PHONEDRIVER_SOCKET", socket)
             .env_remove("PHONEDRIVER_SESSION")
             .env_remove("PHONEDRIVER_DEVICE")
@@ -201,7 +201,7 @@ fn measured(fake: FakeDevice) -> Rig {
     let d = Daemon::new(
         Arc::new(OneDevice(device)),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path().join("pd")),
         },
     );
     Rig { d, fake, home }

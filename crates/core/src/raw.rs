@@ -44,6 +44,8 @@ pub struct RawWindow {
     pub bounds: Rect,
     /// The window's title, when the agent or runner sends one.
     pub title: Option<String>,
+    pub active: bool,
+    pub focused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -275,6 +277,10 @@ struct WireWindow {
     layer: i32,
     bounds: [f32; 4],
     title: Option<String>,
+    #[serde(default)]
+    active: bool,
+    #[serde(default)]
+    focused: bool,
     #[serde(default)]
     arriving: bool,
 }
@@ -569,6 +575,8 @@ impl RawTree {
                 title: w.title,
                 layer: w.layer,
                 bounds: ltrb(w.bounds),
+                active: w.active,
+                focused: w.focused,
             })
             .collect();
         let over = wire.nodes.over;

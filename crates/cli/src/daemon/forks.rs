@@ -1,63 +1,36 @@
-//! `fork`: copies of a device, remembered in `forks.json` under the daemon's home so that `fork rm` deletes only what
-//! phonedriver made (decision D159).
+//! `fork`: copies of a device, remembered in the `forks` table (decision D159, D1444).
 
-use std::path::Path;
 use std::time::Instant;
 
 use phonedriver_core::error::{DeviceSummary, Error};
-use serde::{Deserialize, Serialize};
+use phonedriver_core::store::{self, ForkRecord as Record};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Asked, Daemon, named, names};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub(super) struct Record {
-    id: String,
-    of: String,
-    name: String,
-    number: u32,
-    /// The boot the copy was made in, for a source whose ids another device can take later (an emulator's port).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    boot_id: Option<String>,
-}
-
-fn file(home: &Path) -> std::path::PathBuf {
-    home.join("forks.json")
-}
-
-/// The forks `forks.json` holds; none when there is no file. A file that cannot be read is an error naming it, never
-/// an empty list: the next write would forget every running fork in it (decision D1163).
-fn load(home: &Path) -> Result<Vec<Record>, Error> {
-    let path = file(home);
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => {
-            return Err(Error::Refused {
-                detail: format!("cannot read {}: {e}", path.display()),
-            });
-        }
-    };
-    serde_json::from_slice(&bytes).map_err(|e| Error::Refused {
+fn load(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Result<Vec<Record>, Error> {
+    store::forks_load(home).map_err(|e| Error::Refused {
         detail: format!(
-            "{} is not a list of forks ({e}), so no fork is made or removed. It is how phonedriver knows which copies are its own. Fix or move the file, then run `fork list` to see what it holds.",
-            path.display()
+            "{e}; no fork is made or removed. It is how phonedriver knows which copies are its own. Fix or move the store, then run `fork list` to see what it holds."
         ),
     })
 }
 
-/// The serials of the Android emulators `forks.json` holds.
 #[cfg(feature = "android")]
-pub(super) fn android_serials(home: &Path) -> Result<Vec<String>, Error> {
+pub(super) fn android_serials(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<Vec<String>, Error> {
     Ok(load(home)?
         .into_iter()
         .filter_map(|r| r.id.strip_prefix("android:").map(str::to_string))
         .collect())
 }
 
-/// Reads `forks.json`, changes it with `change` and writes it back, one change at a time: a fork that boots for
-/// minutes must not write back what the file held before another fork or `fork rm` changed it.
-fn update(home: &Path, change: impl FnOnce(&mut Vec<Record>)) -> Result<(), Error> {
+fn update(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    change: impl FnOnce(&mut Vec<Record>),
+) -> Result<(), Error> {
     static FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = FILE.lock().unwrap_or_else(|e| e.into_inner());
     let mut records = load(home)?;
@@ -65,15 +38,12 @@ fn update(home: &Path, change: impl FnOnce(&mut Vec<Record>)) -> Result<(), Erro
     save(home, &records)
 }
 
-fn save(home: &Path, records: &[Record]) -> Result<(), Error> {
-    let tmp = file(home).with_extension("json.tmp");
-    let write = || -> std::io::Result<()> {
-        std::fs::create_dir_all(home)?;
-        std::fs::write(&tmp, serde_json::to_vec_pretty(records)?)?;
-        std::fs::rename(&tmp, file(home))
-    };
-    write().map_err(|e| Error::Transport {
-        detail: format!("cannot write {}: {e}", file(home).display()),
+fn save(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    records: &[Record],
+) -> Result<(), Error> {
+    store::forks_save(home, records).map_err(|e| Error::Transport {
+        detail: format!("cannot write forks: {e}"),
     })
 }
 
@@ -96,7 +66,6 @@ pub(super) struct RmParams {
 const MOST_AT_ONCE: usize = 16;
 
 impl Daemon {
-    /// The session that holds `id` right now, if one does.
     fn holder(&self, id: &str) -> Option<String> {
         let actors = self.actors.lock().unwrap_or_else(|e| e.into_inner());
         let held = actors
@@ -107,7 +76,6 @@ impl Daemon {
         held.session.filter(|_| live)
     }
 
-    /// The device a request names, among those that are on and those that are off.
     async fn forkable(&self, requested: Option<&str>) -> Result<DeviceSummary, Error> {
         let on = self
             .source
@@ -220,8 +188,6 @@ impl Daemon {
         Ok(out)
     }
 
-    /// The forks that still exist, with where each came from and whether it is on. A fork deleted by hand is
-    /// forgotten here.
     pub(super) async fn fork_list(&self) -> Result<Value, Error> {
         let records = load(&self.home)?;
         let on = self.source.list().await.unwrap_or_default();

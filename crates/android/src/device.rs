@@ -982,15 +982,8 @@ impl DeviceCore for AndroidDevice {
 }
 
 impl AndroidDevice {
-    async fn capture_tree_request(&self, idle_ms: u64, bars: bool) -> Result<Option<String>> {
-        let mut request = json!({"op": "tree"});
-        if idle_ms > 0 {
-            request["idle_ms"] = json!(idle_ms);
-        }
-        if bars {
-            request["bars"] = json!(true);
-        }
-        let mut reply = self.simple(Op::Tree, request).await?;
+    async fn capture_tree_request(&self) -> Result<Option<String>> {
+        let mut reply = self.simple(Op::Tree, json!({"op": "tree"})).await?;
         if let Some(map) = reply.as_object_mut() {
             map.remove("id");
             map.remove("ok");
@@ -1194,10 +1187,7 @@ impl DeviceScreen for AndroidDevice {
             })
     }
     async fn capture_tree(&self) -> Result<Option<String>> {
-        self.capture_tree_request(0, false).await
-    }
-    async fn capture_tree_waited(&self, idle_ms: u64) -> Result<Option<String>> {
-        self.capture_tree_request(idle_ms, true).await
+        self.capture_tree_request().await
     }
 }
 
@@ -1260,6 +1250,30 @@ impl DeviceInput for AndroidDevice {
             return self.send_keys(Op::Key, key_press(map::keycode(k))).await;
         }
         self.press(Op::Key, map::keycode(k)).await
+    }
+    async fn keys(
+        &self,
+        keys: &[String],
+        hold_ms: Option<u32>,
+        delay_ms: Option<u32>,
+        chord: bool,
+    ) -> Result<()> {
+        let hold = u64::from(hold_ms.unwrap_or(0));
+        let delay = u64::from(delay_ms.unwrap_or(0));
+        let expected = if chord {
+            hold
+        } else {
+            hold * keys.len() as u64 + delay * keys.len().saturating_sub(1) as u64
+        };
+        let reply = self
+            .timed(
+                Op::Key,
+                map::keys_request(keys, hold_ms, delay_ms, chord),
+                std::time::Duration::from_millis(expected),
+            )
+            .await?;
+        self.keyed(&reply);
+        Ok(())
     }
     async fn button(&self, b: Button) -> Result<()> {
         match b {

@@ -43,6 +43,8 @@ pub fn raw_tree(mut reply: Value, screen: Size) -> Result<RawTree, Error> {
         package,
         layer: 0,
         bounds: full,
+        active: true,
+        focused: true,
     });
     off_with_their_row(&mut tree, full);
     add_alerts(&mut tree, alerts)?;
@@ -67,6 +69,8 @@ pub fn raw_tree(mut reply: Value, screen: Size) -> Result<RawTree, Error> {
                 w: k.bounds.w,
                 h: (screen.h - top).max(k.bounds.y + k.bounds.h - top),
             },
+            active: false,
+            focused: false,
         });
     }
     Ok(tree)
@@ -163,6 +167,8 @@ fn add_alerts(tree: &mut RawTree, alerts: Option<Value>) -> Result<(), Error> {
             package: Some("com.apple.springboard".into()),
             layer: 2,
             bounds: first.bounds,
+            active: false,
+            focused: false,
         });
         let base = front.len();
         for mut n in part.nodes {

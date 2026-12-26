@@ -4,7 +4,7 @@ import org.json.JSONObject;
 
 final class Ops {
     private static final java.util.Set<String> ACTS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "gesture", "key", "text", "caret_end", "clipboard_set", "launch", "start_shortcut", "open_page", "open_url", "notifications",
+            "gesture", "key", "keys", "text", "caret_end", "clipboard_set", "launch", "start_shortcut", "open_page", "open_url", "notifications",
             "shell", "wake", "long_click", "fill"));
 
     private static JSONObject keyed(JSONObject r) throws org.json.JSONException {
@@ -61,6 +61,16 @@ final class Ops {
                 Input.key(q.getInt("keycode"), q.optString("action", "press"));
                 return keyed(r);
             }
+            case "keys":
+                Input.startKeys();
+                try {
+                    TextInput.meantFor(q, q.has("app") ? Accessibility.focusedInput() : null);
+                } catch (TextInput.Elsewhere e) {
+                    return e.put(r);
+                }
+                Input.keys(q.getJSONArray("keys"), q.has("hold_ms") ? q.getLong("hold_ms") : -1,
+                        q.has("delay_ms") ? q.getLong("delay_ms") : -1, q.optBoolean("chord"));
+                return keyed(r);
             case "text":
                 Input.startKeys();
                 try {

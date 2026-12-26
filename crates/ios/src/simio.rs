@@ -3,7 +3,7 @@
 //! through the HID port it takes a few milliseconds. The helper is compiled from `ios-runner/SimIO/simio.m` with
 //! Xcode's clang on first use.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 
 use phonedriver_core::device::{Key, TextInput, TimedPoint};
@@ -25,7 +25,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 const LOST_DEVICE: &str = "Mach port invalid";
 
 pub struct SimIo {
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     udid: String,
     child: Child,
     stdin: ChildStdin,
@@ -66,20 +66,26 @@ fn failed(detail: String) -> Error {
 }
 
 /// Compiles the helper once per source hash under `<home>/simio/<hash>`, removing the builds of other sources.
-async fn build(home: &Path) -> Result<PathBuf> {
+async fn build(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Result<PathBuf> {
     static BUILDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _one_at_a_time = BUILDING.lock().await;
     let hash = hash();
-    let root = home.join("simio");
+    let root = phonedriver_core::home::simio_dir(home);
     let dir = root.join(&hash);
     let exe = dir.join("simio");
     if exe.is_file() {
         return Ok(exe);
     }
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(dir.join("simio.m"), SOURCE))
-        .and_then(|()| std::fs::write(dir.join("Json.m"), JSON_M))
-        .and_then(|()| std::fs::write(dir.join("Json.h"), JSON_H))
+    phonedriver_core::home::create_dir_private(&dir)
+        .and_then(|()| {
+            phonedriver_core::home::write_private(&dir.join("simio.m"), SOURCE.as_bytes())
+        })
+        .and_then(|()| {
+            phonedriver_core::home::write_private(&dir.join("Json.m"), JSON_M.as_bytes())
+        })
+        .and_then(|()| {
+            phonedriver_core::home::write_private(&dir.join("Json.h"), JSON_H.as_bytes())
+        })
         .map_err(|e| failed(format!("cannot write {}: {e}", dir.display())))?;
     let out = Command::new("xcrun")
         .args(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation"])
@@ -99,6 +105,7 @@ async fn build(home: &Path) -> Result<PathBuf> {
     }
     std::fs::rename(dir.join("simio.part"), &exe)
         .map_err(|e| failed(format!("cannot keep {}: {e}", exe.display())))?;
+    let _ = phonedriver_core::home::own_tree(&dir);
     for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
         if entry.file_name() != hash.as_str() {
             let _ = std::fs::remove_dir_all(entry.path());
@@ -122,7 +129,7 @@ async fn developer_dir() -> Result<String> {
 
 /// Builds the helper if needed and starts it on the Simulator `udid`, once it says it holds the device.
 async fn spawn(
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
     udid: &str,
     mode: &[&str],
 ) -> Result<(Child, ChildStdin, Lines<BufReader<ChildStdout>>, Value)> {
@@ -197,7 +204,11 @@ pub enum Seen {
 
 impl Frames {
     /// Starts following the screen of `udid`, scaled to `pixels_per_point`.
-    pub async fn start(home: &Path, udid: &str, pixels_per_point: f32) -> Result<Frames> {
+    pub async fn start(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        udid: &str,
+        pixels_per_point: f32,
+    ) -> Result<Frames> {
         let (child, _, stdout, _) =
             spawn(home, udid, &["frames", &pixels_per_point.to_string()]).await?;
         Ok(Frames {
@@ -232,8 +243,12 @@ fn parse(line: &str) -> Option<Seen> {
 
 impl SimIo {
     /// Starts the touch helper on the Simulator `udid`.
-    pub async fn start(home: &Path, udid: &str) -> Result<SimIo> {
-        let (child, stdin, stdout, ready) = spawn(home, udid, &["touch"]).await?;
+    pub async fn start(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        udid: &str,
+    ) -> Result<SimIo> {
+        let roots = phonedriver_core::home::Home::roots(home);
+        let (child, stdin, stdout, ready) = spawn(&roots, udid, &["touch"]).await?;
         let size = |k: &str| ready["screen"][k].as_f64().map(|v| v as f32);
         let screen = ScreenSize {
             w: size("w").unwrap_or_default(),
@@ -252,7 +267,7 @@ impl SimIo {
                 .to_string())
         };
         Ok(SimIo {
-            home: home.to_path_buf(),
+            home: phonedriver_core::home::Home::roots(home),
             udid: udid.to_string(),
             child,
             stdin,
@@ -561,9 +576,9 @@ pub fn key_for(k: Key) -> HidKey {
 
 /// Puts `script` where the built helper of `home` is looked for.
 #[cfg(all(test, target_os = "macos"))]
-pub(crate) fn stand_in(home: &Path, script: &str) {
+pub(crate) fn stand_in(home: &(impl phonedriver_core::home::Home + ?Sized), script: &str) {
     use std::os::unix::fs::PermissionsExt;
-    let dir = home.join("simio").join(hash());
+    let dir = phonedriver_core::home::simio_dir(home).join(hash());
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("simio");
     std::fs::write(&exe, script).unwrap();
@@ -579,7 +594,7 @@ mod tests {
     async fn a_hid_client_that_lost_its_simulator_is_replaced_and_the_touch_sent_again() {
         use std::os::unix::fs::PermissionsExt;
         let home = tempfile::tempdir().unwrap();
-        let dir = home.path().join("simio").join(hash());
+        let dir = phonedriver_core::home::simio_dir(home.path()).join(hash());
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("simio");
         std::fs::write(
@@ -642,12 +657,16 @@ done
     }
 
     #[cfg(target_os = "macos")]
-    fn ops(home: &Path) -> Vec<String> {
-        std::fs::read_to_string(home.join("simio").join(hash()).join("ops"))
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+    fn ops(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<String> {
+        std::fs::read_to_string(
+            phonedriver_core::home::simio_dir(home)
+                .join(hash())
+                .join("ops"),
+        )
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
     }
 
     #[test]

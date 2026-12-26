@@ -132,8 +132,13 @@ impl Replay {
         from: usize,
         vars: Vec<(String, String)>,
     ) -> Result<Replay, Failure> {
-        let text = std::fs::read_to_string(file)
-            .map_err(|e| Failure::Local(format!("cannot read {}: {e}", file.display())))?;
+        let absolute = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+        let text = std::fs::read_to_string(&absolute).map_err(|e| {
+            Failure::Local(format!(
+                "cannot read {}: {e}. Check the path, or save a run with `phonedriver save <name>.steps`.",
+                absolute.display()
+            ))
+        })?;
         Replay::parse(&file.display().to_string(), &text, from, vars)
     }
 

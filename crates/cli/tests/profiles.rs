@@ -62,7 +62,7 @@ fn daemon(phones: Vec<(&'static str, Arc<FakeDevice>)>) -> (Arc<Daemon>, tempfil
     let d = Daemon::new(
         source,
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, home)
@@ -135,7 +135,7 @@ async fn a_scene_that_fails_or_is_killed_still_removes_its_profile() {
         ],
     );
     let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("phonedriver"))
-        .env("PHONEDRIVER_HOME", home.path())
+        .env("PHONEDRIVER_HOME", home.path().join("pd"))
         .env("PHONEDRIVER_SOCKET", &socket)
         .env_remove("PHONEDRIVER_DEVICE")
         .env_remove("PHONEDRIVER_SESSION")

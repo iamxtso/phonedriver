@@ -15,7 +15,6 @@ mod envfile;
 pub mod farm;
 pub mod init;
 mod ios_wifi;
-pub mod layout;
 pub mod live;
 mod matrix;
 pub mod mcp;

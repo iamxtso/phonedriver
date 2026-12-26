@@ -16,7 +16,8 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
             }
         }),
         Verb::Ios(..) => Some("`ios` prepares an iPhone through this machine's Xcode and cable"),
-        Verb::Devices
+        Verb::Paths
+        | Verb::Devices
         | Verb::Daemon(..)
         | Verb::Farm(..)
         | Verb::Live(..)
@@ -24,7 +25,6 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Version => None,
         Verb::Checkpoint(..)
         | Verb::Snapshot(..)
-        | Verb::Layout(..)
         | Verb::Screen(..)
         | Verb::Tap(..)
         | Verb::Drag(..)
@@ -63,6 +63,14 @@ pub(crate) fn of_a_host(device: &str) -> Option<(&str, &str)> {
 }
 
 pub fn run(cli: Cli) -> ExitCode {
+    if !matches!(
+        cli.command,
+        Some(Verb::Version) | Some(Verb::Skill) | Some(Verb::Paths)
+    ) && let Err(why) = phonedriver_core::home::ensure_home(&socket::roots())
+    {
+        eprintln!("error: {why}");
+        return ExitCode::from(2);
+    }
     let Some(verb) = cli.command else {
         eprintln!("{}", usage());
         return ExitCode::from(2);
@@ -80,6 +88,7 @@ pub fn run(cli: Cli) -> ExitCode {
             println!("phonedriver {VERSION}");
             ExitCode::SUCCESS
         }
+        Verb::Paths => home_paths::run(cli.json),
         Verb::Daemon(DaemonVerb {
             command: Some(DaemonCommand::Stop),
             ..
@@ -111,7 +120,7 @@ pub fn run(cli: Cli) -> ExitCode {
             WifiCommand::Untether => crate::wireless::untether(cli.device.as_deref()),
             WifiCommand::On | WifiCommand::Off => {
                 let on = matches!(command, WifiCommand::On);
-                if crate::ios_wifi::run(&socket::home(), on, cli.device.as_deref()) {
+                if crate::ios_wifi::run(&socket::roots(), on, cli.device.as_deref()) {
                     ExitCode::SUCCESS
                 } else {
                     ExitCode::from(1)
@@ -136,21 +145,21 @@ pub fn run(cli: Cli) -> ExitCode {
             dry_run,
             remove: true,
             ..
-        }) => crate::init::remove(&socket::home(), dry_run),
+        }) => crate::init::remove(&socket::roots(), dry_run),
         Verb::Init(InitVerb {
             dry_run,
             register_only,
             skill,
             remove: false,
         }) => crate::init::run(
-            &socket::home(),
+            &socket::roots(),
             cli.device.as_deref(),
             dry_run,
             register_only,
             skill,
         ),
         Verb::Start(StartVerb { yes }) => {
-            crate::start::run(&socket::home(), cli.device.as_deref(), yes, &cli.session)
+            crate::start::run(&socket::roots(), cli.device.as_deref(), yes, &cli.session)
         }
         Verb::Skill => {
             print!("{}", crate::init::SKILL);
@@ -159,7 +168,7 @@ pub fn run(cli: Cli) -> ExitCode {
         Verb::Ios(IosVerb {
             command: IosCommand::Setup { download_ddi, ddi },
         }) => {
-            if crate::doctor::ios_setup(&socket::home(), download_ddi, ddi.as_deref()) {
+            if crate::doctor::ios_setup(&socket::roots(), download_ddi, ddi.as_deref()) {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)
@@ -168,7 +177,7 @@ pub fn run(cli: Cli) -> ExitCode {
         Verb::Ios(IosVerb {
             command: IosCommand::Register,
         }) => {
-            if crate::ios_wifi::register(&socket::home(), cli.device.as_deref()) {
+            if crate::ios_wifi::register(&socket::roots(), cli.device.as_deref()) {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)
@@ -178,7 +187,7 @@ pub fn run(cli: Cli) -> ExitCode {
             all_devices,
             install_adb,
         }) => crate::doctor::run(
-            &socket::home(),
+            &socket::roots(),
             cli.device.as_deref(),
             all_devices,
             install_adb,

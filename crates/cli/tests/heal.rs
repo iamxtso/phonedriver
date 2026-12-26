@@ -46,7 +46,7 @@ fn rig(tree: RawTree) -> Rig {
     let d = Daemon::new(
         Arc::new(OneDevice(device)),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     Rig { d, _home: home }

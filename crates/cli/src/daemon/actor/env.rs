@@ -130,9 +130,7 @@ impl Actor {
 
     /// A pin a replay made for its own run, by a daemon that is gone, belongs to a run that is over.
     pub(super) async fn env_recover(&mut self) -> Result<(), Error> {
-        let kept_any = std::fs::read_dir(self.home.join("env-before"))
-            .map(|mut d| d.next().is_some())
-            .unwrap_or(false);
+        let kept_any = phonedriver_core::store::env_any(&self.home).unwrap_or(false);
         if kept_any && let Ok(device) = self.device() {
             let store = self.ledger_key(device.as_ref()).await?;
             self.env_put_back_when_left(&device, &store).await?;

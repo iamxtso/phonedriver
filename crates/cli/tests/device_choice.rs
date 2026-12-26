@@ -50,7 +50,7 @@ fn daemon(ids: &[&'static str], blocked: &[&'static str]) -> (Arc<Daemon>, tempf
             blocked: blocked.to_vec(),
         }),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, home)

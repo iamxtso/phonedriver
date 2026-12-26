@@ -1024,6 +1024,7 @@
   },
   {
    "name": "devices",
+   "tool": "devices",
    "doc": "List the connected devices.",
    "positional": [],
    "options": [
@@ -1475,30 +1476,6 @@
    "reply": "text"
   },
   {
-   "name": "layout",
-   "tool": "layout",
-   "doc": "Return the layout tree of the screen as JSON text in the Android CLI shape.",
-   "positional": [],
-   "options": [
-    {
-     "name": "flat",
-     "type": "bool",
-     "doc": "Return a flat list of elements instead of a tree."
-    },
-    {
-     "name": "full",
-     "type": "bool",
-     "doc": "Include non-interactive and hidden elements."
-    },
-    {
-     "name": "no_idle",
-     "type": "bool",
-     "doc": "Do not wait for Android's UI to be idle before reading."
-    }
-   ],
-   "reply": "text"
-  },
-  {
    "name": "screen",
    "tool": "screen",
    "doc": "Capture the screen, or resolve #N labels in an annotated screenshot.",
@@ -1583,6 +1560,6 @@
    "reply": "screenshot"
   }
  ],
- "unwrapped_tools": ["snapshot"],
- "not_in_sdk": {}
+ "unwrapped_tools": ["snapshot", "act"],
+ "not_in_sdk": {"screen": ["resolve"]}
 }

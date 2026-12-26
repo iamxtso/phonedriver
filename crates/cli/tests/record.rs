@@ -49,7 +49,7 @@ fn setup(trees: Vec<RawTree>, recorder: bool) -> (Arc<Daemon>, Arc<FakeDevice>, 
     let d = Daemon::new(
         Arc::new(One(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, fake, home)
@@ -87,7 +87,7 @@ async fn a_recording_keeps_the_actions_done_during_it_with_their_times() {
     let started = ok(&d, "record", json!({"action": "start"})).await;
     let path = started["path"].as_str().unwrap().to_string();
     assert!(
-        path.starts_with(home.path().join("tmp").join("fake_1").to_str().unwrap())
+        path.starts_with(home.path().join("recordings").to_str().unwrap())
             && path.ends_with(".mp4"),
         "{path}"
     );
@@ -112,7 +112,13 @@ async fn a_recording_keeps_the_actions_done_during_it_with_their_times() {
     );
     assert_eq!(r["steps"], 2);
     let listed = steps(r["steps_path"].as_str().unwrap());
-    assert_eq!(r["steps_path"], format!("{path}.steps.jsonl").as_str());
+    assert_eq!(
+        r["steps_path"],
+        std::path::Path::new(&path)
+            .with_extension("steps.jsonl")
+            .to_str()
+            .unwrap()
+    );
     assert_eq!(listed.len(), 2, "{listed:?}");
     assert_eq!(listed[0]["summary"], "tapped @e1 \"One\"");
     assert_eq!(listed[0]["at"], json!({"x": 180.0, "y": 130.0}));

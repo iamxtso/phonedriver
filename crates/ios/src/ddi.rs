@@ -75,8 +75,8 @@ pub fn in_dir(dir: &Path) -> Result<Files, Error> {
     Ok(Files(dir.to_path_buf()))
 }
 
-fn cache_dir(home: &Path) -> PathBuf {
-    home.join("ddi").join(&COMMIT[..12])
+fn cache_dir(home: &(impl phonedriver_core::home::Home + ?Sized)) -> PathBuf {
+    phonedriver_core::home::ddi_dir(home).join(&COMMIT[..12])
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -93,17 +93,17 @@ fn holds(dir: &Path, files: &[(&str, &str)]) -> bool {
 }
 
 /// The files an earlier download left under `home`, if every one is still the pinned one.
-pub fn cached(home: &Path) -> Option<Files> {
+pub fn cached(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Option<Files> {
     let dir = cache_dir(home);
     holds(&dir, &PINNED).then_some(Files(dir))
 }
 
 /// Downloads the pinned files into `home` with `curl` (Windows 10 and later, macOS and Linux all ship it) and checks
 /// each against its hash. Only `phonedriver ios setup --download-ddi` calls this.
-pub async fn download(home: &Path) -> Result<Files, Error> {
+pub async fn download(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Result<Files, Error> {
     let dir = cache_dir(home);
     let failed = |detail: String| Error::Transport { detail };
-    std::fs::create_dir_all(&dir)
+    phonedriver_core::home::create_dir_private(&dir)
         .map_err(|e| failed(format!("cannot create {}: {e}", dir.display())))?;
     for (name, hash) in PINNED {
         let file = dir.join(name);
@@ -127,6 +127,11 @@ pub async fn download(home: &Path) -> Result<Files, Error> {
                 String::from_utf8_lossy(&out.stderr).trim()
             )));
         }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o600));
+        }
         let got = std::fs::read(&part)
             .map(|bytes| sha256_hex(&bytes))
             .unwrap_or_default();
@@ -140,6 +145,7 @@ pub async fn download(home: &Path) -> Result<Files, Error> {
         std::fs::rename(&part, &file)
             .map_err(|e| failed(format!("cannot write {}: {e}", file.display())))?;
     }
+    let _ = phonedriver_core::home::own_tree(&dir);
     Ok(Files(dir))
 }
 

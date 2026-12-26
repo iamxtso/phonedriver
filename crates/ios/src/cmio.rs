@@ -2,8 +2,6 @@
 //! with nothing installed on the device (decision D1157). The helper is compiled from `ios-runner/CMIO/cmio.m` with
 //! Xcode's clang on first use; off a Mac every call answers `Unsupported`.
 
-use std::path::Path;
-
 use phonedriver_core::error::{Error, Op};
 use serde::Deserialize;
 use serde_json::Value;
@@ -221,18 +219,22 @@ mod mac {
     use super::*;
 
     /// Compiles the helper once per source hash under `<home>/cmio/<hash>`, removing the builds of other sources.
-    pub(super) async fn build(home: &Path) -> Result<PathBuf> {
+    pub(super) async fn build(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+    ) -> Result<PathBuf> {
         static BUILDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
         let _one_at_a_time = BUILDING.lock().await;
         let hash = hash();
-        let root = home.join("cmio");
+        let root = phonedriver_core::home::cmio_dir(home);
         let dir = root.join(&hash);
         let exe = dir.join("cmio");
         if exe.is_file() {
             return Ok(exe);
         }
-        std::fs::create_dir_all(&dir)
-            .and_then(|()| std::fs::write(dir.join("cmio.m"), SOURCE))
+        phonedriver_core::home::create_dir_private(&dir)
+            .and_then(|()| {
+                phonedriver_core::home::write_private(&dir.join("cmio.m"), SOURCE.as_bytes())
+            })
             .map_err(|e| failed(format!("cannot write {}: {e}", dir.display())))?;
         let out = Command::new("xcrun")
             .args(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation"])
@@ -253,6 +255,7 @@ mod mac {
         }
         std::fs::rename(dir.join("cmio.part"), &exe)
             .map_err(|e| failed(format!("cannot keep {}: {e}", exe.display())))?;
+        let _ = phonedriver_core::home::own_tree(&dir);
         for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
             if entry.file_name() != hash.as_str() {
                 let _ = std::fs::remove_dir_all(entry.path());
@@ -279,7 +282,9 @@ mod mac {
 }
 
 /// The screen capture devices this Mac offers.
-pub async fn list(home: &Path) -> Result<Vec<CaptureDevice>> {
+pub async fn list(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<Vec<CaptureDevice>> {
     #[cfg(target_os = "macos")]
     {
         let exe = mac::build(home).await?;
@@ -304,7 +309,11 @@ pub async fn list(home: &Path) -> Result<Vec<CaptureDevice>> {
 
 impl Capture {
     /// Starts capturing the device `id`, its pictures at `scale` of its pixels; returns once the first came.
-    pub async fn start(home: &Path, id: &str, scale: f32) -> Result<Capture> {
+    pub async fn start(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        id: &str,
+        scale: f32,
+    ) -> Result<Capture> {
         #[cfg(target_os = "macos")]
         {
             let exe = mac::build(home).await?;

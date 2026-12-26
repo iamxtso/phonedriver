@@ -104,6 +104,8 @@ pub struct Rendered {
     pub drawn: Vec<Option<crate::aim::Drawn>>,
     /// Canonical units per dp (Android density; 1.0 on iOS).
     pub dp: f32,
+    /// Source raw node of each element, when the element came from the accessibility tree.
+    pub raw: Vec<Option<usize>>,
 }
 
 /// The ids that name one element of a screen and no other, which are the only ones a line can name a control by
@@ -190,6 +192,7 @@ impl Rendered {
 
     pub fn build(nodes: Vec<Node>, refs: &[Ref], header: Header, dp: f32) -> Rendered {
         let parents: Vec<Option<usize>> = nodes.iter().map(|n| n.parent).collect();
+        let raw: Vec<Option<usize>> = nodes.iter().map(|n| Some(n.raw)).collect();
         let mut elements: Vec<Element> = nodes
             .into_iter()
             .zip(refs)
@@ -220,6 +223,7 @@ impl Rendered {
             parents,
             drawn: Vec::new(),
             dp,
+            raw,
         };
         // Safari on iOS: with no field being typed into, WebKit calls every field on the page focused.
         let claims: Vec<usize> = (0..rendered.elements.len())
@@ -556,7 +560,7 @@ impl Rendered {
         {
             let _ = write!(
                 out,
-                "\nhint: Run `phonedriver layout` to print the full text for every element."
+                "\nhint: Run `phonedriver snapshot --within @eN` to print one element's text uncut."
             );
         }
         let bare = lines

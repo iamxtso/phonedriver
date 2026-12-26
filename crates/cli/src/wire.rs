@@ -1,9 +1,10 @@
 //! Request and reply shapes of the client to daemon protocol (`docs/protocol.md` section 1).
 
 use phonedriver_core::device::Capabilities;
-use phonedriver_core::element::{Element, Ref, Role};
+use phonedriver_core::element::{Ref, Role};
 use phonedriver_core::error::Direction;
 use phonedriver_core::geometry::Rect;
+use phonedriver_core::observation::{ObservedElement, Window};
 use phonedriver_core::render::Header;
 use serde::{Deserialize, Serialize};
 
@@ -121,6 +122,16 @@ pub enum Action {
     Press {
         key: String,
     },
+    /// Presses arbitrary key names or codes in order, or together as a chord.
+    Keys {
+        keys: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delay_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        chord: bool,
+    },
     Clear {
         target: Target,
     },
@@ -134,6 +145,8 @@ pub enum Action {
     Drag {
         from: Target,
         to: Target,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
     },
     Pinch {
         direction: PinchDirection,
@@ -287,9 +300,12 @@ impl std::fmt::Debug for Action {
                 text.chars().count()
             ),
             Action::Press { key } => write!(f, "Press({key})"),
+            Action::Keys { keys, chord, .. } => {
+                write!(f, "Keys({}, chord {chord})", keys.join(","))
+            }
             Action::Clear { target } => write!(f, "Clear({target:?})"),
             Action::Swipe { direction, .. } => write!(f, "Swipe({direction:?})"),
-            Action::Drag { from, to } => write!(f, "Drag({from:?} to {to:?})"),
+            Action::Drag { from, to, ms } => write!(f, "Drag({from:?} to {to:?}, {ms:?})"),
             Action::Pinch { direction, .. } => write!(f, "Pinch({direction:?})"),
             Action::Scroll {
                 direction,
@@ -380,8 +396,12 @@ pub struct Observation {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub still_changing: Option<Rect>,
     pub loading: bool,
+    /// Canonical element list, only when the request asked for elements or the full tree.
     #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub elements: Option<Vec<Element>>,
+    pub elements: Option<Vec<ObservedElement>>,
+    /// Window metadata for the elements, in the same observation.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub windows: Option<Vec<Window>>,
     /// The device's own tree JSON, only when the request asked to capture a fixture.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub capture: Option<String>,
@@ -684,16 +704,6 @@ pub struct Common {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct LayoutParams {
-    #[serde(default)]
-    pub flat: bool,
-    #[serde(default)]
-    pub full: bool,
-    #[serde(default)]
-    pub no_idle: bool,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
 pub struct ScreenParams {
     #[serde(default)]
     pub annotate: bool,
@@ -733,6 +743,9 @@ pub struct SnapshotParams {
     pub no_settle: bool,
     #[serde(default)]
     pub elements: bool,
+    /// With elements, include every raw tree node, hidden and off-screen ones too.
+    #[serde(default)]
+    pub full: bool,
     #[serde(default)]
     pub capture: bool,
     #[serde(default)]

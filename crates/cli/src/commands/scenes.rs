@@ -224,11 +224,18 @@ pub(super) async fn scenes_verb(
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default()
             };
-            let folders = [
-                (crate::daemon::socket::home(), "<phonedriver home>"),
-                (std::env::home_dir().unwrap_or_default(), "~"),
-            ]
-            .map(|(f, words)| (f.display().to_string(), words));
+            let roots = crate::daemon::socket::roots();
+            let mut folders: Vec<(String, &str)> = [roots.root.clone(), roots.runtime.clone()]
+                .into_iter()
+                .map(|p| (p.display().to_string(), "<phonedriver home>"))
+                .collect();
+            folders.push((
+                std::env::home_dir()
+                    .unwrap_or_default()
+                    .display()
+                    .to_string(),
+                "~",
+            ));
             let replay = |d: &mut Value, file: &str| {
                 if let Some(n) = kept {
                     d["replay"] = json!({"file": file, "steps": n, "from_launch": from_launch,

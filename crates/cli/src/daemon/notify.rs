@@ -71,7 +71,10 @@ const LINK_ANSWER_WAIT: Duration = Duration::from_millis(500);
 impl LiveLink {
     /// Writes the page that goes to `url`, owner-only, under `home`, keyed by process id so concurrent `live` runs do
     /// not remove each other's file.
-    pub fn write(home: &Path, url: &str) -> std::io::Result<LiveLink> {
+    pub fn write(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        url: &str,
+    ) -> std::io::Result<LiveLink> {
         Self::write_named(
             home,
             &format!("{LINK_PREFIX}{}{LINK_SUFFIX}", std::process::id()),
@@ -79,10 +82,15 @@ impl LiveLink {
         )
     }
 
-    fn write_named(home: &Path, name: &str, url: &str) -> std::io::Result<LiveLink> {
+    fn write_named(
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        name: &str,
+        url: &str,
+    ) -> std::io::Result<LiveLink> {
         use std::io::Write;
-        crate::private::dir(home)?;
-        let page = home.join(name);
+        let dir = phonedriver_core::home::run(home);
+        crate::private::dir(&dir)?;
+        let page = dir.join(name);
         match std::fs::remove_file(&page) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -120,8 +128,8 @@ impl LiveLink {
     }
 
     /// Valid link files under `home`, newest first.
-    fn candidates(home: &Path) -> Vec<(LiveLink, u16)> {
-        let Ok(entries) = std::fs::read_dir(home) else {
+    fn candidates(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<(LiveLink, u16)> {
+        let Ok(entries) = std::fs::read_dir(phonedriver_core::home::run(home)) else {
             return Vec::new();
         };
         let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
@@ -151,12 +159,12 @@ impl LiveLink {
     /// The newest valid link left under `home`, with its port; `None` when there is none or none holds the live
     /// page's address.
     #[cfg(test)]
-    fn read(home: &Path) -> Option<(LiveLink, u16)> {
+    fn read(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Option<(LiveLink, u16)> {
         Self::candidates(home).into_iter().next()
     }
 
     /// The newest link under `home` whose live page still answers.
-    async fn running(home: &Path) -> Option<LiveLink> {
+    async fn running(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Option<LiveLink> {
         for (link, port) in Self::candidates(home) {
             let connect = tokio::net::TcpStream::connect(("127.0.0.1", port));
             if matches!(
@@ -549,14 +557,14 @@ pub struct Desk {
     pub notifier: Notifier,
     secrets: std::sync::Arc<super::secrets::Secrets>,
     source: std::sync::Arc<dyn super::DeviceSource>,
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
 }
 
 impl Desk {
     pub fn new(
         source: std::sync::Arc<dyn super::DeviceSource>,
         secrets: std::sync::Arc<super::secrets::Secrets>,
-        home: PathBuf,
+        home: phonedriver_core::home::Roots,
     ) -> std::sync::Arc<Desk> {
         std::sync::Arc::new(Desk {
             notifier: Notifier::default(),

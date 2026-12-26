@@ -1,9 +1,8 @@
-//! What `env` pinned on a device and what each value was, one file per device in `env-before/` under the daemon's
-//! home (decision D467). A file, so that a daemon killed in the middle of a run still has what to put back.
-
-use std::path::Path;
+//! What `env` pinned on a device and what each value was, kept in `env_before` (decision D467, D1444).
 
 use phonedriver_core::env::Pin;
+use phonedriver_core::home;
+use phonedriver_core::store;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,45 +10,34 @@ pub struct Record {
     pub device: String,
     pub on_at_ms: i64,
     pub pins: Vec<Pin>,
-    /// `demo on` was run by the pin, so putting back runs `demo off`.
     pub demo: bool,
-    /// A replay pinned it for its own run: whoever ends the run, or a daemon that finds it left, puts it back.
     pub scoped: bool,
-    /// The daemon process that wrote it.
     pub daemon: u32,
 }
 
-const FOLDER: &str = "env-before";
-
-pub fn read(home: &Path, device: &str) -> Result<Option<Record>, String> {
-    let path = super::originals::file(home, FOLDER, device);
-    match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-            format!(
-                "{} is not a record phonedriver can read: {e}. Fix or delete it.",
-                path.display()
-            )
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("cannot read {}: {e}", path.display())),
+pub fn read(home: &(impl home::Home + ?Sized), device: &str) -> Result<Option<Record>, String> {
+    match store::env_get(home, device).map_err(|e| format!("cannot read env record: {e}"))? {
+        Some(text) => serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|e| format!("an env record cannot be read: {e}. Run `phonedriver --device {device} env restore` to replace it.")),
+        None => Ok(None),
     }
 }
 
-/// Writes the record, or with `None` removes it.
-pub fn write(home: &Path, device: &str, record: Option<&Record>) -> Result<(), String> {
-    let path = super::originals::file(home, FOLDER, device);
-    let failed = |e: std::io::Error| format!("cannot write {}: {e}", path.display());
-    let Some(record) = record else {
-        return match std::fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(e)),
-            _ => Ok(()),
-        };
-    };
-    let text = serde_json::to_vec(record).map_err(|e| failed(e.into()))?;
-    let beside = path.with_extension("json.tmp");
-    path.parent()
-        .map_or(Ok(()), crate::private::dir)
-        .and_then(|()| crate::private::write(&beside, &text))
-        .and_then(|()| std::fs::rename(&beside, &path))
-        .map_err(failed)
+pub fn write(
+    home: &(impl home::Home + ?Sized),
+    device: &str,
+    record: Option<&Record>,
+) -> Result<(), String> {
+    match record {
+        Some(r) => {
+            let text =
+                serde_json::to_string(r).map_err(|e| format!("cannot write env record: {e}"))?;
+            store::env_set(home, device, Some(&text))
+                .map_err(|e| format!("cannot write env record: {e}"))
+        }
+        None => {
+            store::env_set(home, device, None).map_err(|e| format!("cannot write env record: {e}"))
+        }
+    }
 }

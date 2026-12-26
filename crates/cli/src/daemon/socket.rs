@@ -8,7 +8,7 @@ use interprocess::local_socket::{GenericFilePath, ListenerOptions, ToFsName};
 
 pub use interprocess::local_socket::tokio::{Listener, Stream};
 
-/// `PHONEDRIVER_SOCKET`, else under `PHONEDRIVER_HOME`, else `$XDG_RUNTIME_DIR/phonedriver`, else `~/.phonedriver/run`.
+/// `PHONEDRIVER_SOCKET`, else the runtime root's `daemon.sock`.
 pub fn socket_path() -> PathBuf {
     if let Some(p) = std::env::var_os("PHONEDRIVER_SOCKET") {
         return PathBuf::from(p);
@@ -30,12 +30,7 @@ pub fn socket_path() -> PathBuf {
     }
     #[cfg(not(windows))]
     {
-        if std::env::var_os("PHONEDRIVER_HOME").is_none()
-            && let Some(x) = std::env::var_os("XDG_RUNTIME_DIR")
-        {
-            return PathBuf::from(x).join("phonedriver").join("daemon.sock");
-        }
-        fit_sun_path(home().join("run").join("daemon.sock"))
+        fit_sun_path(phonedriver_core::home::socket_path(&roots()))
     }
 }
 
@@ -44,7 +39,7 @@ pub fn socket_path() -> PathBuf {
 const SUN_PATH_MAX: usize = 100;
 
 /// A socket path that fits `sun_path`: the path itself, else a hash of it in a private directory under `$TMPDIR`
-/// (or `/tmp`), so a long `PHONEDRIVER_HOME` works and the client and the daemon still compute the same name.
+/// (or `/tmp`), so a long path works and the client and the daemon still compute the same name.
 #[cfg(unix)]
 fn fit_sun_path(path: PathBuf) -> PathBuf {
     let tmp = std::env::var_os("TMPDIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
@@ -74,15 +69,9 @@ fn short_socket_path(path: PathBuf, tmp: &Path, user: &str) -> PathBuf {
     }
 }
 
-/// `PHONEDRIVER_HOME`, else `~/.phonedriver`.
-pub fn home() -> PathBuf {
-    if let Some(h) = std::env::var_os("PHONEDRIVER_HOME") {
-        return PathBuf::from(h);
-    }
-    let base = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map_or_else(|| PathBuf::from("."), PathBuf::from);
-    base.join(".phonedriver")
+/// The single phonedriver root and its runtime directory.
+pub fn roots() -> phonedriver_core::home::Roots {
+    phonedriver_core::home::Roots::resolve()
 }
 
 fn name(path: &Path) -> io::Result<interprocess::local_socket::Name<'_>> {
@@ -155,7 +144,19 @@ pub async fn listen(path: &Path) -> io::Result<Listener> {
                 .create(dir)?;
             std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
         }
-        let lock = std::fs::File::create(path.with_extension("lock"))?;
+        let lock = crate::private::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path.with_extension("lock"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                path.with_extension("lock"),
+                std::fs::Permissions::from_mode(0o600),
+            )?;
+        }
         lock.lock()?;
         if path.exists() {
             if std::os::unix::net::UnixStream::connect(path).is_ok() {
@@ -185,7 +186,8 @@ mod tests {
     async fn a_client_does_not_connect_through_a_folder_another_account_could_write_in() {
         use std::os::unix::fs::PermissionsExt;
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("run").join("daemon.sock");
+        let roots = phonedriver_core::home::Roots::isolated(home.path());
+        let path = phonedriver_core::home::socket_path(&roots);
         let listener = listen(&path).await.unwrap();
         let accept = tokio::spawn(async move { while listener.accept().await.is_ok() {} });
         connect(&path).await.unwrap();

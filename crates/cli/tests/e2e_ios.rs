@@ -65,7 +65,7 @@ impl Rig {
         let out = self
             .command()
             .env("PHONEDRIVER_SIM_RUNNER", "1")
-            .args(["layout", "--no-idle"])
+            .args(["--no-settle", "snapshot"])
             .output()
             .unwrap();
         assert!(
@@ -272,7 +272,7 @@ fn as_an_iphone(rig: &Rig) {
         .command()
         .env("PHONEDRIVER_SIM_RUNNER", "1")
         .env("PHONEDRIVER_SIM_HID", "0")
-        .args(["layout", "--no-idle"])
+        .args(["--no-settle", "snapshot"])
         .output()
         .unwrap();
     assert!(out.status.success());

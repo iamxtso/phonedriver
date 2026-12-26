@@ -226,7 +226,7 @@ fn not_probed(label: &str, id: &str, why: &str) -> Check {
 /// Simulators that no live session holds, plus every device with `all_devices`. Fails when any check fails, and
 /// exits as every command does when `only` names no device. With `json`, prints one object and asks nothing.
 pub fn run(
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
     only: Option<&str>,
     all_devices: bool,
     install_adb: bool,
@@ -309,12 +309,83 @@ fn as_json(checks: &[Check]) -> serde_json::Value {
 }
 
 /// Every check `doctor` prints, in its order.
-pub async fn checks(home: &Path, only: Option<&str>, all_devices: bool) -> Vec<Check> {
+pub async fn checks(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    only: Option<&str>,
+    all_devices: bool,
+) -> Vec<Check> {
     let scope = &mut Scope::ask(only, all_devices).await;
+    let roots = phonedriver_core::home::Home::roots(home);
+    let foreign = phonedriver_core::home::foreign_entries(&roots);
+    let mut notes = roots.notes.clone();
+    if !foreign.is_empty() {
+        notes.push(phonedriver_core::home::foreign_error(&roots, &foreign));
+    }
+    let root_detail = format!(
+        "{} ({}) · {} · runtime {}{}",
+        roots.root.display(),
+        roots.source,
+        if roots.root.is_dir() {
+            "exists"
+        } else {
+            "missing"
+        },
+        roots.runtime.display(),
+        if notes.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", notes.join(" · "))
+        }
+    );
+    let mut checks = vec![if foreign.is_empty() {
+        Check::ok("home root", root_detail)
+    } else {
+        Check::bad(
+            Status::Fail,
+            "home root",
+            root_detail,
+            format!(
+                "Move the foreign entries ({}) aside or set another root with PHONEDRIVER_HOME, then run `phonedriver paths`.",
+                foreign.join(", ")
+            ),
+        )
+    }];
+    let store_path = phonedriver_core::home::store_db(&roots);
+    match phonedriver_core::store::open(&roots) {
+        Ok(_) => checks.push(Check::ok(
+            "store.db",
+            format!(
+                "schema {} ({}) at {}",
+                phonedriver_core::store::SCHEMA_VERSION,
+                phonedriver_core::home::LAYOUT,
+                store_path.display()
+            ),
+        )),
+        Err(why) => checks.push(Check::bad(
+            Status::Fail,
+            "store.db",
+            why,
+            String::from("Run `phonedriver paths` to see the root and store path. A newer schema needs a newer phonedriver; an unsupported or corrupt store needs a different PHONEDRIVER_HOME."),
+        )),
+    }
+    let violations = phonedriver_core::home::permission_violations(&roots);
+    if violations.is_empty() {
+        checks.push(Check::ok(
+            "home permissions",
+            format!("root {} 700 · dirs 700 · files 600", roots.root.display()),
+        ));
+    } else {
+        checks.push(Check::bad(
+            Status::Fail,
+            "home permissions",
+            format!("{} violation(s): {}", violations.len(), violations.join("; ")),
+            String::from("Run `chmod 700` on the listed directories and `chmod 600` on the listed files, or move the root aside."),
+        ));
+    }
     #[cfg(feature = "android")]
-    let mut checks = android(&Adb::from_env(home), home, only, scope).await;
+    checks.extend(android(&Adb::from_env(home), home, only, scope).await);
     #[cfg(not(feature = "android"))]
-    let mut checks = Vec::new();
+    let _ = home;
     checks.extend(ios(home, only, scope).await);
     checks.extend(physical(home, only, scope).await);
     checks.extend(demo_left_on(home, only));
@@ -346,7 +417,10 @@ pub async fn checks(home: &Path, only: Option<&str>, all_devices: bool) -> Vec<C
 
 /// A status bar `demo on` dressed and nothing has put back (decision D315): the record outlives the daemon that wrote
 /// it, so a daemon that was stopped or killed left the device dressed.
-fn demo_left_on(home: &Path, only: Option<&str>) -> Vec<Check> {
+fn demo_left_on(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    only: Option<&str>,
+) -> Vec<Check> {
     crate::daemon::dressing::all(home)
         .into_iter()
         .filter_map(|(name, held)| match held {
@@ -370,10 +444,8 @@ fn demo_left_on(home: &Path, only: Option<&str>) -> Vec<Check> {
                     format!("demo {name}"),
                     format!("a demo record phonedriver cannot read: {e}"),
                     format!(
-                        "Fix or delete {}.",
-                        home.join("demo-before")
-                            .join(format!("{name}.json"))
-                            .display()
+                        "Run `phonedriver --device {name} demo off` to replace the record in {}.",
+                        phonedriver_core::home::store_db(home).display()
                     ),
                 )
             }),
@@ -382,7 +454,7 @@ fn demo_left_on(home: &Path, only: Option<&str>) -> Vec<Check> {
 }
 
 /// The machine's own tools, before any device: the adb server and, on a Mac, Xcode.
-pub async fn tools(home: &Path) -> Vec<Check> {
+pub async fn tools(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<Check> {
     let mut checks = Vec::new();
     #[cfg(feature = "android")]
     checks.push(adb_check(&Adb::from_env(home), home).await.0);
@@ -403,7 +475,7 @@ pub enum AdbNeed {
 }
 
 #[cfg(feature = "android")]
-pub async fn adb_need(home: &Path) -> AdbNeed {
+pub async fn adb_need(home: &(impl phonedriver_core::home::Home + ?Sized)) -> AdbNeed {
     if let Some(adb) = phonedriver_android::avd::adb(&|k| std::env::var_os(k), home) {
         return AdbNeed::Installed(adb);
     }
@@ -418,7 +490,7 @@ pub async fn adb_need(home: &Path) -> AdbNeed {
 /// With no adb installed and no server answering, offers Google's Platform-Tools: asked in a terminal, or downloaded
 /// at once with `--install-adb`, which an agent runs only after the person agreed to Google's terms.
 #[cfg(feature = "android")]
-async fn offer_adb(home: &Path, install: bool) {
+async fn offer_adb(home: &(impl phonedriver_core::home::Home + ?Sized), install: bool) {
     use phonedriver_android::platform_tools;
     use std::io::{IsTerminal, Write};
     let offer = match adb_need(home).await {
@@ -486,7 +558,11 @@ fn paired(found: &phonedriver_ios::discovery::Found, link: &str) -> String {
     )
 }
 
-pub async fn ios(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Check> {
+pub async fn ios(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    only: Option<&str>,
+    scope: &Scope,
+) -> Vec<Check> {
     if !cfg!(target_os = "macos") {
         return Vec::new();
     }
@@ -599,7 +675,12 @@ fn xctest_log_check(udid: &str, state: phonedriver_ios::device::XctestLog) -> Op
 }
 
 /// Read before the probes below, which use the runner and so turn the log off themselves.
-fn xctest_logs(home: &Path, listed: Vec<String>, only: Option<&str>, scope: &Scope) -> Vec<Check> {
+fn xctest_logs(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    listed: Vec<String>,
+    only: Option<&str>,
+    scope: &Scope,
+) -> Vec<Check> {
     let mut udids = listed;
     udids.extend(
         phonedriver_ios::device::marked(home)
@@ -650,7 +731,12 @@ fn left_alone(label: &str, ids: impl Iterator<Item = String>, scope: &Scope) -> 
 /// The adb server at `Adb::from_env(home)`, then every device it lists. A device in the `device` state is probed through
 /// the daemon, which deploys the agent and holds UiAutomation, so the probe must not start a second agent.
 #[cfg(feature = "android")]
-pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Scope) -> Vec<Check> {
+pub async fn android(
+    adb: &Adb,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    only: Option<&str>,
+    scope: &mut Scope,
+) -> Vec<Check> {
     let (server, up) = adb_check(adb, home).await;
     let mut checks = vec![server];
     if !up {
@@ -745,7 +831,10 @@ pub async fn android(adb: &Adb, home: &Path, only: Option<&str>, scope: &mut Sco
 
 /// The adb server's check, and whether it answered.
 #[cfg(feature = "android")]
-async fn adb_check(adb: &Adb, home: &Path) -> (Check, bool) {
+async fn adb_check(
+    adb: &Adb,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> (Check, bool) {
     let configured = std::env::var("ADB_SERVER_SOCKET").ok();
     let version = adb.version().await;
     let installed = phonedriver_android::avd::adb(&|k| std::env::var_os(k), home).is_some();
@@ -965,7 +1054,7 @@ fn cannot_reach_daemon(name: String, e: &Failure) -> Check {
 fn daemon_down_fix() -> String {
     format!(
         "`phonedriver daemon stop` clears a daemon that is stuck, and `phonedriver daemon` in a terminal prints why a new one cannot start. Its log is {}.",
-        socket::home().join("daemon.log").display()
+        phonedriver_core::home::daemon_log(&socket::roots()).display()
     )
 }
 
@@ -973,14 +1062,14 @@ fn daemon_down_fix() -> String {
 fn agent_log_fix() -> String {
     format!(
         "The daemon log is {}.",
-        socket::home().join("daemon.log").display()
+        phonedriver_core::home::daemon_log(&socket::roots()).display()
     )
 }
 
-fn runner_log_fix(home: &Path, id: &str) -> String {
+fn runner_log_fix(home: &(impl phonedriver_core::home::Home + ?Sized), id: &str) -> String {
     format!(
         "The runner log is {}.",
-        home.join("runner")
+        phonedriver_core::home::runner_logs_dir(home)
             .join(format!("{}.log", id.trim_start_matches("sim:")))
             .display()
     )
@@ -1044,7 +1133,7 @@ pub fn socket_permissions(path: &Path) -> Option<Check> {
 
 /// Whether simio can read this Simulator's tree and press its buttons without the runner (decision D156), or why the
 /// runner does it all.
-async fn simio_reads(home: &Path, udid: &str) -> Check {
+async fn simio_reads(home: &(impl phonedriver_core::home::Home + ?Sized), udid: &str) -> Check {
     let name = format!("simio sim:{udid}");
     let fix = "The runner does the same work, a few seconds slower to start. An Xcode update can change the private frameworks simio loads. Run `phonedriver daemon stop`, then run a new call to try again. Set `PHONEDRIVER_SIM_RUNNER=1` to make every Simulator use the runner alone.";
     match phonedriver_ios::simio::SimIo::start(home, udid).await {
@@ -1066,7 +1155,7 @@ async fn simio_reads(home: &Path, udid: &str) -> Check {
     }
 }
 
-async fn runner_answers(home: &Path, id: &str) -> Check {
+async fn runner_answers(home: &(impl phonedriver_core::home::Home + ?Sized), id: &str) -> Check {
     let name = format!("runner {id}");
     let started = Instant::now();
     let mut client = match Client::connect("doctor".into()).await {
@@ -1315,7 +1404,11 @@ async fn offer_boot_again(checks: &[Check]) {
 
 /// Each attached iOS device: paired, Developer Mode, developer disk image, tier and services, and the runner with the
 /// expiry of the profile that signed the local build.
-pub async fn physical(home: &Path, only: Option<&str>, scope: &Scope) -> Vec<Check> {
+pub async fn physical(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    only: Option<&str>,
+    scope: &Scope,
+) -> Vec<Check> {
     use phonedriver_core::error::{Error, UserAction};
     use phonedriver_ios::setup::XCODE;
     let attached = match crate::ios_wifi::attached(home).await {
@@ -1467,7 +1560,7 @@ fn install_runner_fix() -> String {
 async fn runner_installed(
     name: &str,
     device: &phonedriver_ios::transport::Attached,
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
 ) -> Check {
     let label = format!("{name} runner");
     match find_runner(device, home).await {
@@ -1481,7 +1574,7 @@ async fn runner_installed(
 /// pairing's tunnel on Wi-Fi off a Mac.
 async fn find_runner(
     device: &phonedriver_ios::transport::Attached,
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
 ) -> Result<Option<String>, phonedriver_core::error::Error> {
     let mut services = phonedriver_ios::transport::Services::open(device, home).await?;
     phonedriver_ios::runner::find_installed(&mut services)
@@ -1490,11 +1583,10 @@ async fn find_runner(
 }
 
 /// The expiry of the signing profile inside this version's device build of the runner under `home`.
-fn runner_expiry(name: &str, home: &Path) -> Check {
+fn runner_expiry(name: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> Check {
     use phonedriver_ios::runner::{DEVICE_PROFILE, build_hash, expired, profile_expiry};
     let label = format!("{name} runner");
-    let profile = home
-        .join("runner")
+    let profile = phonedriver_core::home::runner_cache_dir(home)
         .join(format!("{}-device", build_hash()))
         .join("dd/Build/Products")
         .join(DEVICE_PROFILE);
@@ -1537,7 +1629,11 @@ async fn start_runner(id: &str) -> Result<(), Failure> {
         .map(|_| ())
 }
 
-pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
+pub fn ios_setup(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    download_ddi: bool,
+    ddi: Option<&Path>,
+) -> bool {
     use phonedriver_core::error::{Error, UserAction};
     use phonedriver_ios::setup::XCODE;
     let Ok(rt) = tokio::runtime::Builder::new_current_thread()

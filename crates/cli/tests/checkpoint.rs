@@ -41,7 +41,7 @@ fn setup(id: &'static str) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDir) 
     let d = Daemon::new(
         Arc::new(One(id, fake.clone(), Default::default())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, fake, home)

@@ -31,7 +31,7 @@ pub(super) async fn device_verb(
                 let listed: Vec<&str> = listed.iter().map(String::as_str).collect();
                 let saved = match &g.device {
                     Some(_) => None,
-                    None => crate::start::remembered(&socket::home()),
+                    None => crate::start::remembered(&socket::roots()),
                 };
                 with_default_device(
                     device_table(&result, saved.as_deref()),

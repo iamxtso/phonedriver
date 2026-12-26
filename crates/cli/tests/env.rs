@@ -38,7 +38,7 @@ fn daemon_for(fake: &Arc<FakeDevice>, home: &tempfile::TempDir, id: &'static str
             id,
         }),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     )
 }
@@ -71,8 +71,11 @@ fn value(fake: &FakeDevice, key: &str) -> Option<String> {
     fake.env_values().unwrap()[key].clone()
 }
 
-fn record_path(home: &tempfile::TempDir) -> std::path::PathBuf {
-    home.path().join("env-before/fake_1.json")
+fn record_exists(home: &tempfile::TempDir) -> bool {
+    fakes::count(
+        home.path(),
+        "SELECT count(*) FROM env_before WHERE device = 'fake:1'",
+    ) > 0
 }
 
 #[tokio::test(start_paused = true)]
@@ -93,7 +96,7 @@ async fn restore_puts_every_value_back_and_removes_the_record() {
     assert_eq!(value(&fake, "clock"), None, "absent before, removed after");
     assert_eq!(value(&fake, "theme").as_deref(), Some("light"));
     assert_eq!(value(&fake, "animations"), None);
-    assert!(!record_path(&home).exists());
+    assert!(!record_exists(&home));
     let again = env(&d, json!({"action": "restore"})).await;
     assert!(
         again["line"].as_str().unwrap().contains("nothing"),

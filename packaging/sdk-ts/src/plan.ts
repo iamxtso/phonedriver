@@ -303,8 +303,6 @@ function calls(verb: string, a: Args, at: Context): Call[] {
       return [["setting", compact({ ...pick(a, "find", "value", "values", "open"), key: a.restore ? undefined : a.key, restore: a.restore ? (a.key == null ? [] : [a.key]) : undefined })]];
     case "where":
       return [["where", { target: target(a.target), folder: at.cwd }]];
-    case "layout":
-      return [["layout", compact(pick(a, "flat", "full", "no_idle"))]];
     case "screen":
       return [["screen", compact(pick(a, "annotate", "debug", "edge_thresh_weak", "edge_thresh_strong", "min_area", "min_rect", "min_round", "min_nested_area", "distance", "features", "threshold"))]];
     default:

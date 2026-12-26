@@ -114,6 +114,22 @@ pub fn text_request(t: &TextInput) -> Value {
     request
 }
 
+pub fn keys_request(
+    keys: &[String],
+    hold_ms: Option<u32>,
+    delay_ms: Option<u32>,
+    chord: bool,
+) -> Value {
+    let mut request = json!({"op": "keys", "keys": keys, "chord": chord});
+    if let Some(ms) = hold_ms {
+        request["hold_ms"] = ms.into();
+    }
+    if let Some(ms) = delay_ms {
+        request["delay_ms"] = ms.into();
+    }
+    request
+}
+
 /// Maps an event the agent pushed on the control stream; unknown events are ignored.
 pub fn event(v: &Value, density: f32) -> Option<DeviceEvent> {
     match v["ev"].as_str()? {
@@ -163,7 +179,7 @@ pub fn reply_error(op: Op, error: &str) -> Error {
     if error.contains("the system rejected an input event") {
         return Error::Refused {
             detail: format!(
-                "Android did not take the whole {}: the window under it closed or changed on the way, so part of it may have arrived. `phonedriver layout` shows the screen now",
+                "Android did not take the whole {}: the window under it closed or changed on the way, so part of it may have arrived. `phonedriver snapshot` shows the screen now",
                 op.name()
             ),
         };

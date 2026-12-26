@@ -116,7 +116,7 @@ fn rig(url: &str, on: On, already_open: bool, selected: bool) -> Rig {
     let d = Daemon::new(
         Arc::new(OneDevice(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     Rig {

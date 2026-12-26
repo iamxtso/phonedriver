@@ -31,20 +31,9 @@ pub(crate) struct SnapshotVerb {
     /// Stop the output after this many lines.
     #[arg(long)]
     pub(crate) max_lines: Option<usize>,
-}
-
-#[derive(Args, Clone)]
-#[group(skip)]
-pub(crate) struct LayoutVerb {
-    /// Print a flat list of nodes instead of a tree.
-    #[arg(long)]
-    pub(crate) flat: bool,
-    /// Print the full tree with hidden and non-interactive elements.
+    /// With --json, include hidden and non-rendered nodes from the full tree.
     #[arg(long)]
     pub(crate) full: bool,
-    /// Do not wait for the Android UI to become idle before the layout read.
-    #[arg(long, hide = true)]
-    pub(crate) no_idle: bool,
 }
 
 #[derive(Args, Clone)]
@@ -508,7 +497,7 @@ pub(crate) struct DaemonVerb {
     /// phonedriver daemon --stdio`.
     #[arg(long, conflicts_with = "detach")]
     pub(crate) stdio: bool,
-    /// With `--stdio`, set `NAME=VALUE` for the daemon that it starts. `phonedriver.toml` names these
+    /// With `--stdio`, set `NAME=VALUE` for the daemon that it starts. `config.toml` names these
     /// values.
     #[arg(long, requires = "stdio", value_name = "NAME=VALUE")]
     pub(crate) env: Vec<String>,

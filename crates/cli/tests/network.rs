@@ -109,7 +109,6 @@ async fn a_session_talks_only_to_the_daemon_socket_adb_and_the_local_usbmuxd_add
     assert!(table.contains("android:emulator-5554"), "{table}");
     for args in [
         vec!["devices", "--json"],
-        vec!["layout"],
         vec!["apps"],
         vec!["doctor"],
         vec!["version"],
@@ -148,10 +147,9 @@ async fn the_mcp_server_opens_no_remote_connection() {
     out.read_line(&mut line).unwrap();
     assert!(line.contains("\"id\":2"), "{line}");
     assert!(line.contains("\"name\":\"snapshot\""), "{line}");
-    assert!(line.contains("\"name\":\"layout\""), "{line}");
     assert!(line.contains("\"name\":\"screen\""), "{line}");
     send(
-        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"layout","arguments":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"json":true}}}"#,
     );
     line.clear();
     out.read_line(&mut line).unwrap();

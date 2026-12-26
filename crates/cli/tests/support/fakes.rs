@@ -162,3 +162,88 @@ pub fn pixel_device(trees: Vec<RawTree>) -> Arc<dyn Device> {
     info.capabilities |= Capabilities::SCREENSHOT;
     Arc::new(Pixels(fake, info))
 }
+
+fn test_root(home: &std::path::Path) -> std::path::PathBuf {
+    if home.join("store.db").exists() {
+        home.to_path_buf()
+    } else if home.join("pd").join("store.db").exists() {
+        home.join("pd")
+    } else {
+        home.to_path_buf()
+    }
+}
+
+pub fn trace_events(home: &std::path::Path) -> Vec<serde_json::Value> {
+    let root = test_root(home);
+    let Ok(conn) = phonedriver_core::store::open(&root) else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT t_ms, session, device, method, params, ok, summary, ms, settle_ms, changed, new_screen, extra, screen_sha256 FROM events ORDER BY id",
+    ) else {
+        return Vec::new();
+    };
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, i64>(7)?,
+                r.get::<_, Option<i64>>(8)?,
+                r.get::<_, Option<i64>>(9)?,
+                r.get::<_, Option<i64>>(10)?,
+                r.get::<_, Option<String>>(11)?,
+                r.get::<_, Option<String>>(12)?,
+            ))
+        })
+        .ok();
+    let Some(rows) = rows else { return Vec::new() };
+    rows.filter_map(Result::ok)
+        .map(|(t, session, device, method, params, ok, summary, ms, settle_ms, changed, new_screen, extra, screen)| {
+            let mut value = serde_json::json!({
+                "t": t,
+                "session": session,
+                "device": device,
+                "method": method,
+                "params": serde_json::from_str::<serde_json::Value>(&params).unwrap_or(serde_json::Value::Null),
+                "ok": ok != 0,
+                "reply": summary,
+                "ms": ms,
+                "settle_ms": settle_ms,
+                "changed": changed.map(|v| v != 0),
+                "new_screen": new_screen.map(|v| v != 0),
+                "screen": screen,
+            });
+            if let Some(extra) = extra
+                && let Ok(serde_json::Value::Object(map)) =
+                    serde_json::from_str::<serde_json::Value>(&extra)
+            {
+                for (k, v) in map {
+                    value[k] = v;
+                }
+            }
+            value
+        })
+        .collect()
+}
+
+pub fn trace_text(home: &std::path::Path) -> String {
+    trace_events(home)
+        .into_iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn count(home: &std::path::Path, sql: &str) -> i64 {
+    let root = test_root(home);
+    let Ok(conn) = phonedriver_core::store::open(&root) else {
+        return 0;
+    };
+    conn.query_row(sql, [], |r| r.get(0)).unwrap_or(0)
+}

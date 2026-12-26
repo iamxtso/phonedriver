@@ -97,7 +97,7 @@ impl Server {
 }
 
 /// `init --remove`.
-pub fn remove(home: &Path, dry_run: bool) -> ExitCode {
+pub fn remove(home: &(impl phonedriver_core::home::Home + ?Sized), dry_run: bool) -> ExitCode {
     remove::run(home, dry_run)
 }
 
@@ -473,7 +473,7 @@ fn with_skill(skills: &Path, dry_run: bool) -> Result<String, String> {
 /// was found could not be given the server, or the skill it was to get. The checks probe only `device` when one is
 /// given, as `doctor --device` does.
 pub fn run(
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
     device: Option<&str>,
     dry_run: bool,
     register_only: bool,

@@ -42,6 +42,10 @@ Cancelling a call (`asyncio.wait_for`, a task group) drops it if it has not star
 
 ## The calls
 
+`phone.call("snapshot", { elements: true })` returns the canonical `Observation` JSON in `.data` (`windows` and flat `elements`); add `full: true` for every raw tree node, including hidden and non-rendered ones. `find(text)` returns the rendered matching elements.
+
+
+
 The same names and arguments as the TypeScript SDK, in snake_case; an argument that is a Python keyword gets a trailing underscore (`in_`, `as_`, `from_`).
 
 | Call | What it does |
@@ -67,7 +71,6 @@ The same names and arguments as the TypeScript SDK, in snake_case; an argument t
 | `clear`, `checkpoint`, `rewind`, `release` | a field emptied, saved app states, the device let go |
 | `clipboard`, `files`, `setting`, `network`, `location`, `camera`, `env`, `demo` | device controls: clipboard, allowed-folder files, system settings, network shaping, location, emulator camera, pinned environment and status-bar dressing |
 | `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
-| `layout(flat=, full=, no_idle=)` | the layout tree as JSON text in the Android CLI shape |
 | `screen(command=, annotate=, output=, edge_thresh_weak=, edge_thresh_strong=, min_area=, min_rect=, min_round=, min_nested_area=, distance=, features=, threshold=, debug=, screenshot=, string=)` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
 | `assert_text(text, timeout_ms=)`, `assert_no_text(text)`, `assert_value(target, expected, timeout_ms=)`, `assert_screen(landmark, timeout_ms=)` | hold the screen to a condition; one that does not hold raises `AssertFailed` |

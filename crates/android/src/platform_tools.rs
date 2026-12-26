@@ -1,7 +1,7 @@
 //! Google's Android SDK Platform-Tools, downloaded once into the phonedriver home when the person agrees to Google's
 //! terms and no adb is installed (decision D146). Pinned to one release and checked against its SHA-256.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use phonedriver_core::error::Error;
 use sha2::{Digest, Sha256};
@@ -40,18 +40,21 @@ pub fn url(file: &str) -> String {
     format!("{BASE}/{file}")
 }
 
-pub fn adb(home: &Path) -> PathBuf {
-    home.join("platform-tools")
-        .join(if cfg!(windows) { "adb.exe" } else { "adb" })
+pub fn adb(home: &(impl phonedriver_core::home::Home + ?Sized)) -> PathBuf {
+    phonedriver_core::home::platform_tools_dir(home).join(if cfg!(windows) {
+        "adb.exe"
+    } else {
+        "adb"
+    })
 }
 
-pub fn offer(home: &Path) -> Option<String> {
+pub fn offer(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Option<String> {
     let (file, size, _) = archive()?;
     Some(format!(
         "phonedriver can download Android SDK Platform-Tools {VERSION} from Google ({}, {:.1} MB) into {}. Installing it means you accept Google's Android SDK License Agreement: {TERMS}",
         url(file),
         size as f64 / 1_000_000.0,
-        home.join("platform-tools").display()
+        phonedriver_core::home::platform_tools_dir(home).display()
     ))
 }
 
@@ -64,7 +67,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Checks `bytes` against the pinned archive and unpacks its `platform-tools` folder into `home`, replacing one that
 /// is there.
-pub fn unpack(home: &Path, bytes: &[u8], expected: &str) -> Result<PathBuf, Error> {
+pub fn unpack(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    bytes: &[u8],
+    expected: &str,
+) -> Result<PathBuf, Error> {
     let failed = |detail: String| Error::Transport { detail };
     let got = sha256_hex(bytes);
     if got != expected {
@@ -72,19 +79,20 @@ pub fn unpack(home: &Path, bytes: &[u8], expected: &str) -> Result<PathBuf, Erro
             "the download is not the pinned Platform-Tools {VERSION} (SHA-256 {got}, expected {expected}); nothing was installed"
         )));
     }
-    let part = home.join("platform-tools.part");
+    let part = phonedriver_core::home::cache(home).join("platform-tools.part");
     let _ = std::fs::remove_dir_all(&part);
-    std::fs::create_dir_all(&part)
+    phonedriver_core::home::create_dir_private(&part)
         .map_err(|e| failed(format!("cannot create {}: {e}", part.display())))?;
     zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .and_then(|mut z| z.extract(&part))
         .map_err(|e| failed(format!("cannot unpack Platform-Tools {VERSION}: {e}")))?;
     let unpacked = part.join("platform-tools");
-    let dest = home.join("platform-tools");
+    let dest = phonedriver_core::home::platform_tools_dir(home);
     let _ = std::fs::remove_dir_all(&dest);
     std::fs::rename(&unpacked, &dest)
         .map_err(|e| failed(format!("cannot write {}: {e}", dest.display())))?;
     let _ = std::fs::remove_dir_all(&part);
+    let _ = phonedriver_core::home::own_tree(&dest);
     let adb = adb(home);
     if !adb.is_file() {
         return Err(failed(format!(
@@ -97,7 +105,9 @@ pub fn unpack(home: &Path, bytes: &[u8], expected: &str) -> Result<PathBuf, Erro
 
 /// Downloads the pinned archive with `curl` (Windows 10 and later, macOS and Linux all ship it) and unpacks it.
 /// Only a person's yes in `doctor` or `init`, or `doctor --install-adb`, calls this.
-pub async fn download(home: &Path) -> Result<PathBuf, Error> {
+pub async fn download(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<PathBuf, Error> {
     let failed = |detail: String| Error::Transport { detail };
     let Some((file, _, hash)) = archive() else {
         return Err(failed(
@@ -105,9 +115,10 @@ pub async fn download(home: &Path) -> Result<PathBuf, Error> {
                 .into(),
         ));
     };
-    std::fs::create_dir_all(home)
-        .map_err(|e| failed(format!("cannot create {}: {e}", home.display())))?;
-    let zip = home.join(format!("{file}.part"));
+    let cache = phonedriver_core::home::cache(home);
+    phonedriver_core::home::create_dir_private(&cache)
+        .map_err(|e| failed(format!("cannot create {}: {e}", cache.display())))?;
+    let zip = phonedriver_core::home::cache(home).join(format!("{file}.part"));
     let out = tokio::process::Command::new("curl")
         .args(["--fail", "--silent", "--show-error", "--location"])
         .args(["--proto", "=https", "--output"])
@@ -123,6 +134,11 @@ pub async fn download(home: &Path) -> Result<PathBuf, Error> {
             url(file),
             String::from_utf8_lossy(&out.stderr).trim()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&zip, std::fs::Permissions::from_mode(0o600));
     }
     let bytes = std::fs::read(&zip);
     let _ = std::fs::remove_file(&zip);
@@ -153,6 +169,6 @@ mod tests {
         let bytes = archive_with(&[("platform-tools/adb", b"x", 0o755)]);
         let err = unpack(home.path(), &bytes, &"0".repeat(64)).unwrap_err();
         assert!(err.to_string().contains("not the pinned"), "{err}");
-        assert!(!home.path().join("platform-tools").exists());
+        assert!(!phonedriver_core::home::platform_tools_dir(home.path()).exists());
     }
 }

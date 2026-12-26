@@ -456,7 +456,7 @@ async fn session(
     let d = Daemon::with_trace(
         Arc::new(One(fake.clone())),
         Config {
-            home: home.to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home),
         },
         TraceOptions {
             full,

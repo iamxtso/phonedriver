@@ -505,6 +505,7 @@ impl Actor {
             still_changing: still,
             loading: rendered.busy(),
             elements: None,
+            windows: None,
             capture: None,
             empty: false,
             layout: None,

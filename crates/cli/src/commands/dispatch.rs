@@ -51,12 +51,9 @@ pub(super) async fn execute_verb(
         other => other,
     };
     match verb {
-        Verb::Snapshot(..)
-        | Verb::Layout(..)
-        | Verb::Screen(..)
-        | Verb::Apps(..)
-        | Verb::Find(..)
-        | Verb::Perf => Box::pin(look_verb(client, verb, g)).await,
+        Verb::Snapshot(..) | Verb::Screen(..) | Verb::Apps(..) | Verb::Find(..) | Verb::Perf => {
+            Box::pin(look_verb(client, verb, g)).await
+        }
         Verb::Tap(..)
         | Verb::Swipe(..)
         | Verb::Drag(..)
@@ -87,6 +84,7 @@ pub(super) async fn execute_verb(
         | Verb::Live(..)
         | Verb::Mcp
         | Verb::Skill
+        | Verb::Paths
         | Verb::Version => Ok(String::new()),
     }
 }

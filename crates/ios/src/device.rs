@@ -346,20 +346,24 @@ pub const SIM_RUNNER: &str = "PHONEDRIVER_SIM_RUNNER";
 /// where a banner may be, and every screen simio's tree cannot show. A physical device's runner is started first.
 struct Lazy {
     udid: String,
-    home: std::path::PathBuf,
+    home: phonedriver_core::home::Roots,
     cell: tokio::sync::Mutex<Option<Arc<Runner>>>,
 }
 
 impl Lazy {
-    fn waiting(udid: &str, home: &Path) -> Lazy {
+    fn waiting(udid: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> Lazy {
         Lazy {
             udid: udid.to_string(),
-            home: home.to_path_buf(),
+            home: phonedriver_core::home::Home::roots(home),
             cell: tokio::sync::Mutex::new(None),
         }
     }
 
-    fn started(udid: &str, home: &Path, runner: Runner) -> Lazy {
+    fn started(
+        udid: &str,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+        runner: Runner,
+    ) -> Lazy {
         Lazy {
             cell: tokio::sync::Mutex::new(Some(Arc::new(runner))),
             ..Lazy::waiting(udid, home)
@@ -396,7 +400,7 @@ impl Lazy {
         // Simulator had been shut down, and said to boot it (decision D753).
         self.forget(&runner).await;
         Err(Error::Transport {
-            detail: "the XCTest runner stopped under this input, which may or may not have reached the screen; the next call starts another, and `phonedriver layout` shows the screen".into(),
+            detail: "the XCTest runner stopped under this input, which may or may not have reached the screen; the next call starts another, and `phonedriver snapshot` shows the screen".into(),
         })
     }
 
@@ -820,7 +824,10 @@ impl IosDevice {
     /// Connects to `sim` and starts settle polling. `home` holds the runner build. The runner starts with the device
     /// when simio cannot serve reads and presses (a missing framework, or `PHONEDRIVER_SIM_RUNNER=1`), and otherwise
     /// when something needs it (decision D156); a runner an earlier daemon left running is reused (task 5.4).
-    pub async fn connect(sim: &Simulator, home: &Path) -> Result<IosDevice> {
+    pub async fn connect(
+        sim: &Simulator,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
+    ) -> Result<IosDevice> {
         let forced = std::env::var(SIM_RUNNER).is_ok_and(|v| v == "1");
         crate::rax::log_exchanges_if_asked();
         let accessibility = tokio::spawn(run_accessibility(accessibility_commands(
@@ -916,7 +923,7 @@ impl IosDevice {
         name: &str,
         model: &str,
         team: &str,
-        home: &Path,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
     ) -> Result<IosDevice> {
         crate::rax::log_exchanges_if_asked();
         let id = format!("ios:{}", device.udid);
@@ -938,7 +945,7 @@ impl IosDevice {
         device: &crate::transport::Attached,
         name: &str,
         model: &str,
-        home: &Path,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
     ) -> Result<IosDevice> {
         crate::rax::log_exchanges_if_asked();
         let id = format!("ios:{}", device.udid);
@@ -957,7 +964,7 @@ impl IosDevice {
         udid: &str,
         name: &str,
         model: &str,
-        home: &Path,
+        home: &(impl phonedriver_core::home::Home + ?Sized),
         runner: Runner,
     ) -> Result<IosDevice> {
         let hello = runner.hello.clone();
@@ -3558,15 +3565,7 @@ fn log_is_off(file: &Path) -> bool {
         == Some("off")
 }
 
-/// Kept in phonedriver's home while XCTest's log is off by its doing, so a daemon that was killed leaves the next one
-/// to put it back.
-fn log_mark(home: &Path, udid: &str) -> PathBuf {
-    home.join(format!("{LOG_MARK}{udid}"))
-}
-
-const LOG_MARK: &str = "xctest-log-off-";
-
-async fn keep_xctest_quiet(udid: &str, home: &Path) {
+async fn keep_xctest_quiet(udid: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) {
     let off = match log_setting(udid) {
         Some(file) => plist_says("xctest-log", file, |f| Some(log_is_off(f))).await,
         None => None,
@@ -3574,7 +3573,7 @@ async fn keep_xctest_quiet(udid: &str, home: &Path) {
     if off == Some(true) {
         return;
     }
-    if let Err(e) = std::fs::write(log_mark(home, udid), "") {
+    if let Err(e) = phonedriver_core::store::xctest_mark(home, udid) {
         eprintln!("{udid}: XCTest's log will stay off after release: {e}");
     }
     if let Err(e) = simctl(&xctest_log_command(udid, true)).await {
@@ -3593,10 +3592,10 @@ pub enum XctestLog {
     OffByOther,
 }
 
-pub fn xctest_log(udid: &str, home: &Path) -> XctestLog {
+pub fn xctest_log(udid: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> XctestLog {
     if !log_setting(udid).is_some_and(|f| log_is_off(&f)) {
         XctestLog::Kept
-    } else if log_mark(home, udid).exists() {
+    } else if phonedriver_core::store::xctest_is_marked(home, udid) {
         XctestLog::OffByUs
     } else {
         XctestLog::OffByOther
@@ -3608,17 +3607,8 @@ fn log_setting(udid: &str) -> Option<PathBuf> {
 }
 
 /// The Simulators whose XCTest log `home` turned off and has not seen come back.
-pub fn marked(home: &Path) -> Vec<String> {
-    let mut udids: Vec<String> = std::fs::read_dir(home)
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.ok()?.file_name().into_string().ok()?;
-            name.strip_prefix(LOG_MARK).map(str::to_string)
-        })
-        .collect();
-    udids.sort();
-    udids
+pub fn marked(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<String> {
+    phonedriver_core::store::xctest_marked(home).unwrap_or_default()
 }
 
 /// Whether the setting file holds what `log config --mode level:off` writes and nothing more, so removing it is what
@@ -3644,7 +3634,7 @@ fn only_ours(file: &Path) -> bool {
 /// Puts XCTest's log back where `home` turned it off and nothing is left to: a daemon that was killed releases
 /// nothing. Called while no call is being served, and every read through a runner turns the log off again first. A
 /// shut-down Simulator cannot be asked, so its setting file is removed.
-pub async fn put_back_xctest_logs(home: &Path) {
+pub async fn put_back_xctest_logs(home: &(impl phonedriver_core::home::Home + ?Sized)) {
     for udid in marked(home) {
         let down = crate::simulator::shut_down(&udid).await;
         let Some(file) = log_setting(&udid) else {
@@ -3659,41 +3649,39 @@ pub async fn put_back_xctest_logs(home: &Path) {
                 && simctl(&xctest_log_command(&udid, false)).await.is_ok()
         };
         if back {
-            let _ = std::fs::remove_file(log_mark(home, &udid));
+            let _ = phonedriver_core::store::xctest_unmark(home, &udid);
         } else {
             eprintln!("{udid}: XCTest's log is still off; `phonedriver daemon stop` tries again");
         }
     }
 }
 
-fn reset_then_forget<S: AsRef<std::ffi::OsStr>>(
-    program: &str,
-    args: &[S],
-    mark: &Path,
-) -> std::io::Result<std::process::Child> {
-    std::process::Command::new("/bin/sh")
-        .args(["-c", r#"mark=$1; shift; "$@" && rm -f "$mark""#, "sh"])
-        .arg(mark)
-        .arg(program)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-}
-
 /// Runs as the device is dropped, so it does not wait for `simctl`.
-fn restore_xctest_log(udid: &str, home: &Path) {
-    let mark = log_mark(home, udid);
-    if !mark.exists() {
+fn restore_xctest_log(udid: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) {
+    if !phonedriver_core::store::xctest_is_marked(home, udid) {
         return;
     }
     let args = crate::simulator::simctl_args(
         crate::simulator::fork_set().as_deref(),
         &xctest_log_command(udid, false),
     );
-    if let Err(e) = reset_then_forget("xcrun", &args, &mark) {
-        eprintln!("{udid}: XCTest's log was not put back: {e}");
+    let roots = phonedriver_core::home::Home::roots(home);
+    let udid = udid.to_string();
+    let child = std::process::Command::new("xcrun")
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    match child {
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                if child.wait().is_ok_and(|status| status.success()) {
+                    let _ = phonedriver_core::store::xctest_unmark(&roots, &udid);
+                }
+            });
+        }
+        Err(e) => eprintln!("{udid}: XCTest's log was not put back: {e}"),
     }
 }
 
@@ -3911,7 +3899,7 @@ done
             .text(TextInput::Keystrokes("ok".into()))
             .await
             .unwrap();
-        let reads = std::fs::read_dir(home.path().join("simio"))
+        let reads = std::fs::read_dir(phonedriver_core::home::simio_dir(home.path()))
             .unwrap()
             .map(|dir| std::fs::read_to_string(dir.unwrap().path().join("reads")).unwrap())
             .next()
@@ -4000,8 +3988,8 @@ done
             (device, received, home)
         }
 
-        fn helper_ops(home: &Path) -> Vec<String> {
-            let dir = std::fs::read_dir(home.join("simio"))
+        fn helper_ops(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<String> {
+            let dir = std::fs::read_dir(phonedriver_core::home::simio_dir(home))
                 .unwrap()
                 .next()
                 .unwrap()

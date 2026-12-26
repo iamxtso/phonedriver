@@ -5,7 +5,7 @@
 //! an app's frame holds was read from a frame the testbed's scanner saved (decision D481): the file turned a quarter
 //! to the left and cut to the app's stream, a 16:9 one showing the left 540 px of the canvas.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub const WIDTH: u32 = 1280;
 pub const HEIGHT: u32 = 960;
@@ -17,14 +17,14 @@ const MIN_MODULE: usize = 3;
 const MAX_PIXELS: u64 = 64_000_000;
 
 /// The file the emulator `serial` reads its camera from.
-pub fn feed(home: &Path, serial: &str) -> PathBuf {
-    home.join("camera").join(format!("{serial}.png"))
+pub fn feed(home: &(impl phonedriver_core::home::Home + ?Sized), serial: &str) -> PathBuf {
+    phonedriver_core::home::camera_dir(home).join(format!("{serial}.png"))
 }
 
 /// The file `boot` leaves beside the feed with the guest's `boot_id`: a feed whose emulator has restarted since is
 /// not one any more.
-pub fn marker(home: &Path, serial: &str) -> PathBuf {
-    home.join("camera").join(format!("{serial}.boot"))
+pub fn marker(home: &(impl phonedriver_core::home::Home + ?Sized), serial: &str) -> PathBuf {
+    phonedriver_core::home::camera_dir(home).join(format!("{serial}.boot"))
 }
 
 fn white() -> Vec<u8> {

@@ -9,7 +9,7 @@ pub(super) fn stop_daemon() -> ExitCode {
         return ExitCode::from(1);
     };
     let mut still_there = false;
-    let runners = phonedriver_ios::runner::parents(&socket::home());
+    let runners = phonedriver_ios::runner::parents(&socket::roots());
     let mut daemon = None;
     match rt.block_on(Box::pin(crate::client::stop_daemon(&socket::socket_path()))) {
         Ok(Some(reply)) => {
@@ -27,15 +27,15 @@ pub(super) fn stop_daemon() -> ExitCode {
             return ExitCode::from(f.exit_code());
         }
     }
-    let ended = phonedriver_ios::runner::end_orphans(&socket::home());
+    let ended = phonedriver_ios::runner::end_orphans(&socket::roots());
     match phonedriver_ios::runner::left_behind(&ended, &runners, daemon) {
         0 => {}
         1 => println!("ended 1 iOS runner an earlier daemon had left running"),
         left => println!("ended {left} iOS runners an earlier daemon had left running"),
     }
-    phonedriver_ios::simulator::keep_forks_in(socket::home().join("sims"));
+    phonedriver_ios::simulator::keep_forks_in(phonedriver_core::home::sims_dir(&socket::roots()));
     rt.block_on(Box::pin(phonedriver_ios::device::put_back_xctest_logs(
-        &socket::home(),
+        &socket::roots(),
     )));
     if still_there {
         ExitCode::from(1)
@@ -76,14 +76,14 @@ pub(super) fn run_daemon(trace: TraceOptions, pictures: bool) -> ExitCode {
     let code = rt.block_on(Box::pin(async {
         let sources = Sources(vec![
             #[cfg(feature = "android")]
-            ("android:", Arc::new(AdbSource::from_env(&socket::home()))),
-            ("sim:", Arc::new(SimSource::new(socket::home()))),
-            ("ios:", Arc::new(PhysicalSource::new(socket::home()))),
+            ("android:", Arc::new(AdbSource::from_env(&socket::roots()))),
+            ("sim:", Arc::new(SimSource::new(socket::roots()))),
+            ("ios:", Arc::new(PhysicalSource::new(socket::roots()))),
         ]);
         let daemon = Daemon::start_with_pictures(
             Arc::new(sources),
             Config {
-                home: socket::home(),
+                home: socket::roots(),
             },
             trace,
             pictures,
@@ -100,7 +100,7 @@ pub(super) fn run_daemon(trace: TraceOptions, pictures: bool) -> ExitCode {
             }
         };
         println!("ready {}", std::process::id());
-        phonedriver_ios::device::put_back_xctest_logs(&socket::home()).await;
+        phonedriver_ios::device::put_back_xctest_logs(&socket::roots()).await;
         match daemon.serve_on(listener).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

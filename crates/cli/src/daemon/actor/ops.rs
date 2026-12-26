@@ -241,7 +241,7 @@ impl Actor {
         match p.action {
             RecordAction::Start => {
                 let named = p.path.is_some();
-                let path = p.path.unwrap_or_else(|| self.tmp_file("mp4"));
+                let path = p.path.unwrap_or_else(|| self.recording_file());
                 if let Some(dir) = path.parent() {
                     if named {
                         std::fs::create_dir_all(dir)
@@ -263,6 +263,15 @@ impl Actor {
                         path.display()
                     ));
                 }
+                if !named
+                    && let Ok(f) = crate::private::options()
+                        .write(true)
+                        .create(true)
+                        .truncate(true)
+                        .open(&path)
+                {
+                    drop(f);
+                }
                 device
                     .record_start(&path, fps.filter(|fps| *fps > DEVICE_FPS))
                     .await
@@ -275,6 +284,12 @@ impl Actor {
                         },
                         (e, _) => e,
                     })?;
+                if let Some(parent) = path.parent() {
+                    let _ = crate::private::dir(parent);
+                }
+                if let Ok(meta) = std::fs::metadata(&path) {
+                    let _ = meta;
+                }
                 let taping = Taping {
                     path: path.clone(),
                     began: Instant::now(),
@@ -295,6 +310,22 @@ impl Actor {
                         });
                     }
                     _ => {}
+                }
+                let steps_path = taping.steps_path();
+                if let Err(e) = phonedriver_core::store::add_recording(
+                    &self.home,
+                    &path,
+                    Some(&steps_path),
+                    &self.id,
+                    &self.session_name,
+                ) {
+                    let _ = device.record_stop().await;
+                    return Err(Error::Transport {
+                        detail: format!(
+                            "cannot record the recording in {}: {e}",
+                            phonedriver_core::home::store_db(&self.home).display()
+                        ),
+                    });
                 }
                 *self.tape.lock().unwrap_or_else(|e| e.into_inner()) = p.ripples.then(Vec::new);
                 self.recording = Some(taping);
@@ -330,6 +361,11 @@ impl Actor {
         taping: Taping,
     ) -> Result<Value, Error> {
         let stopped = device.record_stop().await;
+        #[cfg(unix)]
+        if matches!(&stopped, Ok(Some(_))) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&taping.path, std::fs::Permissions::from_mode(0o600));
+        }
         let tape = self.tape.lock().unwrap_or_else(|e| e.into_inner()).take();
         let Some(done) = stopped? else {
             return Err(Error::Refused {
@@ -339,6 +375,16 @@ impl Actor {
                 ),
             });
         };
+        let bytes = std::fs::metadata(&done.path).map(|m| m.len()).unwrap_or(0);
+        let _ = phonedriver_core::store::finish_recording(
+            &self.home,
+            &done.path,
+            Some(bytes),
+            Some(done.ms),
+            Some(done.frames.into()),
+            Some(done.width.into()),
+            Some(done.height.into()),
+        );
         let mut reply = json!({
             "path": done.path,
             "ms": done.ms,
@@ -354,7 +400,7 @@ impl Actor {
             reply["early"] = json!(why);
         }
         let Some(copy) = taping.copy else {
-            reply["bytes"] = json!(std::fs::metadata(&done.path).map(|m| m.len()).unwrap_or(0));
+            reply["bytes"] = json!(bytes);
             return Ok(reply);
         };
         let taps = taps(&tape.unwrap_or_default(), taping.began, self.dp());
@@ -461,10 +507,14 @@ impl Actor {
 
     /// A new file name under this device's folder in the daemon's `tmp`.
     pub(super) fn tmp_file(&self, extension: &str) -> PathBuf {
-        self.home
-            .join("tmp")
-            .join(self.id.replace([':', '/', '\\'], "_"))
+        phonedriver_core::home::tmp_dir(&self.home)
+            .join(phonedriver_core::home::device_key(&self.id))
             .join(format!("{}.{extension}", ulid::Ulid::generate()))
+    }
+
+    pub(super) fn recording_file(&self) -> PathBuf {
+        phonedriver_core::home::recordings_dir(&self.home)
+            .join(format!("{}.mp4", ulid::Ulid::generate()))
     }
 
     /// The last lines an app logged, the app in front unless one is named, and its last crash (decision D58).

@@ -466,7 +466,6 @@ impl Actor {
                 to_value(seen)
             }
             Call::Screenshot(p) => to_value(self.screenshot(s, p).await?),
-            Call::Layout(p) => self.layout(p).await?,
             Call::Screen(p) => self.screen(p).await?,
             Call::Act(p) => {
                 let owner = self.photo_begin(

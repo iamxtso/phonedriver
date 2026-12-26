@@ -63,7 +63,7 @@ impl Actor {
         let _ = device.app_op(AppOp::Stop, &app.id).await;
         let staged = checkpoints::staging(&self.home, &self.id, name);
         let _ = std::fs::remove_dir_all(&staged);
-        std::fs::create_dir_all(staged.join("data")).map_err(|e| Error::Transport {
+        crate::private::dir(&staged.join("data")).map_err(|e| Error::Transport {
             detail: format!("cannot make {}: {e}", staged.display()),
         })?;
         let saved = device.app_data_save(&app.id, &staged.join("data")).await;
@@ -116,17 +116,19 @@ impl Actor {
                     .into_iter()
                     .map(|m| m.name)
                     .collect();
+                let where_ = checkpoints::location(&self.home, &self.id, name);
                 return Err(Error::Refused {
                     detail: if saved.is_empty() {
                         format!(
-                            "No checkpoint named \"{name}\" is on {}. None is saved.",
-                            self.id
+                            "No checkpoint named \"{name}\" is on {} at {where_}. None is saved. Run `phonedriver --device {} checkpoint list`.",
+                            self.id, self.id
                         )
                     } else {
                         format!(
-                            "No checkpoint named \"{name}\" is on {}. Saved: {}.",
+                            "No checkpoint named \"{name}\" is on {} at {where_}. Saved: {}. Run `phonedriver --device {} checkpoint list`.",
                             self.id,
-                            saved.join(", ")
+                            saved.join(", "),
+                            self.id
                         )
                     },
                 });
@@ -139,9 +141,12 @@ impl Actor {
         let device = self.device()?;
         let began = Instant::now();
         let _ = device.app_op(AppOp::Stop, &app.id).await;
-        device
-            .app_data_restore(&app.id, &checkpoints::data(&self.home, &self.id, name))
-            .await?;
+        let staged = checkpoints::materialize(&self.home, &self.id, name)?;
+        let restored = device.app_data_restore(&app.id, &staged).await;
+        if let Some(parent) = staged.parent() {
+            let _ = std::fs::remove_dir_all(parent);
+        }
+        restored?;
         s.set_last(None);
         let launch: ActParams = serde_json::from_value(json!({
             "action": {"kind": "launch", "app": app.id.0, "restart": true}

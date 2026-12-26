@@ -68,9 +68,12 @@ async fn hold_runner() {
     let Ok(home) = std::env::var("HOLD_RUNNER_HOME") else {
         return;
     };
-    let r = Runner::start(&udid("PHONEDRIVER_TEST_DEVICE"), home.as_ref())
-        .await
-        .unwrap();
+    let r = Runner::start(
+        &udid("PHONEDRIVER_TEST_DEVICE"),
+        std::path::Path::new(&home),
+    )
+    .await
+    .unwrap();
     println!("port {}", r.port);
     std::future::pending::<()>().await;
 }

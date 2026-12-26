@@ -84,7 +84,7 @@ impl Farm {
             RpcError::new(
                 HOST_DOWN,
                 format!("no host {host} in the farm. Hosts: {}", known.join(", ")),
-                json!({"code_name": "no_host", "hint": "Use a host name from phonedriver.toml. Then run `phonedriver farm up` to connect the host."}),
+                json!({"code_name": "no_host", "hint": "Use a host name from config.toml. Then run `phonedriver farm up` to connect the host."}),
             )
         })
     }
@@ -643,7 +643,7 @@ impl Daemon {
     }
 
     fn local_tmp(&self, name: &str) -> std::path::PathBuf {
-        let dir = self.home.join("tmp");
+        let dir = phonedriver_core::home::tmp_dir(&self.home);
         let _ = std::fs::create_dir_all(&dir);
         dir.join(name)
     }

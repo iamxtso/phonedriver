@@ -57,7 +57,7 @@ fn setup(hidden: bool) -> (Arc<Daemon>, Arc<Source>, tempfile::TempDir) {
     let d = Daemon::new(
         source.clone(),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, source, home)
@@ -122,7 +122,7 @@ async fn typed_with(
     let d = Daemon::new(
         source,
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     d.call("default", "snapshot", json!({"display": display}))

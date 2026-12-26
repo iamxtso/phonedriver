@@ -151,11 +151,11 @@ fn read(config: Option<PathBuf>) -> Result<(PathBuf, config::File), String> {
         Some(p) => p,
         None => {
             let here = std::env::current_dir().unwrap_or_default();
-            config::find(&here, &socket::home()).ok_or_else(|| {
+            config::find(&here, &socket::roots()).ok_or_else(|| {
                 format!(
                     "no {} here or above, and none in {}: write one naming your hosts (docs/reference.md, \"The phone farm\"), or pass --config",
                     config::FILE,
-                    socket::home().display()
+                    phonedriver_core::home::config_file(&socket::roots()).display()
                 )
             })?
         }

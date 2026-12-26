@@ -180,9 +180,6 @@ impl DeviceScreen for Counted {
     async fn capture_tree(&self) -> Result<Option<String>> {
         self.inner.capture_tree().await
     }
-    async fn capture_tree_waited(&self, idle_ms: u64) -> Result<Option<String>> {
-        self.inner.capture_tree_waited(idle_ms).await
-    }
 }
 
 #[async_trait]
@@ -244,6 +241,16 @@ impl DeviceInput for Counted {
     async fn key(&self, k: Key) -> Result<()> {
         self.sent();
         self.inner.key(k).await
+    }
+    async fn keys(
+        &self,
+        keys: &[String],
+        hold_ms: Option<u32>,
+        delay_ms: Option<u32>,
+        chord: bool,
+    ) -> Result<()> {
+        self.sent();
+        self.inner.keys(keys, hold_ms, delay_ms, chord).await
     }
     async fn button(&self, b: Button) -> Result<()> {
         self.sent();

@@ -1,11 +1,11 @@
-//! `phonedriver.toml`: the machines that have devices, and how to reach each (decision D406).
+//! `config.toml`: the machines that have devices, and how to reach each (decision D406).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub const FILE: &str = "phonedriver.toml";
+pub const FILE: &str = "config.toml";
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -96,11 +96,11 @@ pub fn parse(text: &str) -> Result<File, String> {
     Ok(file)
 }
 
-/// The nearest `phonedriver.toml` from `from` upward, else the one in phonedriver's home.
-pub fn find(from: &Path, home: &Path) -> Option<PathBuf> {
+/// The nearest `config.toml` from `from` upward, else the one in phonedriver's home.
+pub fn find(from: &Path, home: &(impl phonedriver_core::home::Home + ?Sized)) -> Option<PathBuf> {
     from.ancestors()
         .map(|d| d.join(FILE))
-        .chain(std::iter::once(home.join(FILE)))
+        .chain(std::iter::once(phonedriver_core::home::config_file(home)))
         .find(|p| p.is_file())
 }
 

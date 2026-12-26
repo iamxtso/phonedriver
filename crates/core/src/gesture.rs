@@ -271,13 +271,18 @@ const PINCH_NEAR: f32 = 0.04;
 /// Presses at `from` and holds so the app starts a drag (a list reorder, a drag and drop), moves to `to`, holds
 /// there, then lifts.
 pub fn press_drag(from: Point, to: Point) -> Gesture {
+    press_drag_over(from, to, DRAG_MS)
+}
+
+/// Like [`press_drag`], with the move from `from` to `to` taking `move_ms` milliseconds.
+pub fn press_drag_over(from: Point, to: Point, move_ms: u32) -> Gesture {
     let mut path: Vec<TimedPoint> = (0..PICK_UP_MS / HOLD_SAMPLE_MS)
         .map(|i| TimedPoint {
             at: from,
             t_ms: i * HOLD_SAMPLE_MS,
         })
         .collect();
-    let moved = drag(from, to, STEPS, DRAG_MS, DROP_MS);
+    let moved = drag(from, to, STEPS, move_ms.max(1), DROP_MS);
     path.extend(moved.fingers[0].iter().map(|p| TimedPoint {
         at: p.at,
         t_ms: p.t_ms + PICK_UP_MS,

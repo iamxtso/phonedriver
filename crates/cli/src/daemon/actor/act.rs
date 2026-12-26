@@ -1456,7 +1456,7 @@ impl Actor {
                     .await
                     .map(|r| ActionResult { path: ends, ..r })
             }
-            Action::Drag { from, to } => {
+            Action::Drag { from, to, ms } => {
                 self.need(
                     Capabilities::GESTURE,
                     Op::Gesture,
@@ -1487,7 +1487,10 @@ impl Actor {
                     }
                     b => b?,
                 };
-                let g = gesture::press_drag(a.at, b.at);
+                let g = match ms {
+                    Some(ms) => gesture::press_drag_over(a.at, b.at, ms),
+                    None => gesture::press_drag(a.at, b.at),
+                };
                 let started = self.begin_action().await;
                 let t = Instant::now();
                 let sent = self.watching(device.drag(g)).await;
@@ -2037,6 +2040,46 @@ impl Actor {
                     r.nochange = Some(nochange::NoChange::WebBack);
                 }
                 Ok(r)
+            }
+            Action::Keys {
+                keys,
+                hold_ms,
+                delay_ms,
+                chord,
+            } => {
+                self.need(Capabilities::KEY, Op::Key, "this device cannot send keys")?;
+                if keys.is_empty() {
+                    return Err(Error::Refused {
+                        detail: "`keys` must contain at least one key".into(),
+                    });
+                }
+                let before = self.before_the_input(s, p.settle).await;
+                let started = self.begin_action().await;
+                self.before = before;
+                device.key_maybe_twice();
+                self.watching(device.keys(&keys, hold_ms, delay_ms, chord))
+                    .await?;
+                let mut summary = if chord {
+                    let keys = keys.join(" + ");
+                    match hold_ms {
+                        Some(ms) => format!("pressed {keys} for {ms} ms"),
+                        None => format!("pressed {keys}"),
+                    }
+                } else {
+                    let keys = keys.join(", ");
+                    let hold = hold_ms
+                        .map(|ms| format!(" holding {ms} ms"))
+                        .unwrap_or_default();
+                    let delay = delay_ms
+                        .map(|ms| format!(" with {ms} ms delay"))
+                        .unwrap_or_default();
+                    format!("pressed {keys}{hold}{delay}")
+                };
+                if device.key_maybe_twice() {
+                    summary.push_str(KEY_TWICE);
+                }
+                self.finish(s, p.settle, cfg, started, summary, None, None)
+                    .await
             }
             Action::Clear { target } => {
                 self.need(

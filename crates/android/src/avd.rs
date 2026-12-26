@@ -64,7 +64,10 @@ pub fn emulator(env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
 }
 
 /// The `adb` program, looked for where `emulator` is, then the copy `phonedriver` downloaded into `home`.
-pub fn adb(env: &dyn Fn(&str) -> Option<OsString>, home: &Path) -> Option<PathBuf> {
+pub fn adb(
+    env: &dyn Fn(&str) -> Option<OsString>,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Option<PathBuf> {
     sdk_tool(env, "platform-tools", "adb")
         .or_else(|| Some(crate::platform_tools::adb(home)).filter(|p| p.is_file()))
 }

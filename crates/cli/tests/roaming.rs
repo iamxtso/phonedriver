@@ -676,7 +676,7 @@ impl DeviceSource for TwoWays {
 pub(crate) fn daemon(source: Arc<TwoWays>) -> (Arc<Daemon>, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
     let config = Config {
-        home: home.path().to_path_buf(),
+        home: phonedriver_core::home::Roots::isolated(home.path()),
     };
     (Daemon::new(source, config), home)
 }

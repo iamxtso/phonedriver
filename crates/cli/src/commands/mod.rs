@@ -34,6 +34,7 @@ mod daemon;
 mod device;
 mod dispatch;
 mod environment;
+pub(crate) mod home_paths;
 mod look;
 mod replay;
 #[cfg(test)]

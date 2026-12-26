@@ -444,15 +444,6 @@ export interface ExpectOptions {
   clear?: boolean;
 }
 
-export interface LayoutOptions {
-  /** Return a flat list of elements instead of a tree. */
-  flat?: boolean;
-  /** Include non-interactive and hidden elements. */
-  full?: boolean;
-  /** Do not wait for Android's UI to be idle before reading. */
-  noIdle?: boolean;
-}
-
 export interface ScreenOptions {
   /** capture (default) or resolve. */
   command?: "capture" | "resolve";
@@ -498,7 +489,6 @@ export const OPTION_WIRE: Readonly<Record<string, string>> = {
   "anyBuild": "any_build",
   "imageB64": "image_b64",
   "idleS": "idle_s",
-  "noIdle": "no_idle",
   "edgeThreshWeak": "edge_thresh_weak",
   "edgeThreshStrong": "edge_thresh_strong",
   "minArea": "min_area",
@@ -1097,17 +1087,6 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
       "clear"
     ]
   },
-  "layout": {
-    "tool": "layout",
-    "reply": "text",
-    "positional": 0,
-    "options": true,
-    "takes": [
-      "flat",
-      "full",
-      "no_idle"
-    ]
-  },
   "screen": {
     "tool": "screen",
     "reply": "screenshot",
@@ -1384,11 +1363,6 @@ export abstract class Verbs {
   /** Standing orders for the session: set, clear or list them. */
   expect(options: ExpectOptions = {}): Promise<Reply> {
     return this.run("expect", {  }, options) as Promise<Reply>;
-  }
-
-  /** Return the layout tree of the screen as JSON text in the Android CLI shape. */
-  layout(options: LayoutOptions = {}): Promise<Reply> {
-    return this.run("layout", {  }, options) as Promise<Reply>;
   }
 
   /** Capture the screen, or resolve #N labels in an annotated screenshot. */

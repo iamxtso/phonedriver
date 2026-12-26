@@ -78,7 +78,7 @@ pub fn run(port: u16, notify_link: bool) -> ExitCode {
             }
         };
         let bound = listener.local_addr().map_or(port, |a| a.port());
-        let key = match session_key(&crate::daemon::socket::home(), port) {
+        let key = match session_key(&crate::daemon::socket::roots(), port) {
             Ok(key) => key,
             Err(e) => {
                 eprintln!("error: cannot keep the page's key for this port: {e}");
@@ -90,7 +90,7 @@ pub fn run(port: u16, notify_link: bool) -> ExitCode {
         println!("live at {url}   (this machine only. Press Ctrl-C to stop.)");
         let link = match notify_link {
             false => None,
-            true => match LiveLink::write(&crate::daemon::socket::home(), &url) {
+            true => match LiveLink::write(&crate::daemon::socket::roots(), &url) {
                 Ok(link) => Some(link),
                 Err(e) => {
                     eprintln!("error: cannot keep the page's address for notifications: {e}");
@@ -119,11 +119,14 @@ pub fn run(port: u16, notify_link: bool) -> ExitCode {
 /// The key of a run on `asked_port`. With a port of the person's choosing it is kept, owner-only, in
 /// `<home>/run/live-<port>.key` and taken again, so a page left open reaches a restarted `live`; with 0, a port the
 /// system picks, each run has a new one (decision D1178).
-fn session_key(home: &std::path::Path, asked_port: u16) -> io::Result<String> {
+fn session_key(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    asked_port: u16,
+) -> io::Result<String> {
     if asked_port == 0 {
         return Ok(random_hex());
     }
-    let run = home.join("run");
+    let run = phonedriver_core::home::run(home);
     crate::private::dir(&run)?;
     let file = run.join(format!("live-{asked_port}.key"));
     let kept = std::fs::read_to_string(&file)

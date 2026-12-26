@@ -94,7 +94,7 @@ impl Env {
             std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
         ))
         .unwrap();
-        c.env("PHONEDRIVER_HOME", self.home.path())
+        c.env("PHONEDRIVER_HOME", self.home.path().join("pd"))
             .env("PATH", path)
             .env("PHONEDRIVER_SOCKET", &self.socket)
             .env("ADB_SERVER_SOCKET", &self.adb)
@@ -183,12 +183,15 @@ fn two_daemons_started_at_once_on_a_leftover_socket_leave_one_serving_and_one_th
     let exe = assert_cmd::cargo::cargo_bin("phonedriver");
     for round in 0..20 {
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("run").join("daemon.sock");
+        let runtime = home.path().join("runtime");
+        std::fs::create_dir_all(&runtime).unwrap();
+        let path = runtime.join("phonedriver").join("daemon.sock");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
         let start = || {
             std::process::Command::new(&exe)
-                .env("PHONEDRIVER_HOME", home.path())
+                .env("PHONEDRIVER_HOME", home.path().join("pd"))
+                .env("XDG_RUNTIME_DIR", &runtime)
                 .env_remove("PHONEDRIVER_SOCKET")
                 .arg("daemon")
                 .stdin(Stdio::null())
@@ -251,7 +254,7 @@ async fn fake_daemon_on(
     let daemon = phonedriver::daemon::Daemon::new(
         Arc::new(fakes::OneDevice(device)),
         phonedriver::daemon::Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path().join("pd")),
         },
     );
     let socket = if cfg!(windows) {
@@ -285,7 +288,7 @@ async fn snapshot_rpc(socket: &std::path::Path) {
 
 async fn cli(home: &tempfile::TempDir, socket: &PathBuf, args: &[&str]) -> String {
     let mut c = Command::cargo_bin("phonedriver").unwrap();
-    c.env("PHONEDRIVER_HOME", home.path())
+    c.env("PHONEDRIVER_HOME", home.path().join("pd"))
         .env("PHONEDRIVER_SOCKET", socket)
         .env_remove("PHONEDRIVER_SESSION")
         .env_remove("PHONEDRIVER_DEVICE")
@@ -322,10 +325,7 @@ async fn replay_with_screens_keeps_each_steps_screen_then_compares_with_it() {
         again.contains(&format!("\n2 screens matched those in {dir}\n")),
         "{again}"
     );
-    let traces: String = std::fs::read_dir(home.path().join("traces"))
-        .unwrap()
-        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
-        .collect();
+    let traces = fakes::trace_text(home.path());
     assert!(
         traces.contains("\"method\":\"act\"") && !traces.contains("\"next\""),
         "a step whose screen is compared waits for the whole screen: {traces}"
@@ -342,7 +342,7 @@ async fn replay_with_screens_keeps_each_steps_screen_then_compares_with_it() {
         .unwrap();
     std::fs::write(shots.join("02.png"), wide).unwrap();
     let mut c = Command::cargo_bin("phonedriver").unwrap();
-    c.env("PHONEDRIVER_HOME", home.path())
+    c.env("PHONEDRIVER_HOME", home.path().join("pd"))
         .env("PHONEDRIVER_SOCKET", &socket)
         .env_remove("PHONEDRIVER_SESSION")
         .env_remove("PHONEDRIVER_DEVICE")
@@ -373,7 +373,7 @@ async fn cli_with(
     env: &[(&str, &str)],
 ) -> std::process::Output {
     let mut c = Command::cargo_bin("phonedriver").unwrap();
-    c.env("PHONEDRIVER_HOME", home.path())
+    c.env("PHONEDRIVER_HOME", home.path().join("pd"))
         .env("PHONEDRIVER_SOCKET", socket)
         .env_remove("PHONEDRIVER_SESSION")
         .env_remove("PHONEDRIVER_DEVICE")
@@ -598,7 +598,7 @@ async fn a_saved_secret_names_a_variable_and_a_replay_types_what_the_environment
     assert!(replayed.status.success(), "{shown}");
     assert!(shown.starts_with("replayed 1 step in "), "{shown}");
     assert!(!shown.contains("hunter3-test"), "{shown}");
-    let traces = everything_under(&home.path().join("traces"));
+    let traces = fakes::trace_text(home.path());
     assert!(traces.contains("\"secret_len\":12"), "{traces}");
     assert!(!traces.contains("hunter3-test"), "{traces}");
     assert!(!traces.contains("hunter2-test"), "{traces}");

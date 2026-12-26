@@ -241,13 +241,13 @@ pub struct AdbSource {
     avd_names: Reads,
     avd_home: Option<std::path::PathBuf>,
     emulator: Option<std::path::PathBuf>,
-    home: Option<std::path::PathBuf>,
+    home: Option<phonedriver_core::home::Roots>,
     reserved: Arc<Mutex<std::collections::BTreeSet<u16>>>,
 }
 
 impl AdbSource {
-    pub fn from_env(home: &std::path::Path) -> AdbSource {
-        AdbSource::new(Adb::from_env(home)).with_home(home.to_path_buf())
+    pub fn from_env(home: &(impl phonedriver_core::home::Home + ?Sized)) -> AdbSource {
+        AdbSource::new(Adb::from_env(home)).with_home(phonedriver_core::home::Home::roots(home))
     }
 
     pub fn new(adb: Adb) -> AdbSource {
@@ -273,8 +273,8 @@ impl AdbSource {
         self
     }
 
-    /// The daemon's home, whose `forks.json` names the emulators that are forks.
-    pub fn with_home(mut self, home: std::path::PathBuf) -> AdbSource {
+    /// The daemon's home, whose `forks` table names the emulators that are forks.
+    pub fn with_home(mut self, home: phonedriver_core::home::Roots) -> AdbSource {
         self.home = Some(home);
         self
     }
@@ -804,7 +804,7 @@ impl AdbSource {
     /// D1163). One that adb does not list as a device yet says its AVD through its console; when that does not answer
     /// either, nothing is stopped, as it may be the AVD's own.
     async fn unforked_of(&self, avd: &str) -> Result<Vec<String>, Error> {
-        let forks = match self.home.as_deref() {
+        let forks = match self.home.as_ref() {
             Some(home) => super::forks::android_serials(home)?,
             None => Vec::new(),
         };
@@ -864,7 +864,7 @@ impl AdbSource {
 
     /// `running` without the forks: a fork runs its AVD read-only, and the AVD itself is still off.
     async fn running_unforked(&self) -> Result<Vec<(String, String)>, Error> {
-        let forks = match self.home.as_deref() {
+        let forks = match self.home.as_ref() {
             Some(home) => super::forks::android_serials(home)?,
             None => Vec::new(),
         };
@@ -956,11 +956,14 @@ impl AdbSource {
     ) -> Result<Starting, Error> {
         let refused = |detail: String| Error::Refused { detail };
         let serial = format!("emulator-{port}");
-        let home = super::socket::home();
+        let home = super::socket::roots();
         let feed = crate::camera::feed(&home, &serial);
-        std::fs::create_dir_all(feed.parent().unwrap_or(&home))
-            .and_then(|()| std::fs::write(&feed, crate::camera::blank()))
-            .map_err(|e| refused(format!("cannot write {}: {e}", feed.display())))?;
+        crate::private::dir(
+            feed.parent()
+                .unwrap_or(phonedriver_core::home::cache(&home).as_path()),
+        )
+        .and_then(|()| crate::private::write(&feed, &crate::camera::blank()))
+        .map_err(|e| refused(format!("cannot write {}: {e}", feed.display())))?;
         let log = std::env::temp_dir().join(format!("phonedriver-emulator-{port}.log"));
         let out = std::fs::File::create(&log)
             .map_err(|e| refused(format!("cannot write {}: {e}", log.display())))?;
@@ -1028,8 +1031,10 @@ impl AdbSource {
                 && let Some(boot) =
                     Some(boot.stdout_text().trim().to_string()).filter(|b| !b.is_empty())
             {
-                let _ =
-                    std::fs::write(crate::camera::marker(&super::socket::home(), serial), &boot);
+                let _ = crate::private::write(
+                    &crate::camera::marker(&super::socket::roots(), serial),
+                    boot.as_bytes(),
+                );
                 return Ok(boot);
             }
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;

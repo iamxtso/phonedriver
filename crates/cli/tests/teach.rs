@@ -25,7 +25,7 @@ async fn teach(first: RawTree) -> Teach {
     let d = Daemon::new(
         Arc::new(OneDevice(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     let (tx, lines) = tokio::sync::mpsc::unbounded_channel();

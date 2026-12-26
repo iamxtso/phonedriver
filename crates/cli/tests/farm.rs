@@ -86,7 +86,7 @@ async fn machine_showing(
             shows: device.clone(),
         }),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     let socket = local_socket(home.path(), "d.sock");
@@ -110,7 +110,7 @@ type Kills = Arc<Mutex<Vec<JoinHandle<std::io::Result<()>>>>>;
 
 fn pipe_to(host: &Machine, kills: Kills) -> Connect {
     let socket = host.socket.clone();
-    let home = host.home.path().to_path_buf();
+    let home = phonedriver_core::home::Roots::isolated(host.home.path());
     Arc::new(move || {
         let socket = socket.clone();
         let home = home.clone();
@@ -241,13 +241,17 @@ async fn the_link_serves_only_files_under_the_hosts_tmp_folder() {
     let link =
         phonedriver::farm::link::Link::new("winbox", "winbox", pipe_to(&host, Default::default()));
     link.start().await.unwrap();
-    std::fs::create_dir_all(host.home.path().join("tmp")).unwrap();
+    std::fs::create_dir_all(host.home.path().join("cache/tmp")).unwrap();
     let secret = host.home.path().join("policy.toml");
     std::fs::write(&secret, b"not for the link").unwrap();
     let dest = tempfile::tempdir().unwrap();
     for asked in [
         secret.clone(),
-        host.home.path().join("tmp").join("..").join("policy.toml"),
+        host.home
+            .path()
+            .join("cache/tmp")
+            .join("..")
+            .join("policy.toml"),
     ] {
         let refused = link
             .get(&asked.display().to_string(), &dest.path().join("out"))
@@ -259,7 +263,7 @@ async fn the_link_serves_only_files_under_the_hosts_tmp_folder() {
         );
     }
     assert!(!dest.path().join("out").exists());
-    let inside = host.home.path().join("tmp").join("ok.txt");
+    let inside = host.home.path().join("cache/tmp").join("ok.txt");
     std::fs::write(&inside, b"fine").unwrap();
     link.get(&inside.display().to_string(), &dest.path().join("out"))
         .await

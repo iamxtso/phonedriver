@@ -46,7 +46,7 @@ fn setup(trees: Vec<RawTree>) -> (Arc<Daemon>, Arc<FakeDevice>, tempfile::TempDi
     let d = Daemon::new(
         Arc::new(One(fake.clone())),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     (d, fake, home)
@@ -171,7 +171,7 @@ pub(crate) async fn served_from(source: Arc<dyn DeviceSource>) -> (tempfile::Tem
     let daemon = Daemon::new(
         source,
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path().join("pd")),
         },
     );
     let socket = if cfg!(windows) {
@@ -210,7 +210,7 @@ pub(crate) async fn run(
     args: &[&str],
 ) -> (bool, String) {
     let mut c = Command::cargo_bin("phonedriver").unwrap();
-    c.env("PHONEDRIVER_HOME", home.path())
+    c.env("PHONEDRIVER_HOME", home.path().join("pd"))
         .env("PHONEDRIVER_SOCKET", socket)
         .env_remove("PHONEDRIVER_SESSION")
         .env_remove("PHONEDRIVER_DEVICE")
@@ -423,7 +423,7 @@ pub(crate) async fn run_env(
     args: &[&str],
 ) -> (bool, String) {
     let mut c = Command::cargo_bin("phonedriver").unwrap();
-    c.env("PHONEDRIVER_HOME", home.path())
+    c.env("PHONEDRIVER_HOME", home.path().join("pd"))
         .env("PHONEDRIVER_SOCKET", socket)
         .env_remove("PHONEDRIVER_SESSION")
         .env_remove("PHONEDRIVER_DEVICE")
@@ -903,7 +903,7 @@ async fn a_persona_replay_types_each_personas_values_and_refuses_what_it_cannot_
     let replay = async |args: &[&str]| {
         let mut c = Command::cargo_bin("phonedriver").unwrap();
         c.current_dir(home.path())
-            .env("PHONEDRIVER_HOME", home.path())
+            .env("PHONEDRIVER_HOME", home.path().join("pd"))
             .env("PHONEDRIVER_SOCKET", &socket)
             .env_remove("PHONEDRIVER_SESSION")
             .env_remove("PHONEDRIVER_DEVICE")

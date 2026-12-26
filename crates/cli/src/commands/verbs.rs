@@ -23,15 +23,17 @@ pub(crate) enum Verb {
     /// emulator, it restores the whole state. The screen returns to the saved state. Changes made
     /// after the checkpoint are lost. On a phone, phonedriver changes only an app that it installed.
     Checkpoint(CheckpointVerb),
+    /// Print the phonedriver root and its paths
+    ///
+    /// Print the phonedriver root, every subpath (config.toml, daemon.log, store.db, blobs, recordings, cache
+    /// and the runtime directory), whether each exists and what deleting it loses. Reads environment variables
+    /// only; creates nothing.
+    Paths,
     /// Print the screen as compact text with @eN refs
     ///
     /// Print the screen as compact text with `@eN` refs. Use `--diff` to print only what changed since
     /// the last observation. The refs are targets for `tap`, `type` and other action commands.
     Snapshot(SnapshotVerb),
-    /// Print the screen tree as JSON
-    ///
-    /// Print the layout tree of the screen as JSON in the Android CLI format.
-    Layout(LayoutVerb),
     /// Capture the screen or resolve #N labels
     ///
     /// Capture the screen as a PNG, or resolve `#N` labels in an annotated capture to screen
@@ -178,7 +180,7 @@ pub(crate) enum Verb {
     Daemon(DaemonVerb),
     /// Manage remote phonedriver hosts
     ///
-    /// Use the hosts in `phonedriver.toml` as local devices with
+    /// Use the hosts in `config.toml` as local devices with
     /// `--device host/android:emulator-5554`. `farm up` connects to each host. `farm down` closes the
     /// links. `farm status` shows each host.
     Farm(FarmVerb),
@@ -298,10 +300,10 @@ pub enum IosCommand {
 
 #[derive(Subcommand, Clone)]
 pub(crate) enum FarmCommand {
-    /// Connect to every host in phonedriver.toml and keep the links up. Remote devices then work
+    /// Connect to every host in config.toml and keep the links up. Remote devices then work
     /// like local devices with `--device host/android:emulator-5554`.
     Up {
-        /// Read this file instead of the nearest phonedriver.toml.
+        /// Read this file instead of the nearest config.toml.
         #[arg(long, value_name = "FILE")]
         config: Option<PathBuf>,
     },

@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -87,29 +86,32 @@ fn named_iphone(requested: &str) -> Option<&str> {
     requested.strip_prefix("ios:")
 }
 
-fn starting_runner(name: &str, home: &std::path::Path) -> String {
+fn starting_runner(name: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> String {
     format!(
         "starting the iOS runner on {name}. The first run builds it. Logs are in {}.",
-        home.join("runner").display()
+        phonedriver_core::home::runner_logs_dir(home).display()
     )
 }
 
-fn starting_installed_runner(name: &str, home: &std::path::Path) -> String {
+fn starting_installed_runner(
+    name: &str,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> String {
     format!(
         "starting the iOS runner installed on {name}. Logs are in {}.",
-        home.join("runner").display()
+        phonedriver_core::home::runner_logs_dir(home).display()
     )
 }
 
 pub struct SimSource {
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     listed: Arc<Mutex<SimListing>>,
 }
 
 impl SimSource {
     /// `home` holds the runner build and its logs.
-    pub fn new(home: PathBuf) -> SimSource {
-        phonedriver_ios::simulator::keep_forks_in(home.join("sims"));
+    pub fn new(home: phonedriver_core::home::Roots) -> SimSource {
+        phonedriver_ios::simulator::keep_forks_in(phonedriver_core::home::sims_dir(&home));
         SimSource {
             home,
             listed: Arc::default(),
@@ -497,7 +499,7 @@ fn asked_tier() -> Option<String> {
 /// Physical devices usbmuxd lists (ids `ios:<udid>`), driven through the PhonedriverRunner signed with the Apple developer
 /// team `phonedriver_ios::team::signing_team` finds.
 pub struct PhysicalSource {
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     described: Mutex<Vec<discovery::Found>>,
     attached: Mutex<Option<Listing>>,
     browse: Mutex<Browse>,
@@ -526,7 +528,7 @@ fn keeps_browse(
 type Listing = (Instant, Result<Vec<transport::Attached>, Error>);
 
 impl PhysicalSource {
-    pub fn new(home: PathBuf) -> PhysicalSource {
+    pub fn new(home: phonedriver_core::home::Roots) -> PhysicalSource {
         PhysicalSource {
             home,
             described: Mutex::new(Vec::new()),

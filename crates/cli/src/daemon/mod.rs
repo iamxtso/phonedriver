@@ -73,7 +73,6 @@ pub const ACTOR_METHODS: &[&str] = &[
     "release",
     "snapshot",
     "screenshot",
-    "layout",
     "screen",
     "act",
     "wait",
@@ -123,17 +122,28 @@ const SHUTDOWN_GRACE: Duration = Duration::from_millis(500);
 // Observed: `profile new` took 267 s on a loaded Windows host, and a `daemon stop` during one gave up after 60 s
 // and left its Android user on the emulator without a word.
 const PROFILE_END_LIMIT: Duration = Duration::from_secs(420);
-const TMP_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
-const TRACE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 const PRUNE_EVERY: Duration = Duration::from_secs(6 * 3600);
 
-fn prune(home: &std::path::Path) {
-    trace::clean_older_than(&home.join("tmp"), TMP_MAX_AGE);
-    trace::clean_older_than(&home.join("traces"), TRACE_MAX_AGE);
+fn prune(home: &(impl phonedriver_core::home::Home + ?Sized)) {
+    match phonedriver_core::store::prune(home) {
+        Ok(report) if report.bytes_freed > 0 => {
+            eprintln!(
+                "pruned: freed {} bytes ({} events, {} actions, {} blobs, {} recordings, {} files)",
+                report.bytes_freed,
+                report.events_deleted,
+                report.actions_deleted,
+                report.blobs_deleted,
+                report.recordings_deleted,
+                report.files_deleted
+            );
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("prune: {e}"),
+    }
 }
 
 pub struct Config {
-    pub home: PathBuf,
+    pub home: phonedriver_core::home::Roots,
 }
 
 /// A device that can be connected, as discovery sees it before any connection is made.
@@ -404,7 +414,6 @@ fn repeatable(method: &str, params: &Value) -> Option<Call> {
     Some(match method {
         "snapshot" => Call::Snapshot(rpc::params(params).ok()?),
         "screenshot" => Call::Screenshot(rpc::params(params).ok()?),
-        "layout" => Call::Layout(rpc::params(params).ok()?),
         "screen" => Call::Screen(rpc::params(params).ok()?),
         "find" => Call::Find(rpc::params(params).ok()?),
         "where" => Call::Where(rpc::params(params).ok()?),
@@ -459,7 +468,7 @@ fn unread_line(unread: phonedriver_core::raw::Unread, device: &str, app: &str) -
 
 pub struct Daemon {
     source: Arc<dyn DeviceSource>,
-    home: PathBuf,
+    home: phonedriver_core::home::Roots,
     actors: Mutex<HashMap<String, actor::Handle>>,
     /// The connections open now of command lines on the session `default`, by process, and whether one was told it
     /// shares that session with another process (decision D1285).
@@ -485,7 +494,7 @@ pub struct Daemon {
     last_activity: Mutex<Instant>,
     prune_every_ms: AtomicU64,
     stop: Notify,
-    /// One `fork` at a time: a copy still booting is not yet in `forks.json`, and another `fork` request with `stop`
+    /// One `fork` at a time: a copy still booting is not yet in the forks table, and another `fork` request with `stop`
     /// would take it
     /// for the AVD's own emulator and stop it (decision D1163).
     forking: tokio::sync::Mutex<()>,
@@ -535,7 +544,7 @@ impl Daemon {
         Arc::new(Daemon {
             notices,
             source,
-            traces: Traces::new(config.home.join("traces"), trace),
+            traces: Traces::new(config.home.clone(), trace),
             pictures,
             home: config.home,
             watchers,
@@ -852,7 +861,6 @@ impl Daemon {
                     "release" => Call::Release,
                     "snapshot" => Call::Snapshot(rpc::params(params)?),
                     "screenshot" => Call::Screenshot(rpc::params(params)?),
-                    "layout" => Call::Layout(rpc::params(params)?),
                     "screen" => Call::Screen(rpc::params(params)?),
                     "find" => Call::Find(rpc::params(params)?),
                     "where" => Call::Where(rpc::params(params)?),

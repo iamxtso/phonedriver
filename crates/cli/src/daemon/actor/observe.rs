@@ -706,6 +706,13 @@ impl Actor {
             }) => (settled, elapsed.as_millis() as u32, still_changing),
             _ => (false, 0, None),
         };
+        let (windows, elements) = if p.elements || p.full {
+            let (windows, elements) =
+                phonedriver_core::observation::snapshot(&rendered, &tree, p.full);
+            (Some(windows), Some(elements))
+        } else {
+            (None, None)
+        };
         let obs = Observation {
             header: rendered.header.clone(),
             text: text.1,
@@ -715,7 +722,8 @@ impl Actor {
             settle_ms: ms,
             still_changing: still,
             loading: rendered.busy(),
-            elements: p.elements.then(|| rendered.elements.clone()),
+            elements,
+            windows,
             capture,
             empty: false,
             layout: laid,

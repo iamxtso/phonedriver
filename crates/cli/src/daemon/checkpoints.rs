@@ -1,16 +1,16 @@
-//! Saved moments of a device: `<home>/checkpoints/<device>/<name>/` holds `meta.json` and the saved bytes in `data/`
-//! (decision D160).
+//! Saved moments of a device: metadata and app data in `store.db` (decision D1444).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use phonedriver_core::error::Error;
+use phonedriver_core::home;
+use phonedriver_core::store;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Meta {
     pub name: String,
-    /// What was saved: `app` for one app's data, `device` for a device's whole state.
     pub kind: String,
     pub app: Option<String>,
     pub app_name: Option<String>,
@@ -31,29 +31,34 @@ fn key(device: &str) -> String {
         .collect()
 }
 
-fn folder(home: &Path, device: &str) -> PathBuf {
-    home.join("checkpoints").join(key(device))
+fn from_store(meta: store::CheckpointMeta) -> Meta {
+    Meta {
+        name: meta.name,
+        kind: meta.kind,
+        app: meta.app,
+        app_name: meta.app_name,
+        at_ms: meta.at_ms,
+        bytes: meta.bytes,
+    }
 }
 
-pub fn path(home: &Path, device: &str, name: &str) -> PathBuf {
-    folder(home, device).join(name)
+pub fn location(home: &(impl home::Home + ?Sized), device: &str, name: &str) -> String {
+    format!(
+        "{} (checkpoints table, device {}, name {})",
+        home::store_db(home).display(),
+        device,
+        name
+    )
 }
 
-/// Where a device writes what it saves, and reads it back from.
-pub fn data(home: &Path, device: &str, name: &str) -> PathBuf {
-    path(home, device, name).join("data")
-}
-
-/// What the device keeps a whole-device checkpoint as: its own names are the person's, so ours start with `pd-`.
 pub fn snapshot_name(name: &str) -> String {
     format!("pd-{name}")
 }
 
-pub fn staging(home: &Path, device: &str, name: &str) -> PathBuf {
-    folder(home, device).join(format!(".{name}.new"))
+pub fn staging(home: &(impl home::Home + ?Sized), device: &str, name: &str) -> PathBuf {
+    home::tmp_dir(home).join(format!("checkpoint-{}-{}.new", key(device), key(name)))
 }
 
-/// A name is a file name: letters, digits, `-`, `_` and `.`, up to 64, not `list` or `rm`.
 pub fn valid(name: &str) -> Result<(), Error> {
     let ok = !name.is_empty()
         && name.len() <= 64
@@ -71,41 +76,58 @@ pub fn valid(name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn read(home: &Path, device: &str, name: &str) -> Option<Meta> {
-    serde_json::from_slice(&std::fs::read(path(home, device, name).join("meta.json")).ok()?).ok()
-}
-
-/// The device's checkpoints, newest first.
-pub fn list(home: &Path, device: &str) -> Vec<Meta> {
-    let mut all: Vec<Meta> = std::fs::read_dir(folder(home, device))
-        .into_iter()
+pub fn read(home: &(impl home::Home + ?Sized), device: &str, name: &str) -> Option<Meta> {
+    store::checkpoint_get(home, device, name)
+        .ok()
         .flatten()
-        .filter_map(|e| e.ok())
-        .filter_map(|e| read(home, device, e.file_name().to_str()?))
-        .collect();
-    all.sort_by_key(|m| std::cmp::Reverse(m.at_ms));
-    all
+        .map(from_store)
 }
 
-pub fn remove(home: &Path, device: &str, name: &str) -> bool {
-    std::fs::remove_dir_all(path(home, device, name)).is_ok()
+pub fn list(home: &(impl home::Home + ?Sized), device: &str) -> Vec<Meta> {
+    store::checkpoint_list(home, device)
+        .unwrap_or_default()
+        .into_iter()
+        .map(from_store)
+        .collect()
 }
 
-/// Puts the staged folder in place under `meta.name`, replacing a checkpoint of that name.
-pub fn commit(home: &Path, device: &str, meta: &Meta) -> Result<(), Error> {
+pub fn remove(home: &(impl home::Home + ?Sized), device: &str, name: &str) -> bool {
+    store::checkpoint_remove(home, device, name).unwrap_or(false)
+}
+
+pub fn commit(home: &(impl home::Home + ?Sized), device: &str, meta: &Meta) -> Result<(), Error> {
     let staged = staging(home, device, &meta.name);
-    let write = || -> std::io::Result<()> {
-        std::fs::write(
-            staged.join("meta.json"),
-            serde_json::to_vec_pretty(meta).map_err(std::io::Error::other)?,
-        )?;
-        let place = path(home, device, &meta.name);
-        let _ = std::fs::remove_dir_all(&place);
-        std::fs::rename(&staged, &place)
+    let data_dir = staged.join("data");
+    let data = (meta.kind == "app" && data_dir.is_dir()).then_some(data_dir.as_path());
+    let stored = store::CheckpointMeta {
+        name: meta.name.clone(),
+        kind: meta.kind.clone(),
+        app: meta.app.clone(),
+        app_name: meta.app_name.clone(),
+        at_ms: meta.at_ms,
+        bytes: meta.bytes,
     };
-    write().map_err(|e| Error::Transport {
+    let result = store::checkpoint_save(home, device, &stored, data);
+    let _ = std::fs::remove_dir_all(&staged);
+    result.map_err(|e| Error::Transport {
         detail: format!("cannot keep the checkpoint {}: {e}", meta.name),
     })
+}
+
+pub fn materialize(
+    home: &(impl home::Home + ?Sized),
+    device: &str,
+    name: &str,
+) -> Result<PathBuf, Error> {
+    let dir = home::tmp_dir(home).join(format!("checkpoint-restore-{}", ulid::Ulid::generate()));
+    let dest = dir.join("data");
+    store::checkpoint_materialize(home, device, name, &dest).map_err(|e| Error::Transport {
+        detail: format!(
+            "cannot read checkpoint \"{name}\" from {}: {e}",
+            home::store_db(home).display()
+        ),
+    })?;
+    Ok(dest)
 }
 
 pub fn now_ms() -> u64 {
@@ -139,7 +161,6 @@ pub fn seconds(took: Duration) -> String {
 }
 
 impl super::Daemon {
-    /// Whether `rm` names a checkpoint that holds the device's own saved state, which the device deletes.
     pub(super) fn keeps_device_state(
         &self,
         device: &str,
@@ -152,7 +173,6 @@ impl super::Daemon {
                 .is_some_and(|m| m.kind == "device")
     }
 
-    /// `list` and `rm` read and remove files; they need no connection to the device and take no lease.
     pub(super) fn checkpoints_of(
         &self,
         device: &str,
@@ -177,7 +197,10 @@ impl super::Daemon {
         valid(name)?;
         if !remove(&self.home, device, name) {
             return Err(Error::Refused {
-                detail: format!("no checkpoint named \"{name}\" on {device}"),
+                detail: format!(
+                    "no checkpoint named \"{name}\" on {device} at {}. Run `phonedriver --device {device} checkpoint list` to see saved checkpoints.",
+                    location(&self.home, device, name)
+                ),
             });
         }
         Ok(serde_json::json!({"ok": true, "summary": format!("removed the checkpoint \"{name}\"")}))

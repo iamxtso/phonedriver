@@ -91,7 +91,7 @@ pub(crate) async fn served_with(source: Arc<dyn phonedriver::daemon::DeviceSourc
     let daemon = Daemon::new(
         source,
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     let listener = socket::listen(&path).await.unwrap();

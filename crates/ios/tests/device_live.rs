@@ -266,8 +266,8 @@ fn a_secret_is_typed_and_stays_off_the_pasteboard_and_the_runner_log() {
             .as_deref(),
         Some("before")
     );
-    let log =
-        std::fs::read_to_string(home().join(format!("runner/{udid}.log"))).unwrap_or_default();
+    let log = std::fs::read_to_string(home().join(format!("state/logs/runner/{udid}.log")))
+        .unwrap_or_default();
     assert!(!log.contains(secret));
 }
 

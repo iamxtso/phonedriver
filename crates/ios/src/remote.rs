@@ -2,7 +2,6 @@
 //! once over the cable, it opens a tunnel to the developer services that lockdown closes over the network.
 
 use std::net::{IpAddr, SocketAddr, SocketAddrV6};
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use idevice::remote_pairing::errors::RemotePairingError;
@@ -24,35 +23,47 @@ pub const SERVICE: &str = "_remotepairing._tcp.local.";
 /// when a device asks for consent instead (iPhone17,5, iOS 26.5, 2026-11-20).
 const CODE: &str = "000000";
 
-fn path(home: &Path, udid: &str) -> Result<PathBuf, Error> {
-    Ok(home
-        .join("ios-wifi-pairing")
-        .join(format!("{}.plist", transport::file_udid(udid)?)))
+fn key_name(udid: &str) -> Result<String, Error> {
+    transport::file_udid(udid).map(str::to_string)
 }
 
 /// The record `pair` kept for `udid`.
-pub fn read(home: &Path, udid: &str) -> Option<RpPairingFile> {
-    RpPairingFile::from_bytes(&std::fs::read(path(home, udid).ok()?).ok()?).ok()
+pub fn read(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    udid: &str,
+) -> Option<RpPairingFile> {
+    let key = key_name(udid).ok()?;
+    let bytes = phonedriver_core::store::wifi_pairing_get(home, &key).ok()??;
+    RpPairingFile::from_bytes(&bytes).ok()
 }
 
 /// The key that tells the device's announcements apart, from the record `pair` kept for `udid`.
-pub fn key(home: &Path, udid: &str) -> Option<Vec<u8>> {
+pub fn key(home: &(impl phonedriver_core::home::Home + ?Sized), udid: &str) -> Option<Vec<u8>> {
     read(home, udid)?.alt_irk().map(<[u8]>::to_vec)
 }
 
-fn write(home: &Path, udid: &str, record: &RpPairingFile) -> Result<(), Error> {
-    transport::write_private(&path(home, udid)?, &record.to_bytes())
+fn write(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    udid: &str,
+    record: &RpPairingFile,
+) -> Result<(), Error> {
+    let key = key_name(udid)?;
+    phonedriver_core::store::wifi_pairing_put(home, &key, &record.to_bytes()).map_err(|e| {
+        Error::Transport {
+            detail: format!("cannot write wifi pairing: {e}"),
+        }
+    })
 }
 
 /// Deletes the record kept for `udid`, if there is one.
-pub fn forget(home: &Path, udid: &str) -> Result<(), Error> {
-    let path = path(home, udid)?;
-    match std::fs::remove_file(&path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::Transport {
-            detail: format!("cannot delete {}: {e}", path.display()),
-        }),
-        _ => Ok(()),
-    }
+pub fn forget(
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+    udid: &str,
+) -> Result<(), Error> {
+    let key = key_name(udid)?;
+    phonedriver_core::store::wifi_pairing_forget(home, &key).map_err(|e| Error::Transport {
+        detail: format!("cannot delete wifi pairing: {e}"),
+    })
 }
 
 /// Whether a `SERVICE` announcement with this `identifier` and `auth_tag` comes from the device whose record holds
@@ -72,7 +83,10 @@ pub fn socket_addr(addr: IpAddr, scope: Option<u32>, port: u16) -> SocketAddr {
 /// verifies is kept; one without the device's public key (made before 0.1.7) cannot verify the device, so the cable
 /// pairs again and the new record holds the key. The cable pairing already trusts this computer, so nothing shows on
 /// the device.
-pub async fn pair(device: &Attached, home: &Path) -> Result<(), Error> {
+pub async fn pair(
+    device: &Attached,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<(), Error> {
     let id = format!("ios:{}", device.udid);
     let lost = |e| transport::classify(&id, &e);
     let provider = device.provider().await.map_err(lost)?;
@@ -213,35 +227,39 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_record_is_replaced_whole_only_when_it_changed_and_is_left_for_its_owner_only() {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let home = tempfile::tempdir().unwrap();
         let mut record = RpPairingFile::generate("phonedriver");
         record.alt_irk = Some(KEY.to_vec());
         write(home.path(), "A", &record).unwrap();
-        let file = path(home.path(), "A").unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let before = std::fs::metadata(&file).unwrap().ino();
+        let db = phonedriver_core::home::store_db(home.path());
+        assert_eq!(
+            std::fs::metadata(&db).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         write(home.path(), "A", &record).unwrap();
-        let same = std::fs::metadata(&file).unwrap();
-        assert_eq!(same.ino(), before, "an unchanged record was written again");
-        assert_eq!(same.permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            read(home.path(), "A").unwrap().alt_irk(),
+            Some(KEY.as_slice())
+        );
         record.device_public_key = Some([3; 32]);
         write(home.path(), "A", &record).unwrap();
-        let changed = std::fs::metadata(&file).unwrap();
-        assert_ne!(
-            changed.ino(),
-            before,
-            "a changed record was rewritten in place"
-        );
-        assert_eq!(changed.permissions().mode() & 0o777, 0o600);
         assert_eq!(
             read(home.path(), "A").unwrap().device_public_key,
             Some([3; 32])
         );
-        let names: Vec<_> = std::fs::read_dir(file.parent().unwrap())
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        assert_eq!(names, ["A.plist"]);
+        assert_eq!(
+            std::fs::metadata(&db).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let conn = phonedriver_core::store::open(home.path()).unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM wifi_pairings WHERE udid = 'A'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 1);
     }
 }

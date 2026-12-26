@@ -94,7 +94,7 @@ pub enum ShellPacket {
 impl Adb {
     /// The server named by `ADB_SERVER_SOCKET` if set, else the default local server, started with the adb
     /// `avd::adb` finds (`home` holds a downloaded copy).
-    pub fn from_env(home: &std::path::Path) -> Adb {
+    pub fn from_env(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Adb {
         match std::env::var("ADB_SERVER_SOCKET").ok() {
             Some(spec) => Adb::from_socket_spec(Some(&spec)),
             None => {

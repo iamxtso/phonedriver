@@ -1,7 +1,5 @@
 //! What a physical device needs before phonedriver can drive it, and `phonedriver ios setup` (architecture 7.1, 7.4).
 
-use std::path::Path;
-
 use idevice::services::amfi::AmfiClient;
 use idevice::services::mobile_image_mounter::ImageMounter;
 use phonedriver_core::error::{Error, UserAction};
@@ -20,7 +18,10 @@ pub struct Status {
 
 /// Reads the state; a device that does not trust this computer fails with `NeedsUser(TrustComputer)`. `home` holds
 /// the remote pairing a device on Wi-Fi is reached through off a Mac.
-pub async fn status(device: &Attached, home: &Path) -> Result<Status, Error> {
+pub async fn status(
+    device: &Attached,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<Status, Error> {
     let id = format!("ios:{}", device.udid);
     if XCODE && matches!(device.link, Link::Network { .. }) {
         return Ok(status_of(
@@ -91,7 +92,10 @@ pub async fn devicectl(args: &[&str], udid: &str) -> Result<serde_json::Value, E
 }
 
 /// Shows the Developer Mode switch in Settings; the person turns it on and restarts the device.
-pub async fn reveal_developer_mode(device: &Attached, home: &Path) -> Result<(), Error> {
+pub async fn reveal_developer_mode(
+    device: &Attached,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<(), Error> {
     let id = format!("ios:{}", device.udid);
     let lost = |e| transport::classify(&id, &e);
     Services::open(device, home)
@@ -139,7 +143,7 @@ pub async fn mount_image(udid: &str) -> Result<(), Error> {
 /// reached through the remote pairing's tunnel; lockdown itself still answers there and gives the chip ID.
 pub async fn mount_files(
     device: &Attached,
-    home: &Path,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
     files: &crate::ddi::Files,
 ) -> Result<(), Error> {
     let id = format!("ios:{}", device.udid);
@@ -184,7 +188,10 @@ pub fn mount_blocked(status: &Status) -> Option<UserAction> {
 
 /// On a computer without Xcode, mounts the image from the files `phonedriver ios setup` downloaded when it is not
 /// mounted: a restart of the device unmounts it.
-pub async fn mount_cached(device: &Attached, home: &Path) -> Result<(), Error> {
+pub async fn mount_cached(
+    device: &Attached,
+    home: &(impl phonedriver_core::home::Home + ?Sized),
+) -> Result<(), Error> {
     let status = status(device, home).await?;
     if status.image_mounted {
         return Ok(());

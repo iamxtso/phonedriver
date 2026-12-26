@@ -2,7 +2,7 @@
 
 # phonedriver
 
-**phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones.** It shows the screen as compact text with refs, JSON layout or annotated screenshots, and drives Android and iOS devices directly.
+**phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones.** It shows the screen as compact text with refs, canonical observation JSON or annotated screenshots, and drives Android and iOS devices directly.
 
 - **2.7x fewer tokens than mobile-mcp** on nine real phone jobs, with 26 of 27 runs passed.
 - **204x faster than adb** at reading a screen (8.3 ms against 2,047.4 ms).
@@ -58,7 +58,7 @@ $ npx -y phonedriver tap "Dark theme"
 ~ @e24 switch "Dark theme" off → on
 ```
 
-`layout` prints the screen tree as machine JSON. `screen capture --annotate` numbers boxes on a PNG when a picture is needed.
+`snapshot --json` prints the canonical observation JSON with windows and flat elements. `screen capture --annotate` numbers boxes on a PNG when a picture is needed.
 
 ## Benchmarks
 
@@ -98,7 +98,7 @@ Clients: Claude Code, Codex, Cursor, VS Code and any MCP client that starts a st
 
 ## Tools
 
-The MCP server exposes three tools: `snapshot` for the screen as compact text with `@eN` refs, `layout` for the screen tree as JSON in the Android CLI shape, and `screen` for screen capture, annotation and `#N` label resolution. The phonedriver CLI also has the device commands (`devices`, `apps`, `tap`, `type`, `swipe`, `scroll`, `press`, `launch`, `batch`, `checkpoint`, `shell`, `setting`, `replay`, and more).
+The MCP server exposes four tools: `snapshot` for the screen as compact text with `@eN` refs (or canonical JSON with `json: true`), `screen` for capture, annotation and `#N` label resolution (with `annotate`/`resolve` only), `act` for one action from 8 kinds (tap supports `count` and `long`; empty `type` with `into` clears a field), and `devices` for devices and leases. The phonedriver CLI also has the device commands (`devices`, `apps`, `tap`, `type`, `swipe`, `scroll`, `press`, `launch`, `batch`, `checkpoint`, `shell`, `setting`, `replay`, and more).
 
 ## Safety
 

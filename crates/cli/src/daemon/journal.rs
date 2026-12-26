@@ -181,7 +181,7 @@ impl Kept {
             Action::Type { into, .. } => into.iter_mut().for_each(keep),
             Action::Swipe { from, .. } => from.iter_mut().for_each(keep),
             Action::Pinch { at, .. } => at.iter_mut().for_each(keep),
-            Action::Drag { from, to } => {
+            Action::Drag { from, to, .. } => {
                 keep(from);
                 keep(to);
             }
@@ -191,7 +191,10 @@ impl Kept {
             }
             Action::Set { fields, .. } => fields.iter_mut().map(|f| &mut f.field).for_each(keep),
             Action::Gesture { .. } => by_position = true,
-            Action::Launch { .. } | Action::Open { .. } | Action::Press { .. } => {}
+            Action::Launch { .. }
+            | Action::Open { .. }
+            | Action::Press { .. }
+            | Action::Keys { .. } => {}
         }
         Kept {
             action,

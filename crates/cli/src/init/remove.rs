@@ -230,7 +230,7 @@ fn without_skill(skills: &Path, dry_run: bool) -> Option<Removal> {
     })
 }
 
-pub(super) fn run(home: &Path, dry_run: bool) -> ExitCode {
+pub(super) fn run(_home: &(impl phonedriver_core::home::Home + ?Sized), dry_run: bool) -> ExitCode {
     let user = std::env::home_dir().unwrap_or_default();
     let agents = [
         ("Claude Code", claude(dry_run), CLAUDE_SKILLS),
@@ -270,8 +270,7 @@ pub(super) fn run(home: &Path, dry_run: bool) -> ExitCode {
     }
     if !dry_run {
         println!(
-            "\nRestart your agent so that it drops phonedriver. {} stays. Run `phonedriver daemon stop`, then delete it, to remove the traces and the rest.",
-            home.display()
+            "\nRestart your agent so that it drops phonedriver. The phonedriver root stays; run `phonedriver paths` to see it. Run `phonedriver daemon stop`, then delete the root, to remove the store, blobs, recordings, cache and logs."
         );
     }
     if failed {

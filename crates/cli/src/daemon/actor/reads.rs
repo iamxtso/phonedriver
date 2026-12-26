@@ -347,6 +347,7 @@ pub(super) fn delivered(s: &Session, summary: String, via: Option<&'static str>)
             still_changing: None,
             loading: false,
             elements: None,
+            windows: None,
             capture: None,
             empty: false,
             layout: None,

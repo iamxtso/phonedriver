@@ -54,7 +54,7 @@ fn setup(id: &'static str) -> Rig {
             fake: fake.clone(),
         }),
         Config {
-            home: home.path().to_path_buf(),
+            home: phonedriver_core::home::Roots::isolated(home.path()),
         },
     );
     Rig {

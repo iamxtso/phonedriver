@@ -1171,6 +1171,8 @@ impl DeviceScreen for CoreDevice {
                     w: screen.w,
                     h: screen.h,
                 },
+                active: true,
+                focused: true,
             }],
             ..RawTree::default()
         })

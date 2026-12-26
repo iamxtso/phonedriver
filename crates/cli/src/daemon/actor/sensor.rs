@@ -97,7 +97,7 @@ impl Actor {
             ),
         };
         let feed = self.camera_feed(&serial).await?;
-        std::fs::write(&feed, &frame)
+        crate::private::write(&feed, &frame)
             .map_err(|e| refused(format!("cannot write {}: {e}", feed.display())))?;
         s.journal.push(step);
         Ok(json!({

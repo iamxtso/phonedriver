@@ -107,10 +107,6 @@ export class Phone extends Verbs {
       method = name;
       data = await this.send(name, params, timeoutMs);
     }
-    if (verb === "layout") {
-      const raw = typeof data?.json === "string" ? data.json : "";
-      return new Reply(raw, data);
-    }
     if (verb === "screen") return this.screenReply(args, data);
     switch (SPECS[verb]!.reply) {
       case "snapshot":

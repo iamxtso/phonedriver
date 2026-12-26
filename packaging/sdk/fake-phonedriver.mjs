@@ -83,7 +83,6 @@ function answer(method, p, client) {
     case "page": return { result: { title: "Shop", url: "https://example.com", text: "Hello", omitted_lines: 0 } };
     case "notifications": return { result: { lines: ["Mail: hello"], more: 0 } };
     case "mask": return { result: { text: p.text } };
-    case "layout": return { result: { json: JSON.stringify([{ active: true, bounds: "[0,0][360,800]", content: [{ class: "android.widget.Button", text: "Sign in" }] }]) } };
     case "screen": return { result: { png: PNG, width: 360, height: 800, debug: [], warnings: [] } };
     case "fork": return { result: { of: "android:emulator-5554", of_model: "Pixel", forks: [{ id: "android:emulator-5556", model: "Pixel (fork 1)", os: "Android 17" }], ms: 83 } };
     case "fork_list": return { result: { forks: [{ id: "android:emulator-5556", model: "Pixel (fork 1)", os: "Android 17", of: "android:emulator-5554", state: "booted", leased_by: null }] } };

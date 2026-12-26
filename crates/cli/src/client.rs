@@ -783,20 +783,30 @@ async fn wait_until_gone(path: &Path) {
 }
 
 fn log_path() -> PathBuf {
-    socket::home().join("daemon.log")
+    phonedriver_core::home::daemon_log(&socket::roots())
 }
 
 /// Spawns `phonedriver daemon --detach` and waits for its readiness line on a pipe, not for a fixed time.
 async fn start_daemon() -> Result<(), Failure> {
     let exe = std::env::current_exe()
         .map_err(|e| Failure::Local(format!("cannot find the phonedriver binary: {e}")))?;
-    let log = create_home(&socket::home()).and_then(|()| {
-        rotate(&log_path(), LOG_LIMIT);
-        crate::private::options()
-            .create(true)
-            .append(true)
-            .open(log_path())
-    });
+    if let Err(why) = create_home(&socket::roots()) {
+        return Err(Failure::Local(why));
+    }
+    let path = log_path();
+    if let Some(parent) = path.parent()
+        && let Err(e) = crate::private::dir(parent)
+    {
+        return Err(Failure::Local(format!(
+            "cannot create {}: {e}",
+            parent.display()
+        )));
+    }
+    rotate(&path, LOG_LIMIT);
+    let log = crate::private::options()
+        .create(true)
+        .append(true)
+        .open(&path);
     let ready = spawn_daemon(&exe, log, daemon_env(std::env::vars_os()))
         .map_err(|e| Failure::Local(format!("cannot start the daemon: {e}")))?;
     let mut lines = BufReader::new(ready).lines();
@@ -817,11 +827,8 @@ fn rotate(log: &Path, limit: u64) {
 
 /// Creates phonedriver's home owner-only when it is missing. One that is there keeps its mode: `PHONEDRIVER_HOME` may
 /// name a folder the person made.
-fn create_home(home: &Path) -> std::io::Result<()> {
-    if home.is_dir() {
-        return Ok(());
-    }
-    crate::private::dir(home)
+fn create_home(home: &(impl phonedriver_core::home::Home + ?Sized)) -> Result<(), String> {
+    phonedriver_core::home::ensure_home(home)
 }
 
 /// The environment the daemon starts with: this process's, without `PHONEDRIVER_SECRET` and every
