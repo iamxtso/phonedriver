@@ -16518,3 +16518,9 @@ Evidence: `git diff --check` rc 0; `bash -n android-agent/build.sh` rc 0; `bash 
 Updated `android-agent/build.sh` to resolve the SDK from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the platform's Android Studio folder (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`), then `/opt/homebrew/share/android-commandlinetools`; when `ANDROID_BUILD_TOOLS` is unset and 37.0.0 is absent, it uses the highest installed build-tools and prints a stderr note. An explicit `ANDROID_BUILD_TOOLS` is never replaced. Updated `docs/reference.md` and added D1432.
 
 Evidence: `bash -n android-agent/build.sh` rc 0; `env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_BUILD_TOOLS bash android-agent/build.sh` printed `note: build-tools 37.0.0 not found under /Users/zhangjie/Library/Android/sdk; using 36.0.0` and exited 0, jar has only `classes.dex` (175,664 bytes); `ANDROID_BUILD_TOOLS=99 bash android-agent/build.sh` exited 1 naming build-tools 99 and the installed versions; `bash android-agent/test.sh` -> `ok ControllerSlotTest` and `ok: 3788 patches rebuilt`; `git diff --check` rc 0.
+
+## 2026-12-26. Align the Android testbed's SDK lookup with build.sh and avd.rs
+
+`crates/android/tests/support/testbed.rs` now resolves `ANDROID_HOME` then `ANDROID_SDK_ROOT`, then the standard Android Studio SDK folder (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux, `%LOCALAPPDATA%\Android\Sdk` on Windows), then `/opt/homebrew/share/android-commandlinetools` when present. It sets `ANDROID_HOME` for Gradle only when one of those is found, instead of always pointing at the Homebrew path.
+
+Evidence: `cargo fmt --all -- --check` rc 0; `cargo check --offline -p phonedriver-android --tests` rc 0; `git diff --check` rc 0.

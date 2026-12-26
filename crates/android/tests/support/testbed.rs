@@ -10,18 +10,37 @@ fn project_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testbeds/android")
 }
 
+fn android_home() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("ANDROID_HOME") {
+        return Some(home.into());
+    }
+    if let Some(root) = std::env::var_os("ANDROID_SDK_ROOT") {
+        return Some(root.into());
+    }
+    let studio = if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Android/sdk"))
+    } else if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Android").join("Sdk"))
+    } else {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Android/Sdk"))
+    };
+    if studio.as_ref().is_some_and(|p| p.is_dir()) {
+        return studio;
+    }
+    let brew = PathBuf::from("/opt/homebrew/share/android-commandlinetools");
+    brew.is_dir().then_some(brew)
+}
+
 fn build() -> Vec<u8> {
-    let status = Command::new(project_dir().join("gradlew"))
+    let mut gradlew = Command::new(project_dir().join("gradlew"));
+    gradlew
         .arg("--console=plain")
         .arg("assembleDebug")
-        .current_dir(project_dir())
-        .env(
-            "ANDROID_HOME",
-            std::env::var("ANDROID_HOME")
-                .unwrap_or_else(|_| "/opt/homebrew/share/android-commandlinetools".into()),
-        )
-        .status()
-        .expect("run gradlew");
+        .current_dir(project_dir());
+    if let Some(home) = android_home() {
+        gradlew.env("ANDROID_HOME", home);
+    }
+    let status = gradlew.status().expect("run gradlew");
     assert!(status.success(), "gradlew assembleDebug failed");
     std::fs::read(project_dir().join("app/build/outputs/apk/debug/app-debug.apk"))
         .expect("read apk")
