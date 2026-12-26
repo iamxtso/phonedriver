@@ -18,7 +18,7 @@ use crate::wire::{Action, PinchDirection, PointJson, SetField, Target};
 
 const TOOLS: &str = "snapshot, screen, act, devices";
 
-const INSTRUCTIONS: &str = "Use these tools in this order. Call `devices` when several devices may be connected. Call `snapshot` to read the screen and get `@eN` refs. Call `act` to change the screen. Use `screen` to capture a picture. Use `screen` with `annotate` and then `resolve` to find points. Call tools one at a time and wait for each result. Read refs from the latest `snapshot` or action result. Pass `device` when several devices are connected and no default is set. No tool requires approval. Only four device operations would need confirmation: disabling the network, factory reset, system reset or reflash, and reboot or power off. These tools do not expose those operations.";
+const INSTRUCTIONS: &str = "Call one tool at a time. Use fresh `@eN` refs from the latest `snapshot` or action result. Call `devices` for device ids. Pass `device` when several devices are connected. Call `screen` with `annotate`, then with `resolve`. No tool requires approval.";
 
 fn target_schema(description: &str) -> Value {
     json!({"type": "string", "description": description})
@@ -26,77 +26,77 @@ fn target_schema(description: &str) -> Value {
 
 fn action_defs() -> Value {
     let target =
-        target_schema("Target element: `@eN` ref, `#id`, `x,y` point or element text. Read `snapshot` first for fresh refs.");
+        target_schema("Target: `@eN` ref, `#id`, `x,y` point or text. Read `snapshot` first.");
     let key = json!({
         "oneOf": [
-            {"type": "string", "description": "Key name or key code."},
-            {"type": "array", "items": {"type": "string", "description": "Key name or key code."}, "minItems": 1, "description": "Keys to press in order."}
+            {"type": "string", "description": "Key name or code."},
+            {"type": "array", "items": {"type": "string", "description": "Key name or code."}, "minItems": 1, "description": "Keys to press in order."}
         ],
-        "description": "Key name or key code, or an array of keys. Use an array to press keys in order or as a chord."
+        "description": "Key name or code, or an array for a sequence or chord."
     });
     let dir = json!({"type": "string", "enum": ["up", "down", "left", "right"], "description": "Direction to reveal content: `up`, `down`, `left` or `right`."});
     json!({
         "action": {
-            "description": "One action object. Set `kind` and the fields for that action kind.",
+            "description": "One action. Set `kind` and its fields.",
             "oneOf": [
                 {"title": "tap", "type": "object", "additionalProperties": false,
                  "required": ["kind", "target"],
                  "properties": {
-                    "kind": {"const": "tap", "description": "Set to `tap` to tap an element or point."},
+                    "kind": {"const": "tap", "description": "Tap an element or point."},
                     "target": target.clone(),
-                    "count": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Number of taps, from 1 to 10. Taps are 80 ms apart, and the default is 1."},
-                    "long": {"type": "integer", "minimum": 1, "maximum": 10000, "description": "Hold time in milliseconds, from 1 to 10000. Use this for a long press."}}},
+                    "count": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Tap count, 1 to 10. Taps are 80 ms apart. Default 1."},
+                    "long": {"type": "integer", "minimum": 1, "maximum": 10000, "description": "Hold time in ms, 1 to 10000. Use for a long press."}}},
                 {"title": "type", "type": "object", "additionalProperties": false,
                  "required": ["kind", "text"],
                  "properties": {
-                    "kind": {"const": "type", "description": "Set to `type` to type text or clear a field."},
-                    "text": {"type": "string", "description": "Text to type. Set empty `text` with `into` to clear that field."},
-                    "into": {"type": "string", "description": "Target field to focus before typing. Set it with empty `text` to clear the field."},
-                    "secret": {"type": "boolean", "description": "Set true to mask the value in replies and logs. Use this for passwords and one-time codes."}}},
+                    "kind": {"const": "type", "description": "Type text or clear a field."},
+                    "text": {"type": "string", "description": "Text to type. Use empty `text` with `into` to clear."},
+                    "into": {"type": "string", "description": "Field to focus before typing. Empty `text` clears it."},
+                    "secret": {"type": "boolean", "description": "Set true to mask the value in replies and logs."}}},
                 {"title": "press", "type": "object", "additionalProperties": false,
                  "required": ["kind", "key"],
                  "properties": {
-                    "kind": {"const": "press", "description": "Set to `press` to press keys."},
+                    "kind": {"const": "press", "description": "Press one or more keys."},
                     "key": key,
-                    "hold_ms": {"type": "integer", "minimum": 1, "description": "Hold time in milliseconds, from 1. Use this for a long press or key repeat."},
-                    "delay_ms": {"type": "integer", "minimum": 0, "description": "Delay in milliseconds between sequential keys. Use it only when `key` has several keys and `chord` is false."},
-                    "chord": {"type": "boolean", "description": "Set true to press all keys in `key` together. Do not set `delay_ms` with `chord`."}}},
+                    "hold_ms": {"type": "integer", "minimum": 1, "description": "Hold time in ms, 1 or more. Use for a long press or repeat."},
+                    "delay_ms": {"type": "integer", "minimum": 0, "description": "Delay in ms between sequential keys. Do not use with `chord`."},
+                    "chord": {"type": "boolean", "description": "Set true to press all keys together. Do not set `delay_ms`."}}},
                 {"title": "swipe", "type": "object", "additionalProperties": false,
                  "required": ["kind", "from", "to"],
                  "properties": {
-                    "kind": {"const": "swipe", "description": "Set to `swipe` to swipe between two points."},
-                    "from": {"type": "string", "description": "Start point as `x,y` coordinates."},
-                    "to": {"type": "string", "description": "End point as `x,y` coordinates."},
-                    "ms": {"type": "integer", "minimum": 1, "description": "Duration in milliseconds. The default is 300."}}},
+                    "kind": {"const": "swipe", "description": "Swipe between two points."},
+                    "from": {"type": "string", "description": "Start point as `x,y`."},
+                    "to": {"type": "string", "description": "End point as `x,y`."},
+                    "ms": {"type": "integer", "minimum": 1, "description": "Duration in ms. Default 300."}}},
                 {"title": "drag", "type": "object", "additionalProperties": false,
                  "required": ["kind", "from", "to"],
                  "properties": {
-                    "kind": {"const": "drag", "description": "Set to `drag` to drag one target to another."},
-                    "from": target_schema("Start target. Use an `@eN` ref, `#id`, `x,y` point or element text."),
-                    "to": target_schema("End target. Use an `@eN` ref, `#id`, `x,y` point or element text."),
-                    "ms": {"type": "integer", "minimum": 1, "description": "Move duration in milliseconds. The default is the native drag timing."}}},
+                    "kind": {"const": "drag", "description": "Drag one target to another."},
+                    "from": target_schema("Start target: `@eN` ref, `#id`, `x,y` point or text."),
+                    "to": target_schema("End target: `@eN` ref, `#id`, `x,y` point or text."),
+                    "ms": {"type": "integer", "minimum": 1, "description": "Move duration in ms. Default is native drag timing."}}},
                 {"title": "scroll", "type": "object", "additionalProperties": false,
                  "required": ["kind", "direction"],
                  "properties": {
-                    "kind": {"const": "scroll", "description": "Set to `scroll` to scroll a list."},
+                    "kind": {"const": "scroll", "description": "Scroll a list."},
                     "direction": dir,
-                    "until": target_schema("Target element: `@eN` ref, `#id`, `x,y` point or element text. Read `snapshot` first for fresh refs.")}},
+                    "until": target_schema("Target to stop at: `@eN` ref, `#id`, `x,y` point or text.")}},
                 {"title": "set", "type": "object", "additionalProperties": false,
                  "required": ["kind", "fields"],
                  "properties": {
-                    "kind": {"const": "set", "description": "Set to `set` to fill form fields and read them back."},
+                    "kind": {"const": "set", "description": "Fill form fields and read them back."},
                     "fields": {
                         "type": "array",
                         "minItems": 1,
-                        "description": "Field updates in order. The call stops at the first field that fails.",
+                        "description": "Field updates in order. Stop at the first failure.",
                         "items": {
                             "type": "object",
                             "additionalProperties": false,
                             "required": ["field", "value"],
                             "properties": {
-                                "field": target_schema("Field target. Use an `@eN` ref, `#id` or element label."),
+                                "field": target_schema("Field target: `@eN` ref, `#id` or label."),
                                 "value": {"type": "string", "description": "Value to set. Use `on` or `off` for switches and checkboxes."},
-                                "secret": {"type": "boolean", "description": "Set true to mask the value in replies and logs. Use this for passwords and one-time codes."}
+                                "secret": {"type": "boolean", "description": "Set true to mask the value in replies and logs."}
                             }
                         }
                     }
@@ -104,8 +104,8 @@ fn action_defs() -> Value {
                 {"title": "pinch", "type": "object", "additionalProperties": false,
                  "required": ["kind", "direction"],
                  "properties": {
-                    "kind": {"const": "pinch", "description": "Set to `pinch` to pinch with two fingers."},
-                    "direction": {"type": "string", "enum": ["in", "out"], "description": "Set `out` to zoom in. Set `in` to zoom out."}}}
+                    "kind": {"const": "pinch", "description": "Pinch with two fingers."},
+                    "direction": {"type": "string", "enum": ["in", "out"], "description": "Set `out` to zoom in and `in` to zoom out."}}}
             ]
         }
     })
@@ -131,13 +131,13 @@ fn snapshot_tool() -> Value {
     json!({
         "name": "snapshot",
         "title": "Snapshot Screen",
-        "description": "Read the current screen as text with `@eN` refs. Set `json` to true to return the Observation JSON.",
+        "description": "Read the screen as text with `@eN` refs. Set `json` to true for Observation JSON.",
         "annotations": annotations("Snapshot Screen", true, false, true, false),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "device": { "type": "string", "description": "Device id from `devices`. Omit this field to use the configured default or the only connected device." },
-                "json": { "type": "boolean", "description": "Set true to return the canonical Observation JSON instead of compact text." }
+                "device": { "type": "string", "description": "Device id from `devices`. Omit for the default or only device." },
+                "json": { "type": "boolean", "description": "Set true for Observation JSON." }
             },
             "additionalProperties": false
         }
@@ -148,14 +148,14 @@ fn screen_tool() -> Value {
     json!({
         "name": "screen",
         "title": "Capture or Resolve Screen",
-        "description": "Capture the screen as a PNG image. Set `annotate` to true to box UI elements with `#N` labels. Pass `resolve` to replace `#N` labels with coordinates from the last annotated capture. Do not set `annotate` with `resolve`.",
+        "description": "Capture the screen as PNG. Set `annotate` to add `#N` boxes. Set `resolve` to replace `#N` labels with coordinates from the last annotated capture. Do not set both.",
         "annotations": annotations("Capture or Resolve Screen", true, false, true, false),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "device": {"type": "string", "description": "Device id from `devices`. Omit this field to use the configured default or the only connected device."},
-                "annotate": {"type": "boolean", "description": "Set true to draw numbered `#N` boxes on the capture. Use this for capture only."},
-                "resolve": {"type": "string", "description": "Replace `#N` labels in this string with coordinates from the last annotated capture. Use this for resolve only."}
+                "device": {"type": "string", "description": "Device id from `devices`. Omit for the default or only device."},
+                "annotate": {"type": "boolean", "description": "Set true to add numbered `#N` boxes."},
+                "resolve": {"type": "string", "description": "Text with `#N` labels to replace using the last annotated capture."}
             },
             "additionalProperties": false
         }
@@ -166,13 +166,13 @@ fn act_tool() -> Value {
     json!({
         "name": "act",
         "title": "Run One Action",
-        "description": "Run one action and return what changed. Set `action.kind` to `tap`, `type`, `press`, `swipe`, `drag`, `scroll`, `set` or `pinch`. Read `snapshot` first to get current `@eN` refs. `tap` accepts `count` and `long`.",
+        "description": "Run one action and return what changed. `action.kind` is `tap`, `type`, `press`, `swipe`, `drag`, `scroll`, `set` or `pinch`. Get `@eN` refs from `snapshot`. `tap` accepts `count` and `long`.",
         "annotations": annotations("Run One Action", false, true, false, false),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "device": {"type": "string", "description": "Device id from `devices`. Omit this field to use the configured default or the only connected device."},
-                "action": {"$ref": "#/$defs/action", "description": "One action object. Set `kind` and the fields for that action kind."}
+                "device": {"type": "string", "description": "Device id from `devices`. Omit for the default or only device."},
+                "action": {"$ref": "#/$defs/action", "description": "One action. Set `kind` and its fields."}
             },
             "required": ["action"],
             "additionalProperties": false,
@@ -185,7 +185,7 @@ fn devices_tool() -> Value {
     json!({
         "name": "devices",
         "title": "List Devices",
-        "description": "List connected devices with id, model, OS, tier and lease. Use a device id in the `device` field when several devices are connected.",
+        "description": "List connected devices with id, model, OS, tier and lease. Pass an id in `device` when several are connected.",
         "annotations": annotations("List Devices", true, false, true, false),
         "inputSchema": {
             "type": "object",
