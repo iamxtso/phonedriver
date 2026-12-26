@@ -221,7 +221,7 @@ pub fn pair() -> ExitCode {
     )))) {
         Ok(serial) => {
             println!("connected: android:{serial}");
-            println!("Try `phonedriver devices`, then `phonedriver layout`.");
+            println!("Try `phonedriver devices`, then `phonedriver snapshot`.");
             ExitCode::SUCCESS
         }
         Err((code, message)) => {

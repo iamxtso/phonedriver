@@ -554,7 +554,10 @@ impl Rendered {
             .take(limit)
             .any(|(i, line)| Some(*i) != root && line.contains(" chars)\""))
         {
-            let _ = write!(out, "\nhint: `phonedriver layout` prints the screen");
+            let _ = write!(
+                out,
+                "\nhint: Run `phonedriver layout` to print the full text for every element."
+            );
         }
         let bare = lines
             .iter()
@@ -568,9 +571,9 @@ impl Rendered {
             out.push_str(&unlabeled_hint(bare, "control"));
         }
         if self.header.too_large {
-            out.push_str(&format!("\nhint: this screen has more than {} elements and only the first are listed; `phonedriver screen capture` shows the rest, and `tap x,y` taps a point on the picture", crate::raw::MAX_NODES));
+            out.push_str(&format!("\nhint: This screen has more than {} elements, so only the first are listed. Run `phonedriver screen capture` to see the whole screen. To tap a point on the picture, run `phonedriver tap x,y`.", crate::raw::MAX_NODES));
         } else if self.header.cut {
-            out.push_str("\nhint: this screen was read in part, so some elements are not listed; `phonedriver screen capture` shows them, and `tap x,y` taps a point on the picture");
+            out.push_str("\nhint: This screen was read in part, so some elements are not listed. Run `phonedriver screen capture` to see the whole screen. To tap a point on the picture, run `phonedriver tap x,y`.");
         }
         if out.starts_with('\n') {
             out.remove(0);
@@ -1045,7 +1048,7 @@ pub(crate) fn list_size(e: &Element) -> Option<String> {
 
 pub(crate) fn unlabeled_hint(bare: usize, what: &str) -> String {
     format!(
-        "hint: {} with no label: `phonedriver screen capture` shows them",
+        "hint: {} with no label. Run `phonedriver screen capture --annotate` to see them with `#N` labels. Then run `phonedriver screen resolve --screenshot screenshot.png --string \"#N\"` to get coordinates for `phonedriver tap x,y`.",
         plural(bare as u64, what)
     )
 }

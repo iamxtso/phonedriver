@@ -16670,3 +16670,94 @@ Evidence:
 - `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- why:: replay::bug_writes replay::what_why_and_bug` -> 5 passed.
 - `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
 - `phonedriver why --help` remains unknown on purpose: `why` is a daemon RPC method, and the CLI command is `phonedriver bug`.
+
+## 2026-12-26. Agent-facing hints avoid guesses, unsafe repeats, and missing next steps
+
+Changed:
+- `find` no match in `commands/look.rs`: removed the assumed `scroll down` direction and list claim. The hint now says to run `phonedriver snapshot`, then scroll down or up only if a scrollable element is shown.
+- `core/error.rs`: replaced every screen-read hint that named `layout` with `snapshot`, added snapshot checks before retrying interrupted or potentially acted calls, rewrote `NotFound`, `NotSet`, `NotFocused`, `OffScreen`, `NotReached`, `Unsupported`, `Timeout`, `Refused` and `Interrupted` hints to give one real next action, and removed guessed existence or direction claims.
+- `core/nochange.rs`: every `NoChange` reason now has a concrete next step, and `Drew`, repeated taps and covered controls say to check the screen before tapping again.
+- `core/render.rs` and `core/refs.rs`: split hints into short sentences, named `phonedriver` commands, and added next steps to unmapped-ref refusals.
+- `commands/show.rs`, `commands/replay.rs`, `commands/save.rs`, `commands/screens.rs`, `commands/device.rs`, `commands/scene.rs`: removed hints that told the agent to repeat a side-effecting action or replay from the start; added `--from` continuation commands, warned when earlier steps already ran, and named `phonedriver` before CLI subcommands.
+- `daemon/verify.rs`, `daemon/actor/{observe,act,ops,typing,calls}.rs`, `daemon/farm.rs`, `daemon/mod.rs`, `client.rs`, `scene.rs`, `init.rs`, `wire.rs`, `doctor.rs`, `wireless.rs`: rewrote verify hints, over-screen warnings, focus failures, launch crash messages, farm reconnect/transfer hints, and bare command references so each names a runnable command or a clear condition.
+- `docs/reference.md`: updated quoted examples to match the new outputs.
+- Updated existing assertions in `crates/cli/tests/cli.rs` and `crates/cli/tests/requests.rs` for the new wording.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver-core --lib` -> 38 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `phonedriver find` no-match hint now starts with `Run \`phonedriver snapshot\` to see the screen.` and only then names a scroll direction when a scrollable element is visible.
+
+## 2026-12-26. Remove the overlay hint from snapshot output
+
+Changed:
+- `crates/cli/src/daemon/actor/observe.rs`: removed the `hint: {words} is over part of this screen...` line from snapshot text. The overlay detection still records its claim for the trace, but the reply no longer prints the hint.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver --all-targets` passed.
+- `cargo test -p phonedriver --lib` -> 49 passed.
+- `cargo test -p phonedriver-core --lib` -> 38 passed.
+- `cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `rg 'is over part of this screen' crates docs` matched nothing.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` rebuilt `target/debug/phonedriver`; `strings target/debug/phonedriver | rg 'is over part of this screen'` found nothing.
+
+## 2026-12-26. `find` no-match hint follows the screen scroll direction
+
+Changed:
+- `crates/cli/src/commands/look.rs`: replaced the down/up-only `find` hint with one that reads the `scrollable` arrows from `snapshot` and maps `→`, `←`, `↓`, `↑` to `right`, `left`, `down`, `up`. It also names `--within <@ref>` when several elements scroll.
+- Rebuilt `target/debug/phonedriver`.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `strings target/debug/phonedriver | rg 'scrollable.*arrows'` shows the new hint.
+
+## 2026-12-26. `find` no-match hint points to a screen capture
+
+Changed:
+- `crates/cli/src/commands/look.rs`: removed the scroll-direction advice from the normal `find` no-match hint. The hint now tells the agent to run `phonedriver screen capture` and explains that `find` only searches the element list, so text drawn in a picture or custom view may be missing.
+- Rebuilt `target/debug/phonedriver`.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `cargo check -p phonedriver --all-targets` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `strings target/debug/phonedriver | rg 'find\` only searches the element list'` shows the new hint.
+
+## 2026-12-26. Standardize all agent-facing hint copy with technical-writing (ASD-STE100)
+
+Changed:
+- `crates/core/src/error.rs`: rewrote `UserAction::hint`, `Error::hint`, `hint_of`, and `above_hint` into short imperative steps with exact commands.
+- `crates/core/src/nochange.rs`, `crates/core/src/render.rs`: rewrote no-change and screen-reading hints.
+- `crates/cli/src/commands/{device,look,replay,save,screens,show,steps}.rs`, `crates/cli/src/{client,scene}.rs`, `crates/cli/src/daemon/{actor,farm,mod,verify}.rs`, `crates/cli/src/daemon/actor/{observe,set}.rs`: rewrote CLI, replay, farm, verification, and daemon hints.
+- Updated assertions in `crates/cli/tests/cli.rs` and quoted examples in `docs/reference.md` and `docs/architecture.md`.
+- `crates/cli/src/daemon/actor.rs` `shows_what_landed` and `crates/cli/src/commands/device.rs` filters remained compatible with the new hint prefixes.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo clippy -p phonedriver --all-targets -- -D warnings` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver-core --lib` -> 38 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed; `strings target/debug/phonedriver` contains the new `screen capture` / scroll-direction hints.
+
+## 2026-12-26. Unlabeled-control hint uses one annotated-screenshot workflow
+
+Changed:
+- `crates/core/src/render.rs`: replaced the mixed `screen capture` and `@eN` hint with one workflow: `screen capture --annotate` to see `#N` labels, then `screen resolve --screenshot screenshot.png --string "#N"` to get coordinates for `phonedriver tap x,y`.
+
+Evidence:
+- `cargo fmt --all -- --check` passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver-core --lib` -> 38 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --lib` -> 49 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all -- --skip e2e --skip live --skip android --skip ios` -> 152 passed, 4 ignored.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo build -p phonedriver` passed; `strings target/debug/phonedriver` contains the new annotated-screenshot hint.
+

@@ -159,7 +159,7 @@ pub(super) const UPDATE_WAIT: Duration = Duration::from_secs(5);
 pub(super) const LATE_START_WAIT: Duration = Duration::from_secs(6);
 pub(super) const LATE_START_STEP: Duration = Duration::from_millis(250);
 pub(super) const KEYBOARD_STAYED: &str =
-    ", and enter left the keyboard up (`press hide-keyboard` closes it)";
+    ", and enter left the keyboard up (`phonedriver press hide-keyboard` closes it)";
 /// Decision D319: an app gives the keyboard 2.5 s to answer each key, then handles the key itself and handles it again
 /// when the keyboard answers.
 pub(super) const KEY_TWICE: &str =

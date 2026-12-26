@@ -84,7 +84,7 @@ impl Farm {
             RpcError::new(
                 HOST_DOWN,
                 format!("no host {host} in the farm. Hosts: {}", known.join(", ")),
-                json!({"code_name": "no_host", "hint": "Name a host from phonedriver.toml, then run `phonedriver farm up`."}),
+                json!({"code_name": "no_host", "hint": "Use a host name from phonedriver.toml. Then run `phonedriver farm up` to connect the host."}),
             )
         })
     }
@@ -175,7 +175,7 @@ fn dropped(host: &str, why: &str, method: &str) -> RpcError {
         HOST_DOWN,
         format!("host {host} dropped during this call: {why}{acted}"),
         json!({"code_name": "host_dropped",
-               "hint": format!("phonedriver reconnects to {host} by itself. Run the call again once `phonedriver farm status` shows it up. If it stays down, the line above says what ssh reported.")}),
+               "hint": format!("phonedriver reconnects to {host} automatically. Run `phonedriver farm status` until the host is up. Check the device screen with `phonedriver snapshot` before you run the call again. If the host stays down, the message above says what ssh reported.")}),
     )
 }
 
@@ -184,7 +184,7 @@ fn unreachable(host: &str, message: String) -> RpcError {
         HOST_DOWN,
         message,
         json!({"code_name": "host_down",
-               "hint": format!("`phonedriver farm status` shows each host and why it is down. Devices on {host} are not reachable until it is up.")}),
+               "hint": format!("Run `phonedriver farm status` to see each host and why it is down. Devices on {host} are not reachable until the host is up.")}),
     )
 }
 
@@ -370,7 +370,7 @@ fn transfer_failed(host: &str, why: &str) -> RpcError {
         HOST_DOWN,
         format!("a file did not cross the link to {host}: {why}"),
         json!({"code_name": "transfer_failed",
-               "hint": "the host did what was asked, and its copy of the file is still under its phonedriver tmp folder. Run the call again, or run `phonedriver farm status` if the host is down."}),
+               "hint": "The host did what was asked. The host's copy of the file remains under the host's phonedriver tmp folder. Run `phonedriver snapshot` to check the device before you run the call again. If the host is down, run `phonedriver farm status`."}),
     )
 }
 

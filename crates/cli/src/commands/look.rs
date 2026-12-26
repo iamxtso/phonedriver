@@ -247,13 +247,10 @@ pub(super) fn no_match(text: &str) -> String {
         .split('|')
         .all(|q| crate::daemon::session::ref_query(q).is_some());
     if refs {
-        "no match on this screen\nhint: those refs are not on the current screen. Run `phonedriver layout` to see the current refs.".to_string()
+        "no match on this screen\nhint: These refs are not on the current screen. Run `phonedriver snapshot` to get current refs.".to_string()
     } else if text.contains(['[', '(', '\\']) {
-        "no match on this screen\nhint: `find` matches words and A|B. It does not match patterns."
-            .to_string()
+        "no match on this screen\nhint: `find` matches element text, not pattern expressions. Use `phonedriver find \"word\"` or `phonedriver find \"A|B\"`.".to_string()
     } else {
-        format!(
-            "no match on this screen\nhint: `phonedriver scroll down --until {text:?}` scrolls further down the list."
-        )
+        "no match on this screen\nhint: Run `phonedriver screen capture` to look at the screen. `find` only searches the element list. Text drawn in a picture or custom view may not appear in the element list.".to_string()
     }
 }

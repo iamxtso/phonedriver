@@ -663,7 +663,7 @@ fn lost(message: String) -> RpcError {
         -32603,
         message,
         json!({"hint": format!(
-            "{} says why the daemon stopped. The next command starts a new one.",
+            "Read {} for why the daemon stopped. Run the command again to start a new daemon.",
             log_path().display()
         )}),
     )
@@ -693,7 +693,7 @@ fn lost_in(method: &str, mut e: RpcError) -> RpcError {
     if went && !ONLY_READS.contains(&method) {
         let hint = e.data["hint"].as_str().unwrap_or_default().to_string();
         e.data["hint"] = json!(format!(
-            "{hint} The call may have acted before it stopped. Run `phonedriver layout` before you repeat it."
+            "{hint} The call may have acted before it stopped. Run `phonedriver snapshot` to check the screen before you repeat the call."
         ));
     }
     e

@@ -604,21 +604,25 @@ impl Unmapped {
     /// The refusal as the agent reads it: the ref it aimed with, and the reason nothing was sent.
     pub fn say(self, r: Ref) -> String {
         match self {
-            Unmapped::Gone => format!("@{r} names no element of this screen, so nothing was sent"),
+            Unmapped::Gone => format!(
+                "@{r} names no element of this screen, so nothing was sent. Run `phonedriver snapshot` to see the current refs."
+            ),
             Unmapped::Pixels => format!(
-                "@{r} was read from the screen's pixels, not from the platform's own tree, so no node of that tree is under it, and nothing was sent"
+                "@{r} was read from the screen's pixels, not from the platform's own tree, so no node of that tree is under it, and nothing was sent. Run `phonedriver snapshot` or `phonedriver screen capture` to target it another way."
             ),
             Unmapped::Unsupported => {
-                format!("@{r} does not offer a long press, so nothing was sent")
+                format!(
+                    "@{r} does not offer a long press, so nothing was sent. Use `phonedriver tap` instead."
+                )
             }
             Unmapped::Partial => format!(
-                "@{r} was named on a screen the device could not read whole, so which node is under it cannot be told, and nothing was sent"
+                "@{r} was named on a screen the device could not read whole, so which node is under it cannot be told, and nothing was sent. Run `phonedriver snapshot` to read the screen whole, then try again."
             ),
             Unmapped::Changed => format!(
-                "@{r} was drawn from another read: this one does not name the control it drew, so nothing was sent; `phonedriver layout` shows the screen again"
+                "@{r} was drawn from another read. This read does not name the control it drew, so nothing was sent. Run `phonedriver snapshot` to see the screen again."
             ),
             Unmapped::Identity => format!(
-                "@{r} has no identity of its own in the platform's tree, so the platform cannot be asked for it, and nothing was sent"
+                "@{r} has no identity of its own in the platform's tree, so the platform cannot be asked for it, and nothing was sent. Use the element's text or point instead."
             ),
         }
     }

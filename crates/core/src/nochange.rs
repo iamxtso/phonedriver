@@ -57,11 +57,35 @@ impl NoChange {
     /// The next step worth taking after this reason, in the command line's words.
     pub fn hint(&self) -> Option<String> {
         match self {
-            NoChange::Drew { .. } => Some("`phonedriver screen capture` shows the screen".into()),
-            NoChange::Covered { panel: true, .. } => {
-                Some("`phonedriver press back` usually closes it, or tap what it holds".into())
-            }
-            _ => None,
+            NoChange::Disabled { .. } => Some(
+                "Do not tap the disabled control again. Run `phonedriver snapshot` to see what the app requires first."
+                    .into(),
+            ),
+            NoChange::Covered { panel: true, .. } => Some(
+                "Run `phonedriver snapshot` to see the panel's controls. Tap a control in the panel, or run `phonedriver press back` to try closing it."
+                    .into(),
+            ),
+            NoChange::Covered { panel: false, .. } => Some(
+                "Run `phonedriver snapshot` to see what covers the target. Move or dismiss the covering element before you tap again."
+                    .into(),
+            ),
+            NoChange::NoTap { .. } => Some(
+                "Run `phonedriver snapshot` to find a nearby button or row that accepts a tap.".into(),
+            ),
+            NoChange::Drew { .. } => Some(
+                "Run `phonedriver snapshot` to see the screen before you tap again.".into(),
+            ),
+            NoChange::Pressed => Some(
+                "Check the screen with `phonedriver snapshot` before you tap again.".into(),
+            ),
+            NoChange::NotResponding { .. } => Some(
+                "Run `phonedriver snapshot` to see the dialog. Use its buttons to close the app or wait."
+                    .into(),
+            ),
+            NoChange::Before | NoChange::Undrawn | NoChange::Behind { .. } => Some(
+                "Run `phonedriver snapshot` to see the current screen before you tap again.".into(),
+            ),
+            NoChange::WebBack => None,
         }
     }
 

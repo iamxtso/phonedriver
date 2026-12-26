@@ -35,7 +35,7 @@ fn focus_not_taken(field: Ref, is_field: bool, kept: Ref, clearing: bool) -> Err
     Error::Refused {
         detail: match is_field {
             true => format!(
-                "@{field} did not take focus after the tap. Focus is still on @{kept}, so nothing was {done}. Tap @{field} again, then {}.",
+                "@{field} did not take focus after the tap. Focus is still on @{kept}, so nothing was {done}. Run `phonedriver snapshot` to check the screen, then tap @{field} and {}.",
                 then.trim_end_matches(" into")
             ),
             false => format!(
@@ -172,7 +172,7 @@ const ERASE_WAIT: Duration = Duration::from_secs(1);
 
 /// The step a guarded tap leaves in a session's journal (decision D1323): a replay cannot tell whether the row still
 /// stands, so it stops there rather than tapping the row unguarded.
-const A_BOUND_TAP: &str = "a tap of a row was checked against the screen it was read on. Read the screen and tap the row again.";
+const A_BOUND_TAP: &str = "a tap of a row was checked against the screen it was read on. Run `phonedriver snapshot` before you tap the row again.";
 
 /// The row this call's tap is bound to, when this action is that tap (decision D1323). The session holds it for the
 /// one call a `tap_observed` step makes, so an ordinary tap, an order's tap and every other action has none.
@@ -631,7 +631,7 @@ impl Actor {
                 };
                 return Err(Error::Refused {
                     detail: format!(
-                        "{name} {did} after the tap, so nothing was {done}. Look at the screen, then {then} again."
+                        "{name} {did} after the tap, so nothing was {done}. Run `phonedriver snapshot` to check the screen before you {then} again."
                     ),
                 });
             }
@@ -1795,7 +1795,7 @@ impl Actor {
                     !prompted && elsewhere(&*device, &found.id, &front, empty_counts).await;
                 if drawn.is_none() && !gone_before && !prompted {
                     summary = format!(
-                        "{summary}, but {} has not drawn its first screen after {} s: `phonedriver layout` reads it once it has",
+                        "{summary}, but {} has not drawn its first screen after {} s. Run `phonedriver snapshot` to read the screen once it has drawn.",
                         found.name,
                         started_launch.elapsed().as_secs()
                     );
@@ -1901,7 +1901,7 @@ impl Actor {
                         == Drawn::NotYet
                 {
                     summary = format!(
-                        "{summary}, but {} has not drawn yet and {} is still shown: `phonedriver layout` reads it once it has",
+                        "{summary}, but {} has not drawn yet and {} is still shown. Run `phonedriver snapshot` to read the screen once it has drawn.",
                         handler.0, before.0
                     );
                 }
@@ -3996,12 +3996,12 @@ async fn not_in_front(
             format!(", but {} crashed at start: {what}", found.name)
         }
         Some(_) => format!(
-            ", but {} crashed at start (`logs {}` prints its last lines)",
-            found.name, found.id.0
+            ", but {} crashed at start. Run `phonedriver bug --text` for a crash report. The SDK `logs` call prints the app's last lines.",
+            found.name
         ),
         None => match &alert {
             Some(title) => format!(
-                ", but an alert is in front{} and {} is not. Answer it first. `phonedriver layout` shows what is behind it.",
+                ", but an alert is in front{} and {} is not. Answer it first. Run `phonedriver snapshot` to see what is behind it.",
                 title
                     .as_deref()
                     .map_or(String::new(), |t| format!(" (\"{t}\")")),
@@ -4012,7 +4012,7 @@ async fn not_in_front(
                 front.as_ref().map_or("", |f| f.0.as_str())
             ),
             None => format!(
-                ", but {} is not in front after {} s. {} is in front. It is still starting, or it quit at start. `phonedriver layout` shows which.",
+                ", but {} is not in front after {} s. {} is in front. It is still starting, or it quit at start. Run `phonedriver snapshot` to see which.",
                 found.name,
                 started_launch.elapsed().as_secs(),
                 front.as_ref().map_or("nothing", |f| f.0.as_str())

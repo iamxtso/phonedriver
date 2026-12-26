@@ -72,7 +72,7 @@ impl Actor {
             }
             if gone {
                 summary.push_str(
-                    ". phonedriver could not connect to it again yet. `phonedriver layout` shows the screen.",
+                    ". phonedriver could not connect to it again yet. `phonedriver snapshot` shows the screen.",
                 );
             } else if let Some((app, before)) = front
                 && device
@@ -230,7 +230,9 @@ impl Actor {
             })
         };
         if p.action == RecordAction::Stop && fps.is_some() {
-            return refused("`record stop` takes no fps or ripples: say them at `record start`");
+            return refused(
+                "`phonedriver record stop` takes no fps or ripples: say them at `phonedriver record start`",
+            );
         }
         if fps.is_some_and(|fps| !(1..=compose::MAX_FPS).contains(&fps)) {
             return refused("fps is from 1 to 60");
@@ -257,7 +259,7 @@ impl Actor {
                     .contains(&copy_key(&path))
                 {
                     return refused(&format!(
-                        "the copy of the last recording to {} is still being made. Wait for its `record stop` answer, or record to another path.",
+                        "the copy of the last recording to {} is still being made. Wait for its `phonedriver record stop` answer, or record to another path.",
                         path.display()
                     ));
                 }
@@ -267,7 +269,7 @@ impl Actor {
                     .map_err(|e| match (e, &self.recording) {
                         (Error::Refused { .. }, Some(running)) => Error::Refused {
                             detail: format!(
-                                "a recording is already running to {}. `record stop` ends it.",
+                                "a recording is already running to {}. `phonedriver record stop` ends it.",
                                 running.path.display()
                             ),
                         },
@@ -313,7 +315,8 @@ impl Actor {
                 }
                 let Some(taping) = self.recording.take() else {
                     return Err(Error::Refused {
-                        detail: "no recording is running. `record start` begins one.".into(),
+                        detail: "no recording is running. `phonedriver record start` begins one."
+                            .into(),
                     });
                 };
                 self.finish_recording(&*device, taping).await
@@ -436,7 +439,9 @@ impl Actor {
                         .elapsed()
                         >= CLOSED_AFTER
                     {
-                        return format!("{was}, and Android closed it: `launch` it to go on");
+                        return format!(
+                            "{was}, and Android closed it: run `phonedriver launch` to open it again"
+                        );
                     }
                 }
                 _ => elsewhere = None,
@@ -445,11 +450,11 @@ impl Actor {
         }
         if lost {
             return format!(
-                "{was}, and the connection to the device dropped while phonedriver waited for it: `phonedriver layout` shows the screen now"
+                "{was}, and the connection to the device dropped while phonedriver waited for it: `phonedriver snapshot` shows the screen now"
             );
         }
         format!(
-            "{was} and was not back after {} s: `phonedriver layout` shows the screen now",
+            "{was} and was not back after {} s: `phonedriver snapshot` shows the screen now",
             BACK_WITHIN.as_secs()
         )
     }
@@ -649,7 +654,7 @@ impl Actor {
                 return Err(Error::Refused {
                     detail: if near.is_empty() {
                         format!(
-                            "no settings screen has the key {name:?}. `find` lists screens as `screen <key>`."
+                            "no settings screen has the key {name:?}. Run `phonedriver setting find <word>`; it lists screens as `screen <key>`."
                         )
                     } else {
                         format!(
@@ -662,7 +667,7 @@ impl Actor {
             let screen = found.key.clone();
             let link = found.link.clone().ok_or_else(|| Error::Refused {
                 detail: format!(
-                    "the settings screen {screen} cannot be opened by key. It shows one item, such as an app or a SIM, and the device must be told which one. Run `shell` with `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<id>` to open an app's page."
+                    "the settings screen {screen} cannot be opened by key. It shows one item, such as an app or a SIM, and the device must be told which one. Run `phonedriver shell \"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<id>\"` to open an app's page."
                 ),
             })?;
             let act = ActParams {
@@ -691,7 +696,9 @@ impl Actor {
                 .collect();
             Error::Refused {
                 detail: if close.is_empty() {
-                    format!("no setting has the key {key:?}. `find` with a word lists keys.")
+                    format!(
+                        "no setting has the key {key:?}. Run `phonedriver setting find <word>` to list keys."
+                    )
                 } else {
                     format!(
                         "no setting has the key {key:?}. Closest: {}.",

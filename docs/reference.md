@@ -309,7 +309,7 @@ When something does not work:
 - `$PHONEDRIVER_HOME/traces/<id>.jsonl` has one line per request: method, parameters, the device a device call went to, whether it reached another screen, the reply's summary, `ms` and settle time. Typed text is recorded only as a length, and so is the text of a text target. The reply's summary and an error's message are recorded as returned, so they can name elements from the screen (`tapped @e6 "Busy"`, `no element matches "Pay €49.99"`): read trace lines before you share them. Start the daemon with `PHONEDRIVER_TRACE_FULL=1` to keep observation text and text targets, and `PHONEDRIVER_TRACE_SCREENS=1` to keep screenshots. A running daemon keeps its options: `phonedriver daemon stop` first.
 - iOS: `$PHONEDRIVER_HOME/runner/<udid>.log` is the runner's output, and `runner/<hash>/build.log` is its first build.
 - `phonedriver daemon stop` stops the daemon and the iOS runners it started, and waits up to 5 s for its process to end, on Windows too; if it has not ended, it says so and exits 1 instead of reporting success (D909). The next command starts a new one, as does the next call of an MCP server that was running (D984). A runner an earlier daemon left running (one killed with `kill -9`, for one) is ended by the next `daemon stop`, which says so; ending the runner the stopped daemon started itself adds no line (D961).
-- Ctrl-C of an SDK `wait` or a `shell` ends the wait for it in the daemon too, so the next call does not stand behind it (a shell command already running on the device runs on until it ends or reaches its time limit). Ctrl-C of a `scroll --until` or `scroll --collect` ends it after the drag in progress (D523; it used to go on for up to 30 drags, and the next call waited 13 s behind them). Ctrl-C of a `batch` or a multi-field `set` stops it before its next step (D1224); the step in progress, a tap or `type` that has begun, and a replay's step run to their end, and nothing is undone or sent again. A call still queued behind another when its client left is not run. An MCP client that cancels a tool call (Esc in Claude Code, a client's timeout) gets the same, and the agent's next call runs at once: its reply's changes count from the screen the agent last saw, so they include what the cancelled call did (D1223). A daemon that is killed during a call that may have touched the device says so (`The call may have acted before it stopped: run phonedriver layout before you repeat it`); a read such as `layout`, `screen` or `find` does not, and so does `disconnected` on a Simulator that was shut down. A call that waited 2 s or more behind another ends its summary `· waited 4.0 s for the wait before it on this device` (D354); a read such as `layout`, `screen` or `find`, which has no summary, ends with the line `waited 10.0 s for the wait before it on this device`, and the JSON reply of every such call has `waited_ms` and `waited_for`. A call that did not queue is unchanged.
+- Ctrl-C of an SDK `wait` or a `shell` ends the wait for it in the daemon too, so the next call does not stand behind it (a shell command already running on the device runs on until it ends or reaches its time limit). Ctrl-C of a `scroll --until` or `scroll --collect` ends it after the drag in progress (D523; it used to go on for up to 30 drags, and the next call waited 13 s behind them). Ctrl-C of a `batch` or a multi-field `set` stops it before its next step (D1224); the step in progress, a tap or `type` that has begun, and a replay's step run to their end, and nothing is undone or sent again. A call still queued behind another when its client left is not run. An MCP client that cancels a tool call (Esc in Claude Code, a client's timeout) gets the same, and the agent's next call runs at once: its reply's changes count from the screen the agent last saw, so they include what the cancelled call did (D1223). A daemon that is killed during a call that may have touched the device says so (`The call may have acted before it stopped. Run \`phonedriver snapshot\` to see what changed before you repeat it`); a read such as `layout`, `screen` or `find` does not, and so does `disconnected` on a Simulator that was shut down. A call that waited 2 s or more behind another ends its summary `· waited 4.0 s for the wait before it on this device` (D354); a read such as `layout`, `screen` or `find`, which has no summary, ends with the line `waited 10.0 s for the wait before it on this device`, and the JSON reply of every such call has `waited_ms` and `waited_for`. A call that did not queue is unchanged.
 
 Exit codes: `0` done, `1` the command failed, `2` the command line is wrong, `3` a person must act on the device (unlock, trust or allow), `4` no matching device or it was disconnected, `6` an assertion failed. On a terminal, a first command that takes more than a second says what it is doing (building the runner, starting the agent).
 
@@ -488,7 +488,7 @@ When the connection in use goes and another is there, the session carries on ove
 
 ```
 error: the connection to android:emulator-5558 dropped during this tap (device android:emulator-5558 disconnected): it may or may not have landed, and it is not sent again; moved from 127.0.0.1:5559 to emulator-5558
-hint: Check with the command the message names, `phonedriver layout` where it names none, and send only what did not land: running the whole call again can repeat what did.
+hint: Check the message, or run `phonedriver snapshot` to see the screen. Send only the part that did not land. Do not repeat the whole call, because it can repeat the part that did land.
 ```
 
 A `type` cut the same way answered:
@@ -531,7 +531,7 @@ ok tapped @e6 "Busy" · new screen
 alert android: "phonedriver testbed keeps stopping"
 ...
 crashed: dev.phonedriver.testbed stopped during this action: android.app.RemoteServiceException$CrashedByAdbException: shell-induced crash at android.app.ActivityThread.throwRemoteServiceException(ActivityThread.java:2581)
-hint: the SDK `logs` call prints its last log lines
+hint: Run `phonedriver bug --text` for a crash report. The SDK `logs` call prints dev.phonedriver.testbed's last log lines.
 ```
 
 In a `batch` the lines stand under the step during which the app crashed, and the JSON reply has them as that step's `crashed` (D836). A `set` action or a batch step that fails carries them with the failure.
@@ -543,7 +543,7 @@ With it on, an app that stops answering is named in `crashed:` too, and an `act`
 ```
 ok tapped @e34 "Cancel" · no change: the app drew the press and nothing after it
 not responding: dev.phonedriver.testbed stopped answering before this action, and no reply has said so: Input dispatching timed out
-hint: `layout` shows what is in front now; if Android put its "isn't responding" dialog up, its buttons close the app or wait for it
+hint: Run `phonedriver snapshot` to see what is in front now. If Android shows an "isn't responding" dialog, use its buttons to close the app or wait.
 ```
 
 A crash or hang that happened between two calls is said by the next action on that app, within a minute, as `before this action, and no reply has said so`: an action asks about the app in front before it, the app it launches and the app in front after it, and one that fails prints it after its hint. A read such as `layout` or `find` does not use it up (D835). A `batch` runs no step after one whose app stopped answering, and neither it nor a `set` reads that app again before it replies (D834). Android declares an app unanswering only when it leaves input or a broadcast waiting, so a blocked app that nothing was sent to is not named. There is one activity controller on a device: while another tool holds it (`am monitor`, `monkey`), phonedriver leaves it alone, reads crashes from the log after an action as before, names no hang, and `doctor` says so; it takes the controller within 15 s of the other tool's end. A tool that takes it while phonedriver holds it is noticed within 60 s. Until then a crash is still read from the log, since an app that gives way to another with no word from the system is checked, but a hang is not named.
@@ -553,7 +553,7 @@ On an iOS Simulator the reply says `crashed:` when an action leaves the home scr
 A `launch` whose app is not in front once the screen has settled, or sits under Android's dialog for its crash, says so at the end of its first line. When the app's crash is in its crash log:
 
 ```
-ok launched Clock, but Clock crashed at start (the SDK `logs` call prints its last lines) · new screen
+ok launched Clock, but Clock crashed at start. Run `phonedriver bug --text` for a crash report. The SDK `logs` call prints the app's last lines. · new screen
 ```
 
 On an iOS Simulator the crash comes from the report macOS writes under `~/Library/Logs/DiagnosticReports` (the newest one for the app since the launch began): the exception and the first frame in the app's own code, with no app log reader to point at, since a Simulator's logs cannot be read:
@@ -567,12 +567,12 @@ macOS writes that report some seconds after the crash, so the reply reads the Si
 ```
 ok tapped @e37 "Send" · new screen
 crashed: dev.phonedriver.testbed stopped during this action: exited on SIGTRAP (from the Simulator's log; macOS's report with the function is not written yet)
-hint: `phonedriver bug --text` names the function once macOS has written the report
+hint: After macOS writes the report, run `phonedriver bug --text` to see the function.
 ```
 
 A replayed step carries the same words (`3. tapped @e37 "Send" · crashed: exited on SIGTRAP (…)`). An app the log says is alive, was force-quit (`simctl terminate`, the app switcher) or ended by calling `exit` is not called crashed, and no report is waited for (D660). One that ended some other way (a SIGKILL) and is gone from `launchctl list` is called crashed with `the app's process ended during this step; macOS had written no crash report yet` (D393). The app of a `bug` report is then the app that crashed. A physical iPhone has no such report or log on the Mac, and a crash after the reply is not caught. Decisions D356, D605, D660.
 
-When no crash was logged, the line ends `` , but {name} is not in front after {s} s ({package in front} is): it is still starting, or it quit at start; `layout` shows which ``. A screen of another package in the app's own task, as Settings' search is, is the app in front, so `launch Settings` over its search succeeds (D979). The crash dialog is recognised by its ids, not its words, so a device in another language gets the same reply with the app's name in that language (`…, but Horloge crashed at start` in French). An app that crashes after the reply is not caught: the next `layout` shows the launcher or the dialog. Decision D314.
+When no crash was logged, the line ends `` , but {name} is not in front after {s} s. {package in front} is in front. It is still starting, or it quit at start. Run `phonedriver snapshot` to see which ``. A screen of another package in the app's own task, as Settings' search is, is the app in front, so `launch Settings` over its search succeeds (D979). The crash dialog is recognised by its ids, not its words, so a device in another language gets the same reply with the app's name in that language (`…, but Horloge crashed at start` in French). An app that crashes after the reply is not caught: the next `layout` shows the launcher or the dialog. Decision D314.
 
 ### App shortcuts: `launch --jump` (Android)
 
@@ -690,7 +690,7 @@ A web view can be on the screen before its page reaches the accessibility tree: 
 
 ### Screens too deep or too large to read whole
 
-XCTest reads at most 62 levels of an iOS app's tree at a time, and React Native nests deeper. The runner reads again below each element on the last level, up to 32 more reads per screen read, so a screen 120 views deep comes back whole in one read (the Simulator's testbed; no React Native app was run with this). What those reads do not reach is not listed, and the read ends with `hint: this screen was read in part, so some elements are not listed; \`phonedriver screen capture\` shows them, and \`tap x,y\` taps a point on the picture`. An iPhone or iPad read without the runner says the same when its reader stops at 400 elements, 40 levels or its time limit. On the Simulator, a screen past 4,000 elements or 80 levels of the accessibility tree is handed to the runner. Android reads up to 10,000 nodes: a screen with more is cut there and the read ends with `hint: this screen has more than 10000 elements and only the first are listed; \`phonedriver screen capture\` shows the rest, and \`tap x,y\` taps a point on the picture` (decision D1205; the largest screen on file has 1,164). Decisions D4 and D243.
+XCTest reads at most 62 levels of an iOS app's tree at a time, and React Native nests deeper. The runner reads again below each element on the last level, up to 32 more reads per screen read, so a screen 120 views deep comes back whole in one read (the Simulator's testbed; no React Native app was run with this). What those reads do not reach is not listed, and the read ends with `hint: This screen was read in part, so some elements are not listed. Run \`phonedriver screen capture\` to see the whole screen. To tap a point on the picture, run \`phonedriver tap x,y\``. An iPhone or iPad read without the runner says the same when its reader stops at 400 elements, 40 levels or its time limit. On the Simulator, a screen past 4,000 elements or 80 levels of the accessibility tree is handed to the runner. Android reads up to 10,000 nodes: a screen with more is cut there and the read ends with `hint: This screen has more than 10000 elements, so only the first are listed. Run \`phonedriver screen capture\` to see the whole screen. To tap a point on the picture, run \`phonedriver tap x,y\`` (decision D1205; the largest screen on file has 1,164). Decisions D4 and D243.
 
 ### React Native and Flutter apps
 
@@ -933,7 +933,7 @@ A `tap`, `type --into` or `clear` that names an element does not press what lies
 ```
 $ phonedriver tap "Save"
 error: @e12 is under the Upgrade button
-hint: Scroll first: `phonedriver scroll down` moves the element out from under the Upgrade button; where nothing scrolls, it stays covered until that goes.
+hint: Run `phonedriver scroll down` to move the element out from under the Upgrade button. If nothing scrolls, wait for the Upgrade button to close before you tap.
 ```
 
 Which of two elements is on top comes from Android's drawing order, or on an iOS Simulator from a hit test. A physical iPhone and a web page report neither: there the touch still moves off something that covers part of the target, and something that covers all of it is not told apart from something behind it. A tap at an `x,y` goes exactly there. Decision D951.
@@ -949,7 +949,7 @@ A `tap`, `type`, `scroll` or a `check` step whose target is not on the screen, o
 ```
 $ phonedriver tap "Dark theme"
 error: no element matches "Dark theme"
-hint: Use what the screen below shows.
+hint: Use the screen below to choose the next target.
 screen now, against what you last saw:
 app com.google.android.apps.nexuslauncher
 @e33 text "Gmail"
@@ -970,7 +970,7 @@ When the text does not show, it drags back by as far as the rows moved, so the s
 ```
 $ phonedriver tap "Zebra crossing"
 error: no element matches "Zebra crossing"
-hint: Scrolled down to the end and back without finding it.
+hint: The screen scrolled down to the end and back without finding the text.
 ```
 
 After 6 drags on a longer list the hint names the `scroll --until` that looks further. A feed of cards as tall as the screen cannot be measured, so it stays where the look ended and the hint says `The screen is where that left it.` A toolbar, or a web page's fixed header or foot, stays put and is not counted among the rows, so a page whose own rows have no name stays where the look ended too (D896, D941). A full-screen pager is not dragged, and neither is anything when a label on screen is close to the text (the hint lists those instead) or the tap was sent with `--no-settle`. A step of a `batch`, a `then` path or a replay looks the same way. Decision D140.
@@ -1185,12 +1185,12 @@ $ phonedriver tap 180,330
 ok tapped at 180,330 · no change: covered by @e11 "Cookie notice", which took the tap
 $ phonedriver tap @e1
 ok tapped @e1 "Hide Navigation Drawer" · no change: covered by a panel that holds @e10 "Google Photos", which took the tap
-hint: `phonedriver press back` usually closes it, or tap what it holds
+hint: Run `phonedriver snapshot` to see the panel's controls. Tap a control in the panel, or run `phonedriver press back` to try closing it.
 $ phonedriver tap @e5
 ok tapped @e5 "Total: 3" · no change: @e5 is text and takes no tap
 $ phonedriver tap "Canvas"
 ok tapped @e14 "Canvas" · no text change, pixels changed in @e14 (3,136 pt²)
-hint: `phonedriver screen capture` shows the screen as a picture
+hint: Run `phonedriver snapshot` to see the screen before you tap again.
 $ phonedriver tap "Dead"
 ok tapped @e8 "Dead" · no change: the app drew the press and did nothing more
 ```
@@ -1204,12 +1204,12 @@ A tap whose frames moved while no line of the element list changed answers `no e
 ```
 $ phonedriver tap "Create account"
 ok tapped @e47 "Create account" · no element changed
-hint: something drew but no listed element changed: the app showed the same state again (an error already shown) or ignored the tap; tap a button once more to tell: a change then means it ignored the first
+hint: The screen drew a change, but no listed element changed. The app may have ignored the tap, or it may show the new state without changing an element line. Run `phonedriver snapshot` to check the screen before you tap again.
 ```
 
 A tap that drew only its press, or nothing at all on a button or other control, does not answer at once: a sheet can come a moment later, so it watches the screen about 1.3 s from the tap in all (1 s after a press that went quiet), and a change in that time is in the reply. A sheet that arrives in that time is read once the tree has held still for 400 ms, though one that pauses longer than that while it rises can still be listed with its title and no button (proven on a fake only); past 1.5 s the reply says `still animating` (D361). A change drawn only inside the control, with no element changed, is its press however late its frames come, and the reply says `no change` with `pressed` (D296). `no change after N ms` then counts the time watched. A tap on blank space answers after 0.5 s. This holds on a Simulator (D246, D258) and on the Android emulator (D296); a sheet that comes later than that is not in the reply.
 
-On a Simulator a tap is also checked against its screen buffer, which phonedriver reads as it is drawn. The reply to a tap that puts up a sheet or an alert on a Simulator comes 400 ms later than the settle, since the next tap, sent at once, was lost while it was being presented (D355). A reply that shows a new screen (`new screen`) is believed from the tree whatever the frames drew, since a Simulator's buffer did not always draw an alert's box and a cold machine's frames come late (D358, D516); so is a difference that lists the tapped control itself as changed or gone, such as a page pushed while the app was stalled (D530). A tap made inside a sheet that redraws 40% of the screen or more (its `Done`) is answered 1.5 s after the tap, because the Simulator's tree keeps the sheet for up to a second after it has gone (D525). A tap after which nothing was drawn never claims the change that came before it: `ok tapped at 100,300 · nothing changed after the tap; the screen had changed before it`, then that screen. When three taps in a row on different elements drew nothing, the reply ends `hint: none of the last 3 taps changed anything, so the Simulator may not be delivering touches: run \`phonedriver doctor --device sim:<udid>\` to check`, which names the Simulator because a plain `doctor` leaves alone a device a live session holds. With `--json` it is `untouched: {taps, device}`. Decisions D246 and D249. When the app changed its tree with nothing drawn before or after the tap, the reply says `nothing was drawn after the tap; the changes below drew nothing` and lists the change; when the screen was drawing a large change in the quarter second before the tap began, a reply that shows a change ends its first line with `the screen was already changing when the tap began` (`moving` in `--json`), since that change may not be the tap's (D260).
+On a Simulator a tap is also checked against its screen buffer, which phonedriver reads as it is drawn. The reply to a tap that puts up a sheet or an alert on a Simulator comes 400 ms later than the settle, since the next tap, sent at once, was lost while it was being presented (D355). A reply that shows a new screen (`new screen`) is believed from the tree whatever the frames drew, since a Simulator's buffer did not always draw an alert's box and a cold machine's frames come late (D358, D516); so is a difference that lists the tapped control itself as changed or gone, such as a page pushed while the app was stalled (D530). A tap made inside a sheet that redraws 40% of the screen or more (its `Done`) is answered 1.5 s after the tap, because the Simulator's tree keeps the sheet for up to a second after it has gone (D525). A tap after which nothing was drawn never claims the change that came before it: `ok tapped at 100,300 · nothing changed after the tap; the screen had changed before it`, then that screen. When three taps in a row on different elements drew nothing, the reply ends `hint: None of the last 3 taps changed the screen. The Simulator may not deliver touches. Run \`phonedriver doctor --device sim:<udid>\` to check`, which names the Simulator because a plain `doctor` leaves alone a device a live session holds. With `--json` it is `untouched: {taps, device}`. Decisions D246 and D249. When the app changed its tree with nothing drawn before or after the tap, the reply says `nothing was drawn after the tap; the changes below drew nothing` and lists the change; when the screen was drawing a large change in the quarter second before the tap began, a reply that shows a change ends its first line with `the screen was already changing when the tap began` (`moving` in `--json`), since that change may not be the tap's (D260).
 
 ### Screens that keep moving
 
@@ -1264,7 +1264,7 @@ error: step 3 of 7 (tap "Intranet") failed: no element matches "Intranet"
 2. tapped @e4 "Network & internet"
 screen now:
 ...
-hint: Do step 3 yourself, then replay the same file from step 4 for the 4 steps left.
+hint: Do step 3 yourself. Then run `phonedriver replay run.steps --from 4` for the remaining 4 steps.
 $ phonedriver tap "Internet"
 $ phonedriver replay run.steps --from 4
 ```
@@ -1314,7 +1314,7 @@ error: the path did not arrive at "Internet": step 3 of 3 (wait "Internet") fail
 2. tapped @e4 "Network & internet"
 screen now:
 ...
-hint: Every step before it ran, and nothing was tapped after it. Go on from the screen above; if the app changed, save the path again, or edit the last line of paths/com.android.settings/internet.steps to what the screen shows now.
+hint: Steps before step 3 ran, and no tap was sent after step 3. If the app changed, save the path again, or edit the last line of paths/com.android.settings/internet.steps to match the current screen. It is the last step.
 ```
 
 A path is a steps file in every other way: blanks (`{{query:pizza}}`, shown by `launch` as `search(query)`), secrets as environment variables, the build check, the screen check before each step, `--from`. To see an app's paths, list the folder; to remove one, delete its file. Delete the landmark line and the file is a plain run again. `save` refuses a folder named after an app the run was never in, and a screen with no text to tell it by. Decision D118.
@@ -1376,7 +1376,7 @@ changed: 2 regions, 35.7% of the screen
 ~ "General" → "About" at 201,85
 + "Name" at 59,161
 ...
-hint: The screen it showed is in screens/settings/05.now.png. If that one is right, put it in place of screens/settings/05.png.
+hint: If this screen is correct, replace screens/settings/05.png with screens/settings/05.now.png. phonedriver saved the new screen to screens/settings/05.now.png.
 ```
 
 Pixels that changed with no text in them (a pressed row, a scroll bar) do not stop a replay; the step's line says how many regions changed. Text is read only where some 8-pixel cell of a changed region differs by more than 30 grey levels on average: the same letters drawn a little heavier in one of two pictures are a pixel change with no text (decision D510). The status bar is left out (its clock, notification icons, battery and signal): the Android agent and the iOS runner report how far down it reaches. On an iOS Simulator the strip of the home indicator at the bottom is left out too, as in `assert pixels` (D692). The on-screen keyboard, on Android its toasts, such as the "pasted from your clipboard" bubble, and a heads-up notification, and on an iOS Simulator a notification banner are left out where either of the two screens has one (a banner on an iPhone or iPad itself is not left out and stops the replay), and the step's line says so: `· screen compared without: keyboard, toast, notification` (`keyboard (only on the kept screen)` when the other had none). So a toast of the app's own that changes or goes missing, and anything under a keyboard, do not stop a replay; check a toast's words with `wait`. A kept screen records those areas inside the PNG, so a screen kept by an earlier version records none: delete it to keep it again. A heads-up notification takes the screen's full width from the top to a little below its card, so nothing there is compared while one is down; a step whose target it covers can still tap the notification. Decisions D739, D745 and D880. On Android the focused field's text cursor is painted over where each screen drew it, so its blink does not stop a replay and the line says `caret`; a letter typed where the kept screen's cursor stood is still a difference. In a focused field with nothing in it, which tells no place for its cursor, one thin upright mark that differs is taken for the cursor. Decision D854. A screen that differs, in its text or only in its pixels, is looked at again every quarter second until it has stayed the same for 3 s or 5 s have passed, so the shading a tapped button keeps for a second leaves no note, so a switch still sliding, an app that drew nothing for two seconds or a picture the video encoder has not sharpened yet does not stop the replay; the screen that did stop it is kept beside the kept one as `05.now.png`, and a later replay whose step matches removes it; a screen about to be kept must first stay the same for 1.5 s. A step whose pixels really differ therefore takes up to 5 s longer. A screenshot of another size stops the replay, so keep the screens on the device type the replays run on. Text is read with the recognition of section 9, so on Linux it needs Tesseract. On a host that cannot read the text, screens that match pixel for pixel still pass and any change of pixels that stays stops the replay, with `text not compared:` and the reason. Decision D89.
@@ -1436,7 +1436,7 @@ screen now:
 device android:emulator-5562 · sdk_gphone64_x86_64 · Android API 37 · 411x923pt · portrait
 ...
 @e46 text "see you at 6 048433d5"
-hint: Do step 7 yourself as bob on android:emulator-5562; it is the last one.
+hint: Do step 7 yourself as bob on android:emulator-5562. It is the last step.
 ```
 
 A failure before the last step ends its hint with the command to go on, the `--as` pairs as given and `--from`.

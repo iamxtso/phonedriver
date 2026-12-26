@@ -156,16 +156,16 @@ impl Call {
     /// What shows whether a call of this kind that was cut took effect.
     fn shows_what_landed(&self) -> &'static str {
         match self {
-            Call::Files(_) => "`files list`",
-            Call::App(_) => "`apps`",
-            Call::Clipboard(_) => "`clipboard`",
-            Call::Setting(_) => "`setting get <key>`",
-            Call::Env(_) => "`env`",
-            Call::Checkpoint(_) => "`checkpoint list`",
-            Call::Record(_) => "`record stop`, which names the file if one is running,",
-            Call::Layout(_) => "`layout`",
-            Call::Screen(_) => "`screen capture`",
-            _ => "a screen read",
+            Call::Files(_) => "Run the SDK `files list` call",
+            Call::App(_) => "Run `phonedriver apps`",
+            Call::Clipboard(_) => "Run the SDK `clipboard` call",
+            Call::Setting(_) => "Run `phonedriver setting get <key>`",
+            Call::Env(_) => "Run the SDK `env` call",
+            Call::Checkpoint(_) => "Run `phonedriver checkpoint list`",
+            Call::Record(_) => "Run `phonedriver record stop` if a recording is running",
+            Call::Layout(_) => "Run `phonedriver snapshot`",
+            Call::Screen(_) => "Run `phonedriver screen capture`",
+            _ => "Run `phonedriver snapshot`",
         }
     }
 
@@ -625,10 +625,10 @@ async fn next_signal(live: &mut Option<Live>) -> Signal {
 /// True when the screen the session now holds gives an agent nothing to act on: a hollow tree, and no text read
 /// from its pixels either (a game, a canvas, or a host with no text recognition).
 /// A snapshot of a screen that is off has no picture to fall back on (decision D580).
-const DARK_SCREEN: &str = "hint: the screen is off, so there is nothing to list. Any action wakes it first, such as `press home`.";
+const DARK_SCREEN: &str = "hint: The screen is off, so there is nothing to list. Run `phonedriver press home` to wake the screen first.";
 /// Android 8 goes on listing the app's elements once the screen is off (decision D888).
 const LISTED_IN_THE_DARK: &str =
-    "hint: the screen is off. Any action wakes it first, such as `press home`.";
+    "hint: The screen is off. Run `phonedriver press home` to wake the screen first.";
 
 fn nothing_to_act_on(s: &Session) -> bool {
     s.last.as_ref().is_some_and(|last| {

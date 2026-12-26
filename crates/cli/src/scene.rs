@@ -275,13 +275,22 @@ pub(crate) async fn bind(
             Ok(mut r) => r["device"].take(),
             Err(Failure::Rpc(mut e)) => {
                 e.message = format!("--as {name}={given}: {}", e.message);
-                if let Some(ids) = e.data["hint"]
-                    .as_str()
-                    .and_then(|h| h.split_once("to one of: "))
-                    .map(|(_, ids)| ids.to_string())
-                {
-                    e.data["hint"] = json!(format!("Bind {name} with `--as` to one of: {ids}"));
-                }
+                let ids: Vec<String> = e.data["connected"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|d| d["id"].as_str().map(str::to_string))
+                    .collect();
+                e.data["hint"] = if ids.is_empty() {
+                    json!(format!(
+                        "Pass `--as {name}=<id>` to bind {name} to a connected device. Run `phonedriver devices` to list connected device IDs."
+                    ))
+                } else {
+                    json!(format!(
+                        "Pass `--as {name}=<id>` with one of these connected device IDs: {}.",
+                        ids.join(", ")
+                    ))
+                };
                 return Err(Failure::Rpc(e));
             }
             Err(other) => return Err(other),

@@ -443,13 +443,13 @@ pub(crate) fn names(id: &str, requested: &str) -> bool {
 fn unread_line(unread: phonedriver_core::raw::Unread, device: &str, app: &str) -> String {
     match unread {
         phonedriver_core::raw::Unread::Stalled => format!(
-            "hint: {app} stopped answering the iPhone's accessibility service, so the service now answers for no app. The screen is read from its picture instead. Reads come back when the app answers or closes. Run `phonedriver launch {app} --restart` to close it."
+            "hint: {app} stopped answering the iPhone's accessibility service, so the service now answers for no app. phonedriver reads the screen from its picture instead. Reads return when the app answers or closes. Run `phonedriver launch {app} --restart` to close and reopen the app."
         ),
-        phonedriver_core::raw::Unread::App => "hint: this app gave no elements because nothing is installed. The screen is read from its picture instead. Run `phonedriver ios setup` to install the runner, which reads the elements.".into(),
+        phonedriver_core::raw::Unread::App => "hint: This app returned no elements because nothing is installed on the device. phonedriver reads the screen from its picture instead. Run `phonedriver ios setup` to install the runner that reads the elements.".into(),
         phonedriver_core::raw::Unread::Service => {
             let udid = device.strip_prefix("ios:").unwrap_or(device);
             format!(
-                "hint: the iPhone's accessibility service answers for no app, so the screen is read from its picture. Ask the device owner to allow ending the service, then run: `xcrun devicectl device process terminate --device {udid} --kill --pid $(xcrun devicectl device info processes --device {udid} | awk '/axauditd/{{print $1}}')`."
+                "hint: The iPhone's accessibility service answers for no app, so phonedriver reads the screen from its picture. Ask the device owner to allow ending the service. Then run: `xcrun devicectl device process terminate --device {udid} --kill --pid $(xcrun devicectl device info processes --device {udid} | awk '/axauditd/{{print $1}}')`."
             )
         }
     }
@@ -689,10 +689,10 @@ impl Daemon {
                 if version != VERSION {
                     let others = self.greeted.load(Ordering::SeqCst);
                     let hint = if others == 0 {
-                        "The CLI restarts the daemon on a version mismatch.".to_string()
+                        "The CLI restarts the daemon after a version mismatch. Run the command again.".to_string()
                     } else {
                         format!(
-                            "Another client of phonedriver {VERSION} is using this daemon, such as an MCP server in an editor or another terminal. Run the same version in both. Or run `phonedriver daemon stop` to end that daemon and its sessions."
+                            "Another client of phonedriver {VERSION} uses this daemon, such as an MCP server in an editor or another terminal. Use the same version in both clients. Or run `phonedriver daemon stop` to end that daemon and its sessions."
                         )
                     };
                     return Err(RpcError::new(

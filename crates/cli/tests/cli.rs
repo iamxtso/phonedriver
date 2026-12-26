@@ -479,9 +479,10 @@ async fn replay_screens_masks_the_text_it_read_from_a_screen_that_shows_the_secr
     );
     assert!(
         shown.contains(&format!(
-            "hint: The screen it showed is in {}. If that one is right, put it in place of {}.",
+            "hint: If this screen is correct, replace {} with {}. phonedriver saved the new screen to {}. This was the last step.",
+            shots.join("01.png").display(),
             now.display(),
-            shots.join("01.png").display()
+            now.display()
         )),
         "{shown}"
     );

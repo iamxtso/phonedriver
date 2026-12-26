@@ -36,7 +36,7 @@ pub fn naming(reason: String, field: Option<&str>) -> String {
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub(crate) const PATH_LEFT_OUT: &str = "(path left out)";
-pub(crate) const PATHS_NOTE: &str = "paths left out: a password or code field was on screen. Use `logs` with `net` and `paths` to see them.";
+pub(crate) const PATHS_NOTE: &str = "paths left out: a password or code field was on screen. Use the SDK `logs` call with `net` and `paths` to see them.";
 pub(crate) const HIDDEN: &str = "(path left out: a password or code was on screen)";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

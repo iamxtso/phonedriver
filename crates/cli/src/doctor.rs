@@ -1707,7 +1707,7 @@ pub fn ios_setup(home: &Path, download_ddi: bool, ddi: Option<&Path>) -> bool {
             }
         }
         if all_ok {
-            println!("ready. `phonedriver layout` shows the screen.");
+            println!("ready. Run `phonedriver snapshot` to see the screen.");
         }
         all_ok
     }))

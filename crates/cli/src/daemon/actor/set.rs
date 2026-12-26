@@ -619,7 +619,7 @@ impl Actor {
                         && let Some(segment) = segment_named(&now, &f.value)
                     {
                         error["data"]["hint"] = json!(format!(
-                            "A segmented control has no name of its own, so set its segment: \"{segment}=on\"."
+                            "This segmented control has no name of its own. Use \"{segment}=on\" as its field value."
                         ));
                     }
                     stopped = Some(StepFailure {

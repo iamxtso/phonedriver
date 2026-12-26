@@ -83,7 +83,7 @@ pub(super) const SECRET_AS_KEYS: &str =
 
 pub(super) fn no_field_for_secret() -> Error {
     Error::Refused {
-        detail: "nothing was typed. On a Simulator, a secret is set on its field and never sent as keys that an app coming up could receive. No field was found to set it on. Name it with `into`.".into(),
+        detail: "nothing was typed. On a Simulator, a secret is set on its field and never sent as keys that an app coming up could receive. phonedriver found no field to set it on. Name the field with `into` (CLI: `--into`).".into(),
     }
 }
 
@@ -110,9 +110,9 @@ pub(super) fn no_adding(field: Ref, whole: bool) -> Error {
         "an addition to it cannot be checked"
     };
     let instead = if whole {
-        "Replace all it holds with `type --into` without `--append`, or add to it by hand"
+        "Replace all it holds with `phonedriver type --into` without `--append`, or add to it by hand"
     } else {
-        "To add to it, tap where the text should go, then `type --mode paste` with no target"
+        "To add to it, tap where the text should go, then run `phonedriver type --mode paste` with no target"
     };
     Error::Refused {
         detail: format!(
@@ -125,7 +125,7 @@ pub(super) fn no_adding(field: Ref, whole: bool) -> Error {
 pub(super) fn may_replace(field: Ref) -> Error {
     Error::Refused {
         detail: format!(
-            "nothing was typed. The tap for it changed what @{field} holds, as Safari's closed address bar does, so all of it may be selected and the text would take its place. Its value cannot be set here. Give the whole text with `type --into` without `--append`."
+            "nothing was typed. The tap for it changed what @{field} holds, as Safari's closed address bar does, so all of it may be selected and the text would take its place. Its value cannot be set here. Give the whole text with `phonedriver type --into` without `--append`."
         ),
     }
 }
@@ -133,7 +133,7 @@ pub(super) fn may_replace(field: Ref) -> Error {
 pub(super) fn no_erasing(field: Ref) -> Error {
     Error::Refused {
         detail: format!(
-            "nothing was erased or typed. iOS reads back only the first 512 characters of @{field}, which holds that many or more. This device empties a field with one backspace for each character read, which would leave the rest. Select all it holds by holding the field and choosing `Select All`, then run `type` with no target."
+            "nothing was erased or typed. iOS reads back only the first 512 characters of @{field}, which holds that many or more. This device empties a field with one backspace for each character read, which would leave the rest. Select all it holds by holding the field and choosing `Select All`, then run `phonedriver type` with no target."
         ),
     }
 }
@@ -280,7 +280,7 @@ impl Actor {
                     front.map_or_else(String::new, |other| format!(" ({other} came to the front)"));
                 return Err(Error::Refused {
                     detail: format!(
-                        "@{field} did not show the {chars} characters just sent{came}, so the rest was not typed. {sent} of {total} characters were sent. If another app came up while they went, at most those {chars} reached it. A field that changes or cuts what is typed into it stops here too."
+                        "@{field} did not show the {chars} characters just sent{came}, so the rest was not typed. {sent} of {total} characters were sent. If another app came up while they went, at most those {chars} reached it. Check the field with `phonedriver snapshot` before you type the rest. A field that changes or cuts what is typed into it stops here too."
                     ),
                 });
             }

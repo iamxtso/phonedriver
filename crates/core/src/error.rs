@@ -275,45 +275,45 @@ impl UserAction {
 
     pub fn hint(&self) -> String {
         match self {
-            UserAction::UnlockDevice => "Unlock the device, then retry the command.",
+            UserAction::UnlockDevice => "Unlock the device, then run the command again.",
             UserAction::AcceptUsbDebugging => "Tap Allow on the device's USB debugging prompt.",
             UserAction::EnableUsbDebugging => {
-                "Turn on Settings > Developer options > USB debugging on the device."
+                "Open Settings > Developer options on the device and turn on USB debugging."
             }
             UserAction::AllowXiaomiInjection => {
-                "Turn on Settings > Developer options > USB debugging (Security settings)."
+                "Open Settings > Developer options on the device and turn on USB debugging (Security settings)."
             }
             UserAction::TrustComputer => "Unlock the device and tap Trust on its prompt.",
             UserAction::EnableDeveloperMode => {
-                "Turn on Settings > Privacy & Security > Developer Mode, then restart the device."
+                "Open Settings > Privacy & Security on the device and turn on Developer Mode. Then restart the device."
             }
             UserAction::MountDeveloperImage => "Run `phonedriver ios setup` to mount the image.",
             UserAction::SetSigningTeam => {
-                "Open Xcode > Settings > Accounts, then sign in with your Apple Account. Choose Manage Certificates and add an Apple Development certificate. phonedriver reads the team from the certificate. To name a team yourself, set PHONEDRIVER_TEAM to its ID. The ID is ten letters and digits under Membership details on developer.apple.com/account. Export PHONEDRIVER_TEAM in the shell that starts the daemon. If a daemon is already running, run `phonedriver daemon stop`. Run `phonedriver ios setup` to check these steps."
+                "Open Xcode > Settings > Accounts and sign in with your Apple Account. Select Manage Certificates and add an Apple Development certificate. phonedriver reads the team from that certificate. Alternatively, open Membership details at developer.apple.com/account and copy the ten-letter team ID. Set PHONEDRIVER_TEAM to that ID in the shell that starts the daemon. If a daemon is running, run `phonedriver daemon stop` first. Then run `phonedriver ios setup`."
             }
             UserAction::FixSigningCertificate { reason } if reason == "CSSMERR_TP_NOT_TRUSTED" => {
-                "Download \"Worldwide Developer Relations - G3\" from https://www.apple.com/certificateauthority/. Open it to add it to the keychain. macOS cannot follow the certificate back to Apple, most often because that intermediate certificate is missing. Then run `phonedriver ios setup`."
+                "Download \"Worldwide Developer Relations - G3\" from https://www.apple.com/certificateauthority/. Open the file to add the certificate to the keychain. macOS cannot verify the certificate chain to Apple, usually because this intermediate certificate is missing. Then run `phonedriver ios setup`."
             }
             UserAction::FixSigningCertificate { .. } => {
-                "Open Xcode > Settings > Accounts, then choose Manage Certificates and add a new Apple Development certificate. Then run `phonedriver ios setup`."
+                "Open Xcode > Settings > Accounts and select Manage Certificates. Add a new Apple Development certificate. Then run `phonedriver ios setup`."
             }
             UserAction::ChooseSigningTeam { .. } => {
-                "Set PHONEDRIVER_TEAM to the team ID that should sign the runner. Export it in the shell that starts the daemon. If a daemon is already running, run `phonedriver daemon stop`."
+                "Set PHONEDRIVER_TEAM to the team ID that should sign the runner. Export PHONEDRIVER_TEAM in the shell that starts the daemon. If a daemon is already running, run `phonedriver daemon stop` first."
             }
             UserAction::RegisterDevice => {
-                "Run `phonedriver ios register` with the device connected and unlocked. The command adds the device to your Apple developer account. Then retry the command."
+                "Connect and unlock the device. Run `phonedriver ios register` to add it to your Apple developer account. Then run the original command again."
             }
             UserAction::InstallRunner => {
-                "Run `phonedriver ios setup` to see where PhonedriverRunner.ipa is. Install that file on the device with Sideloadly, signed with your Apple ID. Turn on Developer Mode if the device asks, then retry."
+                "Run `phonedriver ios setup` to find the path to PhonedriverRunner.ipa. Install that file on the device with Sideloadly, signed with your Apple ID. Turn on Developer Mode when the device asks. Then run the original command again."
             }
             UserAction::PairForWifi => {
-                "Connect the device with the cable and unlock it. Run `phonedriver wifi on`. Then unplug the device and retry."
+                "Connect the device with the cable and unlock it. Run `phonedriver wifi on`. Then unplug the cable and run the original command again."
             }
             UserAction::ApproveSystemPrompt { .. } => {
-                "Answer the prompt on the device, then retry."
+                "Answer the prompt on the device, then run the command again."
             }
             UserAction::EnableUiAutomation => {
-                "Ask the device owner to enter the passcode in the \"Enable UI Automation\" prompt. Then retry the command. If the prompt is gone, retry and watch the device for it."
+                "Ask the device owner to enter the passcode in the \"Enable UI Automation\" prompt. Then run the command again. If the prompt is gone, run the command and watch the device for the prompt."
             }
         }
         .into()
@@ -578,13 +578,13 @@ fn unsupported(op: &Op, reason: &str) -> String {
 }
 
 /// The hint's sentence that sends the reader to read the screen; a reply that shows it says so instead (D1192).
-pub const SNAPSHOT_TO_SEE: &str = "Run `phonedriver layout` to see what is on screen.";
+pub const SNAPSHOT_TO_SEE: &str = "Run `phonedriver snapshot` to see the screen and its refs.";
 
 fn above_hint(query: &str, above: &bool) -> String {
     match above {
         false => String::new(),
         true => format!(
-            " It may be above. Run `phonedriver scroll up --until {}` to look there.",
+            " The screen can scroll up. Run `phonedriver scroll up --until {}` to search above the current screen.",
             crate::render::quote(query)
         ),
     }
@@ -682,9 +682,9 @@ impl Error {
         match self {
             Error::NotFound {
                 covered: Some(_), ..
-            } => "Run the same command again after it is gone. Use `phonedriver layout` to see what covers the app.".into(),
+            } => "Wait until the covering element is gone, or dismiss it. Run `phonedriver snapshot` to check the screen, then run the command again.".into(),
             Error::NotFound { dialog: true, .. } => format!(
-                "Answer the dialog in front first. What is behind it cannot be tapped until then. {}",
+                "Answer the dialog in front first. Nothing behind it can be tapped until the dialog closes. {}",
                 self.hint_of()
             ),
             Error::NotFound {
@@ -695,7 +695,7 @@ impl Error {
             } => {
                 let field = line.split(' ').next().unwrap_or_default();
                 let held = format!(
-                    "Use the field's ref, for example `type --into {field}`. A text target matches an element label, not the text in the field ({line})."
+                    "Use the field's ref instead, for example `phonedriver type --into {field} \"TEXT\"`. A text target matches an element label, not text inside the field ({line})."
                 );
                 if similar.is_empty() && looked.is_empty() {
                     held
@@ -714,49 +714,52 @@ impl Error {
                 off,
                 ..
             } if !off.is_empty() => {
-                "Start the device in Xcode or Android Studio, then run the command again.".into()
+                "Start the device in Xcode or Android Studio, then run `phonedriver devices`.".into()
             }
             Error::NoDevice { off, .. } if !off.is_empty() => {
-                "Start the device in Xcode or Android Studio.".into()
+                "Start the device in Xcode or Android Studio, then run `phonedriver devices`.".into()
             }
             Error::NoDevice { unasked, .. } if !unasked.is_empty() => {
-                "Run `phonedriver doctor` to check the connection. The device may be where phonedriver cannot list it, such as when adb is not running or a tunnel dropped.".into()
+                "Run `phonedriver doctor` to check the connection. phonedriver cannot list a device when adb is not running or a tunnel is down.".into()
             }
             Error::NoDevice {
                 requested: Some(_),
                 connected,
                 ..
             } if !connected.is_empty() => format!(
-                "Pass `--device <id>` or set PHONEDRIVER_DEVICE to one of these connected ids: {}.",
+                "Pass `--device <id>` or set PHONEDRIVER_DEVICE to one of these connected IDs: {}.",
                 ids(connected)
             ),
             Error::NoDevice { .. } => {
-                "Connect a device or start an emulator. `phonedriver doctor` says what is missing, such as adb, USB debugging or a tunnel.".into()
+                "Connect a device or start an emulator. Then run `phonedriver doctor` to see what is missing, such as adb, USB debugging or a tunnel.".into()
             }
             Error::AmbiguousDevice { connected } => {
                 let named: Vec<String> = connected
                     .iter()
                     .map(|d| format!("{} ({})", d.id, d.model))
                     .collect();
-                format!("Pass `--device <id>` with one of these devices: {}.", named.join(", "))
+                format!(
+                    "Pass `--device <id>` with one of these connected device IDs: {}.",
+                    named.join(", ")
+                )
             }
-            Error::DeviceGone { id } if id.to_string().starts_with("sim:") => "Start the Simulator in Xcode or the Simulator app, then run the command again. A call that was running when it stopped may have acted. Run `phonedriver layout` to see the screen.".into(),
+            Error::DeviceGone { id } if id.to_string().starts_with("sim:") => "Start the Simulator in Xcode or the Simulator app. A call running when the Simulator stopped may have acted on the device. Run `phonedriver snapshot` to check the screen before you run the command again.".into(),
             Error::DeviceGone { .. } => {
-                "Reconnect the device, then run `phonedriver devices`. A call that was running when it disconnected may have acted. Run `phonedriver layout` to see the screen.".into()
+                "Reconnect the device, then run `phonedriver devices`. A call running when the device disconnected may have acted on the device. Run `phonedriver snapshot` to check the screen before you run the command again.".into()
             }
-            Error::NotAsExpected { .. } => "Run `phonedriver layout` to see the current screen. The check failed, so no step after it ran.".into(),
-            Error::AssertFailed { .. } => "Run `phonedriver layout` to see the screen now. The assertion failed, nothing was touched, and no step after it ran.".into(),
-            Error::NotSet { .. } => "Check the screen below. The fields before this one stay set, and the fields after it were not tried. Run the form again for the rest. A field already set as asked is left alone.".into(),
-            Error::NotPicked { changed: true, .. } => "Set these wheels by hand on the screen below. Turn them back to what they showed if you did not want the change.".into(),
-            Error::NotPicked { screen: Some(_), .. } => "Set it by hand on the screen below, or close what the tap opened. Nothing was confirmed.".into(),
-            Error::NotPicked { .. } => "Run `phonedriver layout`, then set it by hand or cancel it. Nothing was confirmed.".into(),
-            Error::Crashed { .. } => "Run `phonedriver layout` before you repeat the call. The call stopped partway and may have acted. The device connects again on the next call. `daemon.log` has the failure.".into(),
+            Error::NotAsExpected { .. } => "Run `phonedriver snapshot` to see the current screen. The check failed, so no later step ran.".into(),
+            Error::AssertFailed { .. } => "Run `phonedriver snapshot` to see the screen now. The assertion failed before any touch, so no later step ran.".into(),
+            Error::NotSet { .. } => "Check the failed field in the message and on the screen below. Fields before it stay set. Fields after it were not tried. Fix the named field, then run the same set command for the remaining fields. That command skips fields that are already set.".into(),
+            Error::NotPicked { changed: true, .. } => "Use the screen below to set the wheels by hand. If you did not want the change, turn them back to their previous values.".into(),
+            Error::NotPicked { screen: Some(_), .. } => "Set the value by hand on the screen below, or close the window that the tap opened. Nothing was confirmed.".into(),
+            Error::NotPicked { .. } => "Run `phonedriver snapshot`, then set the value by hand or cancel the picker. Nothing was confirmed.".into(),
+            Error::Crashed { .. } => "Run `phonedriver snapshot` to check the screen. The call stopped partway and may have acted, so do not repeat the call until you check the screen. The next call reconnects the device. `daemon.log` contains the failure.".into(),
             Error::DeviceDriven { pid, host, .. } => format!(
-                "Stop that daemon with `kill {pid}` on {host}, or use another device, then retry."
+                "Stop that daemon with `kill {pid}` on {host}, or use another device. Then run the command again."
             ),
             Error::NeedsUser { action } => action.hint(),
             Error::StaleRef { unseen: true, .. } => {
-                "Run `phonedriver layout` to read the screen, then use its refs. Refs belong to one session.".into()
+                "Run `phonedriver snapshot` to read the screen and get new `@eN` refs. Refs belong to one session.".into()
             }
             Error::StaleRef {
                 closest,
@@ -764,7 +767,7 @@ impl Error {
                 ..
             } => {
                 let from = if screen.is_empty() {
-                    "The screen is as you last saw it. Use a ref from it."
+                    "The screen is as you last saw it. Use a ref from that screen."
                 } else {
                     "Use a ref from the screen below."
                 };
@@ -775,9 +778,9 @@ impl Error {
             }
             Error::StaleRef { closest, .. } => match closest {
                 Some(line) => {
-                    format!("Run `phonedriver layout` for fresh refs. Closest ref now: {line}.")
+                    format!("Run `phonedriver snapshot` to get fresh refs. Closest ref now: {line}.")
                 }
-                None => "Run `phonedriver layout` for fresh refs.".into(),
+                None => "Run `phonedriver snapshot` to get fresh refs.".into(),
             },
             Error::NotFound {
                 query,
@@ -797,12 +800,12 @@ impl Error {
                         .collect();
                     format!(" Run {} to look further.", ways.join(" or "))
                 } else {
-                    String::new()
+                    " Run `phonedriver snapshot` to see the screen before you choose another target.".into()
                 };
                 let back = if *stayed {
-                    " without finding it. The screen is where that left it."
+                    " without finding the text. The screen is where that left it."
                 } else {
-                    " and back without finding it."
+                    " and back without finding the text."
                 };
                 let (off, scrolled): (Vec<&str>, Vec<&str>) = looked
                     .iter()
@@ -813,7 +816,7 @@ impl Error {
                     s => format!("The screen scrolled {}{back}", s.join(" and ")),
                 };
                 for o in off {
-                    said = format!("{said} Did not drag {}.", &o[4..]);
+                    said = format!("{said} phonedriver did not drag {}.", &o[4..]);
                 }
                 format!("{}{next}{}", said.trim_start(), above_hint(query, above))
             }
@@ -832,13 +835,13 @@ impl Error {
                     .map(|way| format!("`phonedriver scroll {way} --until {}`", crate::render::quote(query)))
                     .collect();
                 format!(
-                    "Run {} to scroll until it shows. It may be off screen.{}{}",
+                    "Run {} to search off screen for the text.{}{}",
                     ways.join(" or "),
                     above_hint(query, above),
                     if screen.is_some() {
                         ""
                     } else {
-                        " Or run `phonedriver layout` to see what is on screen."
+                        " Run `phonedriver snapshot` to see the screen."
                     }
                 )
             }
@@ -848,12 +851,12 @@ impl Error {
                 above,
                 ..
             } if screen.is_empty() => format!(
-                "Check the screen below. It is as you last saw it, and nothing on it matches.{}",
+                "Check the screen below. It is the screen you last saw.{}",
                 above_hint(query, above)
             ),
             Error::NotFound {
                 screen: Some(_), ..
-            } => "Use what the screen below shows.".into(),
+            } => "Use the screen below to choose the next target.".into(),
             Error::NotFound { query, above, .. } => format!(
                 "{SNAPSHOT_TO_SEE}{}",
                 above_hint(query, above)
@@ -873,16 +876,16 @@ impl Error {
                 "Pass `--into` with the field to type into: {}.",
                 fields.join(", ")
             ),
-            Error::NotFocused { .. } => "Tap the field first, or pass `--into` with its text.".into(),
+            Error::NotFocused { .. } => "Run `phonedriver snapshot` to find a text field, then tap the field or pass its `@ref` with `--into`.".into(),
             Error::PointOffScreen { w, h, .. } => format!(
-                "Use coordinates from 0,0 to {w},{h}. On Android these are physical pixels. On iOS they are points. You can also use a ref from `phonedriver layout`."
+                "Use coordinates from 0,0 to {w},{h}. On Android these are physical pixels. On iOS they are points. Use a ref from `phonedriver snapshot` to target an element instead."
             ),
             Error::Ambiguous { matches, .. } if matches.iter().all(|m| m.starts_with('@')) => {
-                format!("Use a ref instead: {}.", matches.join(", "))
+                format!("Use one of these refs instead: {}.", matches.join(", "))
             }
             Error::Ambiguous { matches, .. } => {
                 format!(
-                    "Use text that only one of these matches: {}.",
+                    "Use text that matches only one of these elements: {}.",
                     matches.join(", ")
                 )
             }
@@ -891,13 +894,13 @@ impl Error {
                 scroll_hint,
                 ..
             } => format!(
-                "Hide the keyboard with `phonedriver press hide-keyboard`. Then run `phonedriver scroll {}` to bring the element above it.",
+                "Run `phonedriver snapshot` to check whether the keyboard still covers the element. If the keyboard still covers the element, run `phonedriver press hide-keyboard`. Then run `phonedriver scroll {}` to bring the element above the keyboard.",
                 scroll_hint.name()
             ),
             Error::OffScreen {
                 tap_at: Some(at), ..
             } => format!(
-                "Tap its point instead with `phonedriver tap {},{}`. The strip along the side of the screen runs its whole height, so no scroll moves it out.",
+                "Tap the element's point with `phonedriver tap {},{}` instead. The side strip runs the full screen height, so scrolling cannot move the element out.",
                 at.x.round(),
                 at.y.round()
             ),
@@ -906,33 +909,33 @@ impl Error {
                 covered_by: Some(name),
                 ..
             } => format!(
-                "Scroll first with `phonedriver scroll {}` to move the element out from under the {name}. If nothing scrolls, the element stays covered until that goes.",
+                "Run `phonedriver scroll {}` to move the element out from under the {name}. If nothing scrolls, wait for the {name} to close before you tap.",
                 scroll_hint.name()
             ),
-            Error::Disabled { .. } => "Run `phonedriver layout` to see what the app needs first, such as a required field, a selection or a permission. The app greys this out until then. Tap its `x,y` only if you are sure.".into(),
+            Error::Disabled { .. } => "Run `phonedriver snapshot` to see what the app needs first, such as a required field, a selection or a permission. The app keeps this control disabled until you meet those requirements. Tap the control's `x,y` only if you are sure.".into(),
             Error::OffScreen { scroll_hint, .. } => {
-                format!("Scroll first with `phonedriver scroll {}`.", scroll_hint.name())
+                format!("Run `phonedriver scroll {}` first to bring the element on screen.", scroll_hint.name())
             }
             Error::Unsupported { op: Op::Text, .. } => {
-                "Use `--mode paste` or `--mode keys`.".into()
+                "Run the command with `--mode paste` or `--mode keys`.".into()
             }
             Error::Unsupported { op: Op::Key, .. } => {
                 "Use `phonedriver press enter` or tap the field's Done button to end editing.".into()
             }
             Error::Unsupported { op: Op::Display, .. } => {
-                "Leave out `--display hidden` and unset `PHONEDRIVER_DISPLAY` to work on the phone's own screen.".into()
+                "Remove `--display hidden` and unset `PHONEDRIVER_DISPLAY` to work on the phone's own screen.".into()
             }
             Error::Unsupported {
                 op: Op::OpenUrl, ..
             } => "Use a link an installed app opens, such as `https:`, or run `phonedriver launch` with an app name.".into(),
             Error::Unsupported { op: Op::Page, .. } => {
-                "Run `phonedriver layout` to list a web view's text as the app draws it. Use `phonedriver find` or `scroll --until` to look further down the page.".into()
+                "Run `phonedriver snapshot` to list the text that the web view draws. Then run `phonedriver find <text>`. Alternatively, scroll the page and run `phonedriver snapshot` again.".into()
             }
             Error::Unsupported { op: Op::Ocr, .. } => {
                 "Use `phonedriver screen capture` to look at the screen instead.".into()
             }
             Error::Unsupported { op: Op::Record, .. } => {
-                "Use `phonedriver screen capture` for a still of the screen, or record on a device that can. `phonedriver devices` lists them.".into()
+                "Use `phonedriver screen capture` for a still image. If you need video, record on a device that supports recording. Run `phonedriver devices` to list connected devices.".into()
             }
             Error::Unsupported { op: Op::Demo, .. } => {
                 "Use an iOS Simulator or a newer Android to change the status bar. Nothing was changed on this device.".into()
@@ -941,47 +944,47 @@ impl Error {
                 "Run `phonedriver doctor` to see what this device supports.".into()
             }
             Error::NotSettled { .. } => {
-                "Run `phonedriver layout --no-idle` to see the screen as it is.".into()
+                "Run `phonedriver snapshot --no-settle` to see the screen as it is.".into()
             }
             Error::Timeout { condition, .. } if condition.starts_with("a new notification") => {
-                "Increase `--timeout`, or list the notifications on the device to see which ones are up.".into()
+                "Run the command again with a larger `--timeout`, or run `phonedriver snapshot` to check whether the notification is on screen.".into()
             }
             Error::Timeout { .. } => {
-                "Increase `--timeout`, or run `phonedriver layout` to check the screen.".into()
+                "Run the command again with a larger `--timeout`, or run `phonedriver snapshot` to check the screen.".into()
             }
             Error::NotReached {
                 end: ScrollEnd::Ended,
                 ..
-            } => "Scroll the other way if it may be earlier in the list. Run `phonedriver layout` to see where the list ended.".into(),
+            } => "Run `phonedriver snapshot` to see the list. If the target is at the other end, run the scroll command again in the opposite direction.".into(),
             Error::NotReached {
                 end: ScrollEnd::Stuck,
                 ..
-            } => "Use `--within <list ref>` to name the list that should scroll. Or run `phonedriver layout`.".into(),
+            } => "Run `phonedriver snapshot` to find the list's ref. Then run the scroll command again with `--within <@ref>` for that list.".into(),
             Error::NotReached {
                 end: ScrollEnd::Limit,
                 ..
-            } => "Increase `--max` to keep scrolling. Run `phonedriver layout` to see where the list is.".into(),
+            } => "Run `phonedriver snapshot` to see where the list stopped. Then run the scroll command again with a larger `--max`.".into(),
             Error::AutomationConflict { holder } => {
-                format!("Stop {holder}, then retry the command.")
+                format!("Stop the other UiAutomation client ({holder}), then run the command again.")
             }
             Error::Transport { .. } => "Run `phonedriver doctor` to check the connection.".into(),
-            Error::Refused { detail } if detail.starts_with("an incoming call") && detail.contains(TOOK_THE_SCREEN) => "Ask the person to answer or decline the call on the phone, then run the same command again.".into(),
-            Error::Refused { detail } if detail.contains(STOPPED_ANSWERING) => "Run `phonedriver layout` to see what is in front now. If Android shows an \"isn't responding\" dialog, its buttons close the app or wait for it.".into(),
-            Error::Refused { detail } if detail.contains(TOOK_THE_SCREEN) => "Run `phonedriver layout` to see what is in front. When the app you want is there again, run the same command.".into(),
-            Error::Refused { detail } if detail.starts_with("focus moved to ") => "Run `phonedriver layout` to see what is in front. Run `phonedriver launch` for the app you want, then run the same command.".into(),
-            Error::Refused { detail } if detail.starts_with("the screen turned off") || detail.starts_with("the screen locked") => "Wake the screen. A PIN lock needs the person to unlock it. Then run the same command again.".into(),
-            Error::Refused { detail } if detail.contains(ALREADY_SET) => "Check what the message names before you run the command again. The writes it lists as already set were made. The rest were not.".into(),
-            Error::Refused { detail } if detail.starts_with("the emulator console asks for a token") => "Copy `.emulator_console_auth_token` from the home folder of the account that started the emulator. On Windows the folder is `%USERPROFILE%`. Or run phonedriver with `HOME` set to that folder. Then run the command again.".into(),
-            Error::Refused { detail } if detail.starts_with(INSTALL_NOT_BEGUN) => "Fix what the message names. `phonedriver devices` lists the connected devices. Then run the same command again.".into(),
-            Error::Refused { detail } if detail.starts_with(INSTALL_DROPPED) => "When `phonedriver devices` lists the device, `phonedriver apps` shows what is there. Running the same command again is safe.".into(),
-            Error::Refused { detail } if detail.starts_with(NOT_PUT_BACK) => "Run the status-bar `demo` off request again. What was there before stays written down until each value is back.".into(),
+            Error::Refused { detail } if detail.starts_with("an incoming call") && detail.contains(TOOK_THE_SCREEN) => "Ask the person to answer or decline the call on the phone. Then run `phonedriver snapshot` to check the screen before you run the command again.".into(),
+            Error::Refused { detail } if detail.contains(STOPPED_ANSWERING) => "Run `phonedriver snapshot` to see what is in front now. If Android shows an \"isn't responding\" dialog, use its buttons to close the app or wait.".into(),
+            Error::Refused { detail } if detail.contains(TOOK_THE_SCREEN) => "Run `phonedriver snapshot` to see what is in front. Run the command again only when the app you want is in front.".into(),
+            Error::Refused { detail } if detail.starts_with("focus moved to ") => "Run `phonedriver snapshot` to see what is in front. If the app you want is not in front, run `phonedriver launch` with its name. Check its screen, then run the command again.".into(),
+            Error::Refused { detail } if detail.starts_with("the screen turned off") || detail.starts_with("the screen locked") => "Run `phonedriver press home` to wake the screen. If a PIN lock is on, ask the device owner to unlock it. Then run `phonedriver snapshot` to check the screen before you run the command again.".into(),
+            Error::Refused { detail } if detail.contains(ALREADY_SET) => "Check the fields that the message names. Fields listed as already set were written. The remaining fields were not written. Run the command again for the remaining fields only.".into(),
+            Error::Refused { detail } if detail.starts_with("the emulator console asks for a token") => "Copy `.emulator_console_auth_token` from the home folder of the account that started the emulator. On Windows, the home folder is `%USERPROFILE%`. Alternatively, set `HOME` to that folder before you run phonedriver. Then run the command again.".into(),
+            Error::Refused { detail } if detail.starts_with(INSTALL_NOT_BEGUN) => "Run `phonedriver devices` to confirm the device is connected. Fix what the message names, then run the install command again.".into(),
+            Error::Refused { detail } if detail.starts_with(INSTALL_DROPPED) => "Run `phonedriver devices` to confirm the device is connected. Then run `phonedriver apps` to check whether the app is installed. If the app is missing, run the install command again.".into(),
+            Error::Refused { detail } if detail.starts_with(NOT_PUT_BACK) => "Run `phonedriver demo off` again. phonedriver keeps saved values until it restores each one.".into(),
             Error::Refused { detail } if detail.starts_with("no app on this device opens ") => "Use a link an installed app opens, such as `https:`, or run `phonedriver launch` with an app name.".into(),
             Error::Refused { detail } if detail.starts_with("no device named") => "Run `phonedriver devices` to see the connected devices.".into(),
-            Error::Refused { detail } if detail.starts_with("no source line for") && detail.contains("this device gives no source lines") => "Nothing was changed, and asking again gives the same answer. A Flutter or React Native debug build and layout views on Android give source lines, but this device does not. `layout` and `tap` still work on this screen.".into(),
-            Error::Refused { detail } if detail.starts_with("no source line for") => "Nothing was changed. The message says what the app or project needs. `layout` and `tap` still work on this screen as it is.".into(),
+            Error::Refused { detail } if detail.starts_with("no source line for") && detail.contains("this device gives no source lines") => "Run `phonedriver snapshot` or `phonedriver tap` on this screen. Nothing was changed, and asking again gives the same answer. Source lines work on Flutter or React Native debug builds and Android layout views. This device does not provide source lines.".into(),
+            Error::Refused { detail } if detail.starts_with("no source line for") => "Run `phonedriver snapshot` or `phonedriver tap` on this screen as it is. Nothing was changed. The message says what the app or project needs.".into(),
             Error::Refused { .. } => String::new(),
             Error::Interrupted { .. } => {
-                "Check with the command the message names, or run `phonedriver layout` when it names none. Send only what did not land, because running the whole call again can repeat what did."
+                "Check the message, or run `phonedriver snapshot` to see the screen. Send only the part that did not land. Do not repeat the whole call, because it can repeat the part that did land."
                     .into()
             }
         }

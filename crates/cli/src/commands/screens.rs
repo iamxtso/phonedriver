@@ -156,7 +156,7 @@ pub(super) async fn screen(
     };
     let without = named(&recorded, &now.transient);
     let blind = match report.unread {
-        Some(_) => "Where text cannot be read, any change of pixels stops the replay. ",
+        Some(_) => "Text cannot be read on this host, so any change of pixels stops the replay. ",
         None => "",
     };
     let hint = match std::fs::write(
@@ -164,12 +164,14 @@ pub(super) async fn screen(
         crate::compare::with_transient(&now.png, &now.transient),
     ) {
         Ok(()) => format!(
-            "The screen it showed is in {}. If that one is right, put it in place of {}.",
+            "If this screen is correct, replace {} with {}. phonedriver saved the new screen to {}.",
+            path.display(),
             shown.display(),
-            path.display()
+            shown.display()
         ),
-        Err(_) => format!(
-            "If the new screen is right, delete {} and replay again to keep it.",
+        Err(e) => format!(
+            "phonedriver could not save the new screen to {} ({e}). If this screen is correct, replace {} by hand before you replay again.",
+            shown.display(),
             path.display()
         ),
     };

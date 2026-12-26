@@ -169,7 +169,7 @@ impl Verify {
         (!takes_keys_of(want, front)).then(|| Unverified {
             shows: format!("{front} came to the front while this was typed"),
             hint: format!(
-                "Some or all of the keys may have gone into {front}. Check what both apps hold before you type again."
+                "Some or all of the keys may have gone into {front}. Check both apps before you type again."
             ),
             wrong: true,
         })
@@ -197,7 +197,7 @@ impl Verify {
         if !v.found && self.field.is_none() {
             return Some(Unverified {
                 shows: "this page lists no text field".into(),
-                hint: "The keys went to the app. Its page below shows whether they arrived.".into(),
+                hint: "The keys went to the app. The page below shows whether they arrived.".into(),
                 wrong: false,
             });
         }
@@ -205,7 +205,7 @@ impl Verify {
             return Some(Unverified {
                 shows: "no text field is on screen".into(),
                 hint:
-                    "The screen moved away from the field. Run `phonedriver layout` to see what is there."
+                    "The screen moved away from the field. Run `phonedriver snapshot` to see the current screen."
                         .into(),
                 wrong: false,
             });
@@ -214,7 +214,7 @@ impl Verify {
             return Some(Unverified {
                 shows: shown(&name, v.value.as_deref(), secure),
                 hint: format!(
-                    "Focus is on @{other}, not {name}, so the text went there. Tap {name} and type again."
+                    "Focus is on @{other}, not {name}, so the text went to @{other}. Check @{other} before you type again. Then tap {name} and type."
                 ),
                 wrong: true,
             });
@@ -223,7 +223,7 @@ impl Verify {
             let ok = matches!(&self.expect, Expect::Exactly(t) if t.is_empty());
             return (!ok).then(|| Unverified {
                 shows: format!("{name} shows no text"),
-                hint: "The text may not have landed. Type again, or use `--mode keys`. The field may not expose its text. Run `phonedriver screen capture` to see what it shows.".into(),
+                hint: "The text may not have landed. Run `phonedriver snapshot` or `phonedriver screen capture` to check the field before you type again. The field may not expose its text. After you check the field, try `--mode keys`.".into(),
                 wrong: false,
             });
         };
@@ -235,7 +235,7 @@ impl Verify {
         if secure {
             return (got != wanted).then(|| Unverified {
                 shows: format!("{name} holds {got} characters, not {wanted}"),
-                hint: "The field kept a different number of characters than typed.".into(),
+                hint: "The field holds a different number of characters than you typed. Run `phonedriver screen capture` to check the field before you type again.".into(),
                 wrong: false,
             });
         }
@@ -266,33 +266,41 @@ impl Verify {
             if !before.is_empty() && value == text);
         let shows = shown(&name, Some(shown_text), false);
         let typed = self.typed();
+        let clear = match name.starts_with('@') {
+            true => format!("`phonedriver clear {name}`"),
+            false => "`phonedriver clear <ref>`".to_string(),
+        };
         let hint = if replaced {
-            "The typing took the place of what the field held, which was likely selected. Look at the field, then type the whole text into it.".to_string()
+            "The typing replaced the text that the field held. The field likely had selected text. Check the field, then type the full text into it.".to_string()
         } else if twice {
-            "The field holds the text twice. The app took it twice.".to_string()
+            format!(
+                "The field holds the text twice, so the app took it twice. Do not type the text again. Run {clear} to clear the field before you retry."
+            )
         } else if self.plus_left_over(value) {
-            "The field kept a `+` from before, so the first digits read as a country code. Clear the field by typing an empty text into it, then type again.".to_string()
+            format!(
+                "The field kept a `+` from before, so the first digits were read as a country code. Run {clear} to clear the field before you type again."
+            )
         } else if !typed.is_empty()
             && (value.is_empty()
                 || matches!(&self.expect, Expect::Appended { before, .. } if value == before))
         {
             let other = match self.mode {
                 Some("keys") => "",
-                _ => ". Use `--mode keys` to type key by key.",
+                _ => " If the field accepts keys, use `--mode keys` to type one key at a time.",
             };
             format!(
-                "The field took none of the text. It may be read-only, filter what it accepts, or not be the view that has focus{other}"
+                "The field took none of the text. It may be read-only, filter its input, or lack focus. Check the field before you type again.{other}"
             )
         } else if !typed.is_empty() && is_prefix(value, &want) {
             format!(
-                "The field kept the first {got} of {wanted} characters. It limits its length to maxLength."
+                "The field kept only the first {got} of {wanted} characters. It enforces its `maxLength` limit. Do not type the rest."
             )
         } else if !typed.is_empty() && is_subsequence(value, &want) {
-            "The field dropped some characters. It accepts only some kinds, such as digits.".into()
+            "The field dropped some characters. It accepts only some kinds of characters, such as digits. Check what the field accepts before you type again.".into()
         } else if typed.is_empty() {
-            "The field would not clear. Run `phonedriver layout` to see what it holds.".into()
+            "The field would not clear. Run `phonedriver snapshot` to see what it holds.".into()
         } else {
-            "The field holds other text than typed. It may reformat what it receives or have taken input from elsewhere.".into()
+            "The field holds different text than the text you typed. It may reformat input or receive input from another source. Check the field before you type again.".into()
         };
         let plain = |s: &str| -> String {
             s.chars()

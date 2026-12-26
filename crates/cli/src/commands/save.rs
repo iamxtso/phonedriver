@@ -35,7 +35,7 @@ pub(super) fn missing_variables(file: &str, missing: &[variables::Blank]) -> Fai
         .collect();
     if let Some(data) = error.data.as_object_mut() {
         data.insert("hint".into(), json!(format!(
-            "Add {} (MCP: vars). {{{{{}}}}} is filled in by phonedriver. Variables are not secrets, so they may show in replies.",
+            "Pass {} (MCP: `vars`). {{{{{}}}}} is filled in by phonedriver. Variable values are not secrets and may show in replies.",
             give.join(" "),
             variables::RUN
         )));
@@ -231,28 +231,26 @@ pub(super) fn from_here(
     Ok(params)
 }
 
-pub(super) fn secret_hint(why: &NoSecret, n: usize, total: usize) -> String {
+pub(super) fn secret_hint(why: &NoSecret, n: usize, here: &str, next: Option<&str>) -> String {
     let first = match why {
         NoSecret::NoVariable => format!(
-            "Add \"secret_env\": \"{}1\" to the step and set it",
+            "Add \"secret_env\": \"{}1\" to the saved step and set that environment variable.",
             variables::SECRET_PREFIX
         ),
         NoSecret::NotAllowed(_) => format!(
-            "Rename the variable in the file to start with {} and set it",
+            "Rename the environment variable in the file to start with {} and set it.",
             variables::SECRET_PREFIX
         ),
-        NoSecret::Unset(name) => format!("Set {name} and replay again"),
+        NoSecret::Unset(name) => format!("Set the {name} environment variable."),
     };
-    let rest = if n < total {
-        format!(
-            " Then replay the same file from step {} for the {} left.",
-            n + 1,
-            plural((total - n) as u64, "step")
-        )
-    } else {
-        String::new()
-    };
-    format!("{first}, or type the secret yourself with `type --secret`.{rest}")
+    let mut out = format!("{first} Then run {here} to type the secret at step {n}.");
+    match next {
+        Some(next) => out.push_str(&format!(
+            " Or type the secret yourself with `phonedriver type --secret`. Then run {next} for the remaining steps."
+        )),
+        None => out.push_str(" Or type the secret yourself with `phonedriver type --secret`."),
+    }
+    out
 }
 
 /// Gives each typed secret of the steps about to be saved the name of the environment variable a replay reads it

@@ -27,7 +27,7 @@ pub trait DeviceEnvironment: DeviceCore {
     async fn setting(&self, _op: SettingOp) -> Result<SettingReply> {
         Err(Error::Unsupported {
             op: Op::Setting,
-            reason: "this device has no settings to read or write by key (Android 17 has them); use `shell`, or the Settings app",
+            reason: "this device has no settings to read or write by key (Android 17 has them); run `phonedriver shell` or use the Settings app",
         })
     }
     /// Saves the whole state of the device (an emulator's disk, memory and running apps) under `name` and returns how
@@ -35,7 +35,7 @@ pub trait DeviceEnvironment: DeviceCore {
     async fn snapshot_save(&self, _name: &str) -> Result<Option<u64>> {
         Err(Error::Unsupported {
             op: Op::App,
-            reason: "this device cannot save its whole state; an app's data can be saved with `checkpoint save <name> --app`",
+            reason: "this device cannot save its whole state; an app's data can be saved with `phonedriver checkpoint save <name> --app`",
         })
     }
     /// Puts the whole state saved under `name` back. The device's apps, screen and connections are the saved ones

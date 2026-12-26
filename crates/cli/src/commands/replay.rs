@@ -100,13 +100,15 @@ pub(crate) fn fault_lines(c: &Crashed, simulator: bool) -> String {
     let Crashed { app, what, .. } = c;
     if c.not_responding {
         return format!(
-            "not responding: {app} stopped answering {when}: {what}\nhint: Run `phonedriver layout` to see what is in front now. If Android shows an \"isn't responding\" dialog, its buttons close the app or wait for it."
+            "not responding: {app} stopped answering {when}: {what}\nhint: Run `phonedriver snapshot` to see what is in front now. If Android shows an \"isn't responding\" dialog, use its buttons to close the app or wait."
         );
     }
     let hint = if !simulator {
-        format!("\nhint: Run a `logs` request for {app} to print its last log lines.")
+        format!(
+            "\nhint: Run `phonedriver bug --text` for a crash report. The SDK `logs` call prints {app}'s last log lines."
+        )
     } else if what.starts_with("exited on ") || what.ends_with("no crash report yet") {
-        "\nhint: `phonedriver bug --text` names the function once macOS has written the report"
+        "\nhint: After macOS writes the report, run `phonedriver bug --text` to see the function."
             .into()
     } else {
         String::new()
@@ -199,6 +201,21 @@ impl Replay {
             invariants: Vec::new(),
             folder: None,
         })
+    }
+
+    /// The command that runs this file again from step `n`.
+    fn resume(&self, n: usize) -> String {
+        let screens = self
+            .screens
+            .as_ref()
+            .map(|d| format!(" --screens {}", d.display()))
+            .unwrap_or_default();
+        format!(
+            "`phonedriver replay {}{}{} --from {n}`",
+            self.file,
+            crate::scene::flags(&self.people),
+            screens
+        )
     }
 
     /// What a step does, in words that do not depend on the refs of the run it was saved from.
@@ -433,19 +450,19 @@ impl Replay {
                 report @ Failure::Report(_) => report,
             };
             let total = self.steps.len();
-            let on = if n < total {
+            let next = if n < total {
                 format!(
-                    "or go on without this step: `phonedriver replay {}{} --from {}`",
-                    self.file,
-                    crate::scene::flags(&self.people),
-                    n + 1
+                    "Then run {} to continue with the remaining steps.",
+                    self.resume(n + 1)
                 )
             } else {
-                "it was the last one".into()
+                "This was the last step.".into()
             };
             return Err((
                 failure,
-                format!("Step {n} ran. Fix what the invariant names and replay again, {on}."),
+                format!(
+                    "Step {n} ran, and the invariant did not hold. Fix the app or expected value that the invariant names. Steps before {n} already ran, so a replay from the start repeats them. {next}"
+                ),
             ));
         }
         Ok(())
@@ -633,7 +650,7 @@ impl Replay {
             if let Some(data) = error.data.as_object_mut() {
                 data.insert(
                     "hint".into(),
-                    json!("Replay with --any-build (MCP: any_build) to run it on this build, or save the steps again on it."),
+                    json!("Run the replay with `--any-build` (MCP: `any_build`) to continue on this build, or save the steps again on this build."),
                 );
             }
             return Err(Failure::Rpc(error));
@@ -978,7 +995,13 @@ impl Replay {
                         }
                     }
                     Err(why) => {
-                        hint = Some(secret_hint(&why, i + 1, total));
+                        let next = (i + 1 < total).then(|| self.resume(i + 2));
+                        hint = Some(secret_hint(
+                            &why,
+                            i + 1,
+                            &self.resume(i + 1),
+                            next.as_deref(),
+                        ));
                         Err(refused(&why.message()))
                     }
                 },
@@ -1161,6 +1184,15 @@ impl Replay {
                         line.push_str(&compared_without(&without));
                     }
                     Err((failure, hint)) => {
+                        let hint = hint.map(|h| match i + 1 < total {
+                            true => {
+                                format!(
+                                    "{h} Then run {} for the remaining steps.",
+                                    self.resume(i + 2)
+                                )
+                            }
+                            false => format!("{h} This was the last step."),
+                        });
                         return Err(self
                             .stopped(client, with, i + 1, &done, failure, hint, &typed)
                             .await);
@@ -1200,9 +1232,17 @@ impl Replay {
                 plural(held.len() as u64 + failed.len() as u64, "assertion"),
                 lines.join("\n")
             );
+            let first = failed
+                .iter()
+                .filter_map(|f| f["step"].as_u64())
+                .min()
+                .unwrap_or(1) as usize;
             error.data = json!({
                 "assertions": all,
-                "hint": format!("Fix the app or the expected values, then replay {} again. Every other step ran.", self.file),
+                "hint": format!(
+                    "Fix the app or the expected values. Steps before step {first} already ran, so a replay from the start can repeat them. Then run {} to repeat the failed assertions.",
+                    self.resume(first)
+                ),
             });
             return Err(Failure::Rpc(error));
         }
@@ -1320,7 +1360,7 @@ impl Replay {
                 format!(" and written to {}", self.file)
             } else {
                 format!(
-                    ". Run `replay {} --heal --write` to save them there.",
+                    ". Run `phonedriver replay {} --heal --write` to save them there.",
                     self.file
                 )
             });
@@ -1426,13 +1466,7 @@ impl Replay {
             text.push_str(&screen);
         }
         let own = if error.code == INTERRUPTED {
-            let from = |n| {
-                format!(
-                    "`phonedriver replay {}{} --from {n}`",
-                    self.file,
-                    crate::scene::flags(&self.people)
-                )
-            };
+            let from = |n| self.resume(n);
             Some(if n < total {
                 format!(
                     "Look at the screen above. If step {n} did not land, run {}. If it did, run {}.",
@@ -1441,7 +1475,7 @@ impl Replay {
                 )
             } else {
                 format!(
-                    "Look at the screen above. If step {n} did not land, run {}. Otherwise it is the last step.",
+                    "Look at the screen above. If step {n} did not land, run {}. Otherwise, this is the last step.",
                     from(n)
                 )
             })
@@ -1455,26 +1489,32 @@ impl Replay {
             if let Some((who, d)) = &device {
                 let rest = if n < total {
                     format!(
-                        ". Then replay the scene from step {} for the {} left with `phonedriver replay {}{} --from {}`",
-                        n + 1,
-                        plural((total - n) as u64, "step"),
-                        self.file,
-                        crate::scene::flags(&self.people),
-                        n + 1
+                        " Then run {} for the remaining {}.",
+                        self.resume(n + 1),
+                        plural((total - n) as u64, "step")
                     )
                 } else {
-                    ". It is the last step.".into()
+                    " It is the last step.".into()
                 };
-                format!("Do step {n} yourself as {who} on {d}{rest}.")
+                format!("Do step {n} yourself as {who} on {d}.{rest}")
             } else if landmark.is_some() {
+                let rest = if n < total {
+                    format!(
+                        " Otherwise, run {} for the remaining {}.",
+                        self.resume(n + 1),
+                        plural((total - n) as u64, "step")
+                    )
+                } else {
+                    " It is the last step.".into()
+                };
                 format!(
-                    "Every step before it ran, and nothing was tapped after it. Go on from the screen above. If the app changed, save the path again, or edit the last line of {} to what the screen shows now.",
+                    "Steps before step {n} ran, and no tap was sent after step {n}. If the app changed, save the path again, or edit the last line of {} to match the current screen.{rest}",
                     self.file
                 )
             } else if n < total {
                 format!(
-                    "Do step {n} yourself. Then replay the same file from step {} for the {} left.",
-                    n + 1,
+                    "Do step {n} yourself. Then run {} for the remaining {}.",
+                    self.resume(n + 1),
                     plural((total - n) as u64, "step")
                 )
             } else {

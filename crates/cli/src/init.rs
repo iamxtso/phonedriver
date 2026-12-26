@@ -447,7 +447,7 @@ fn with_skill(skills: &Path, dry_run: bool) -> Result<String, String> {
         Ok(has) if has == SKILL => return Ok(format!("skill already at {}", file.display())),
         Ok(_) => {
             return Ok(format!(
-                "skill not changed: {} is not this version's. Delete it and run `init --skill` again to replace it.",
+                "skill not changed: {} is not this version's. Delete it and run `phonedriver init --skill` again to replace it.",
                 file.display()
             ));
         }

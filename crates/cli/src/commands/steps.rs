@@ -382,7 +382,7 @@ pub(super) fn show_batch(
         {
             data["hint"] = json!(hint.replacen(
                 phonedriver_core::error::SNAPSHOT_TO_SEE,
-                "Use what the screen above shows.",
+                "Use the screen above to choose the next target.",
                 1
             ));
         }

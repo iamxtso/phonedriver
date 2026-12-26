@@ -690,9 +690,6 @@ impl Actor {
             let kind = if cover.call { Took::Call } else { Took::App };
             let words = self.over_words(kind, cover.package.as_deref());
             self.claimed(&words, tree.window_list());
-            text.1.push_str(&format!(
-                "\nhint: {words} is over part of this screen: a touch there reaches it, not the app"
-            ));
         }
         let capture = if p.capture {
             device.capture_tree().await?
@@ -851,7 +848,7 @@ impl Actor {
             r.verified = Some(false);
             r.unverified = Some(crate::daemon::verify::Unverified {
                 shows,
-                hint: "the tap may not have reached it because a keyboard that was leaving takes a touch. `phonedriver layout` shows the screen as it is, and the same tap again is safe when it is still off.".into(),
+                hint: "The tap may not have reached the control because the keyboard was leaving. Run `phonedriver snapshot` to see the current screen. Tap the control again only if it still shows the old state.".into(),
                 wrong: false,
             });
         }

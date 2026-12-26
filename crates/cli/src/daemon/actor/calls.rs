@@ -32,7 +32,7 @@ impl Actor {
                     }
                     Err(Error::Interrupted {
                         detail: format!(
-                            "the connection was lost while this file was being copied ({e}). It may or may not be on the device: {look} before repeating it"
+                            "the connection was lost while this file was being copied ({e}). It may or may not be on the device. {look} before repeating it."
                         ),
                     })
                 }
@@ -67,7 +67,7 @@ impl Actor {
             detail: match e {
                 Error::Interrupted { detail } => format!("{detail}. {since}"),
                 _ => format!(
-                    "{since} while this call was being carried out ({e}). What it sent may or may not have landed: {look} before repeating it"
+                    "{since} while this call was being carried out ({e}). What it sent may or may not have landed. {look} before repeating it."
                 ),
             },
         })
@@ -213,7 +213,7 @@ impl Actor {
         match result {
             Err(e) if crate::daemon::dropped(&e) => Err(Error::Interrupted {
                 detail: format!(
-                    "the connection to {} dropped after the guard let an input of this call through ({e}). It may or may not have landed, and nothing of the call is run again. {look} to see.",
+                    "the connection to {} dropped after the guard let an input of this call through ({e}). It may or may not have landed, and nothing of the call is run again. {look} to check.",
                     self.id
                 ),
             }),
@@ -481,7 +481,7 @@ impl Actor {
                 let id = self.device()?.info().id.to_string();
                 if id.starts_with("ios:") {
                     return Err(Error::Refused {
-                        detail: "`replay --heal` is proven on an Android emulator and the iOS Simulator, but not yet on an iPhone or iPad. It does not run there. Replay without --heal.".into(),
+                        detail: "`phonedriver replay --heal` is proven on an Android emulator and the iOS Simulator, but not yet on an iPhone or iPad. It does not run there. Run `phonedriver replay` without `--heal`.".into(),
                     });
                 }
                 let now = self.fresh(s).await?;
