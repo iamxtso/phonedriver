@@ -16530,3 +16530,9 @@ Evidence: `cargo fmt --all -- --check` rc 0; `cargo check --offline -p phonedriv
 Updated `docs/architecture.md` so removed CLI spellings (`snapshot --within`, `snapshot --pixels`, `screenshot --marks/--within/--unlabeled`, `--interactive`, `--max-lines`, `--native`, `--no-settle`, `screenshot -o`) describe the daemon request fields or current `screen capture` command they still name, and noted that the CLI and MCP `layout` do not expose the snapshot filters. Updated the drain/storage/routes sentence to name them as daemon/SDK methods rather than CLI verbs, refreshed the global flags list, and corrected the two source comments in `core/unlabeled.rs` and `daemon/session.rs` that used the removed flag spellings.
 
 Evidence: `cargo fmt --all -- --check` rc 0; `git diff --check` rc 0; `git status --short` only those three files before commit.
+
+## 2026-12-26. Remove stale root config entries and unused demo assets
+
+Removed the `.config/nextest.toml` override for the deleted Compose reader test, removed the `/spikes/*` ignore rules from `.gitignore` (the root `spikes/` directory was already removed), and deleted the unreferenced `.github/assets/demo-poster.png` and `.github/assets/demo-vertical.mp4`; the `reads.figure.cjs` generator and its `reads.capture.json` source remain for regenerating the README figure.
+
+Evidence: `git diff --check` rc 0; `python3 -c "import tomllib; tomllib.load(open('.config/nextest.toml', 'rb'))"` rc 0; `find .github/assets -maxdepth 1 -type f -exec basename {} \; | sort` checked; `git status --short`.
