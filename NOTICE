@@ -1,6 +1,11 @@
 phonedriver
 =========
 
+SKILL.md is adapted from Google LLC's Android CLI skill
+(devtools/android-cli/SKILL.md in Android skills). The commands, examples and
+platform instructions were modified for phonedriver. The original is licensed
+under the Apache License, Version 2.0, reproduced at the end of this file.
+
 The on-device agent in android-agent/ contains source files copied from scrcpy
 (https://github.com/Genymobile/scrcpy, commit ac19d5f), which is licensed under the
 Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0), whose
