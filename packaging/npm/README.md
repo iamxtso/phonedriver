@@ -2,7 +2,7 @@
 
 # phonedriver
 
-**phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones.** It shows the screen layout as JSON and annotated screenshots, and drives Android and iOS devices directly.
+**phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones.** It shows the screen as compact text with refs, JSON layout or annotated screenshots, and drives Android and iOS devices directly.
 
 - **2.7x fewer tokens than mobile-mcp** on nine real phone jobs, with 26 of 27 runs passed.
 - **204x faster than adb** at reading a screen (8.3 ms against 2,047.4 ms).
@@ -40,21 +40,25 @@ Now give your agent a job that only a phone can do:
 
 ## What the model sees
 
-The layout arrives as JSON, and annotated captures number the boxes seen on screen:
+The screen arrives as compact text with refs:
 
 ```console
-$ npx -y phonedriver layout
-[{"window-title":"Settings","package":"com.android.settings","type":"APPLICATION","active":true,...}]
-$ npx -y phonedriver screen capture --annotate
-Screenshot written to screenshot.png
+$ npx -y phonedriver snapshot
+app com.android.settings (Settings)
+@e1 button "Search Settings"
+@e2 group scrollable↓
+  @e3 button "Google" "Services & preferences"
+  ...
 ```
 
-The model taps by text, id or point; phonedriver waits until the screen stops changing and replies with only what changed:
+The model taps by ref, text, id or point; phonedriver waits until the screen stops changing and replies with only what changed:
 
 ```console
 $ npx -y phonedriver tap "Dark theme"
-ok tapped "Dark theme"
+~ @e24 switch "Dark theme" off → on
 ```
+
+`layout` prints the screen tree as machine JSON. `screen capture --annotate` numbers boxes on a PNG when a picture is needed.
 
 ## Benchmarks
 

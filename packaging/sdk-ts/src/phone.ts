@@ -109,11 +109,7 @@ export class Phone extends Verbs {
     }
     if (verb === "layout") {
       const raw = typeof data?.json === "string" ? data.json : "";
-      let text = raw;
-      if (args.pretty) {
-        try { text = JSON.stringify(JSON.parse(raw), null, 2); } catch {}
-      }
-      return new Reply(text, data);
+      return new Reply(raw, data);
     }
     if (verb === "screen") return this.screenReply(args, data);
     switch (SPECS[verb]!.reply) {

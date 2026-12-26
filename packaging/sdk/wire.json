@@ -113,7 +113,7 @@
   {"verb": "batch", "args": [[{"tool": "assert", "that": "perf", "mem_mb": 500}, {"tool": "assert", "that": "storage", "max_added": 10, "no_secrets": true}]], "options": {}, "sends": [["batch", {"steps": [{"kind": "assert", "that": "perf", "mem_mb": 500}, {"kind": "assert", "that": "storage", "max_added": 10, "no_secrets": true}], "device": "fake:1"}]]},
   {"verb": "record", "args": ["start"], "options": {"fps": 60, "ripples": true}, "sends": [["record", {"action": "start", "fps": 60, "ripples": true, "device": "fake:1"}]]},
   {"verb": "env", "args": [], "options": {"action": "set", "values": {"time": "9:41", "battery": "15:unplugged", "wifi": "off"}}, "sends": [["env", {"action": "set", "values": {"time": "9:41", "battery": "15:unplugged", "wifi": "off"}, "device": "fake:1"}]]},
-  {"verb": "layout", "args": [], "options": {"flat": true, "pretty": true}, "sends": [["layout", {"flat": true, "device": "fake:1"}]]},
+  {"verb": "layout", "args": [], "options": {"flat": true}, "sends": [["layout", {"flat": true, "device": "fake:1"}]]},
   {"verb": "screen", "args": [], "options": {"command": "capture", "annotate": true, "output": "screen-out.png"}, "sends": [["screen", {"annotate": true, "device": "fake:1"}]]}
  ]
 }

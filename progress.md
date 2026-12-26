@@ -16804,3 +16804,22 @@ Question: could the header tell the launcher's `MainActivity` from `AppListActiv
 Evidence: stopped the daemon and ran `adb -s trinket-for-arm64.tailb1a95f.ts.net:5555 shell 'uiautomator events'` while switching 桌面 -> 应用中心 -> 桌面. The log held two `TYPE_WINDOW_STATE_CHANGED` lines with `PackageName: com.sgmw.launcher; ClassName: com.sgmw.launcher.AppListActivity; Text: [BTPhone]`, and zero occurrences of `MainActivity`; `dumpsys activity activities` right after showed `topResumedActivity=ActivityRecord{9d6a77c u0 com.sgmw.launcher/.MainActivity}`. The event cache would have stayed on `AppListActivity` after returning to the desktop, and the only alternative is a `dumpsys` read (~70 ms on this device) after page changes.
 
 Decision: keep the package-level header from D1436; no Activity plumbing. The daemon was restarted; the desktop snapshot printed `app com.sgmw.launcher`.
+
+## 2026-12-26. Packaging sync after snapshot default and layout trim
+
+Changed:
+- `packaging/sdk/verbs.json`, `packaging/sdk/wire.json`, `packaging/sdk-ts/src/phone.ts`, `packaging/sdk-py/phonedriver/phone.py`, and regenerated SDK files: removed the stale `layout --pretty` option and local pretty-print branches, matching D1433.
+- `packaging/sdk-ts/README.md`, `packaging/sdk-py/README.md`: removed `pretty` from the layout signature.
+- `packaging/npm/README.md`, `packaging/npm/package.json`, `packaging/plugin/README.md`, and the three plugin manifests: describe `snapshot` compact text first, then layout JSON and annotated screen capture.
+- `docs/reference.md`: removed the stale SDK `pretty` note.
+- `crates/cli/tests/daemon.rs`: restored `the_daemon_takes_every_request_the_sdks_send` so `wire.json` is again checked against the daemon as `packaging/sdk/README.md` and `docs/reference.md` say.
+
+Evidence:
+- `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` passed with no output.
+- JSON parsing of npm, plugin, and SDK spec files passed.
+- `node --test packaging/npm/test/launcher.test.js` -> 4 passed.
+- `node --test packaging/test/live-screen.test.js` -> 1 passed.
+- `npm test` in `packaging/sdk-ts` -> 257 passed.
+- `python3 -m pytest packaging/sdk-py/tests` -> 154 passed.
+- `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all takes_every_request` -> 1 passed.
+- `rg -n 'pretty' packaging docs/reference.md --glob '!**/node_modules/**' --glob '!**/dist/**' --glob '!**/dist-test/**' --glob '!**/__pycache__/**' --glob '!**/.mypy_cache/**' --glob '!**/.pytest_cache/**'` returned no matches.

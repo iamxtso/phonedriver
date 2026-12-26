@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import os
 import subprocess
 from contextlib import contextmanager
@@ -140,11 +139,6 @@ class Phone(Verbs):
         kind = SPECS[verb]["reply"]
         if verb == "layout":
             raw = data.get("json", "") if isinstance(data, dict) else ""
-            if args.get("pretty"):
-                try:
-                    raw = json.dumps(json.loads(raw), indent=2, ensure_ascii=False)
-                except ValueError:
-                    pass
             return Reply(str(raw), data)
         if verb == "screen":
             return self._screen(args, data)

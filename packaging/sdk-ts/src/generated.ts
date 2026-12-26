@@ -451,8 +451,6 @@ export interface LayoutOptions {
   full?: boolean;
   /** Do not wait for Android's UI to be idle before reading. */
   noIdle?: boolean;
-  /** Pretty-print the returned JSON. */
-  pretty?: boolean;
 }
 
 export interface ScreenOptions {
@@ -1107,8 +1105,7 @@ export const SPECS: Readonly<Record<string, VerbSpec>> = {
     "takes": [
       "flat",
       "full",
-      "no_idle",
-      "pretty"
+      "no_idle"
     ]
   },
   "screen": {

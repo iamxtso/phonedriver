@@ -1494,11 +1494,6 @@
      "name": "no_idle",
      "type": "bool",
      "doc": "Do not wait for Android's UI to be idle before reading."
-    },
-    {
-     "name": "pretty",
-     "type": "bool",
-     "doc": "Pretty-print the returned JSON."
     }
    ],
    "reply": "text"

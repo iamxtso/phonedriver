@@ -597,8 +597,7 @@ SPECS: Dict[str, Dict[str, Any]] = {
     "takes": [
       "flat",
       "full",
-      "no_idle",
-      "pretty"
+      "no_idle"
     ]
   },
   "screen": {
@@ -831,9 +830,9 @@ class Verbs:
         """Standing orders for the session: set, clear or list them."""
         return self._run("expect", {}, {"set": set, "clear": clear})  # type: ignore[no-any-return]
 
-    def layout(self, *, flat: Optional[bool] = None, full: Optional[bool] = None, no_idle: Optional[bool] = None, pretty: Optional[bool] = None) -> Reply:
+    def layout(self, *, flat: Optional[bool] = None, full: Optional[bool] = None, no_idle: Optional[bool] = None) -> Reply:
         """Return the layout tree of the screen as JSON text in the Android CLI shape."""
-        return self._run("layout", {}, {"flat": flat, "full": full, "no_idle": no_idle, "pretty": pretty})  # type: ignore[no-any-return]
+        return self._run("layout", {}, {"flat": flat, "full": full, "no_idle": no_idle})  # type: ignore[no-any-return]
 
     def screen(self, *, command: Optional[Literal["capture", "resolve"]] = None, annotate: Optional[bool] = None, output: Optional[str] = None, edge_thresh_weak: Optional[float] = None, edge_thresh_strong: Optional[float] = None, min_area: Optional[float] = None, min_rect: Optional[float] = None, min_round: Optional[float] = None, min_nested_area: Optional[float] = None, distance: Optional[Literal["MIN_EUCLIDEAN", "MIN_ANISOTROPIC"]] = None, features: Optional[Literal["GREEDY", "FH"]] = None, threshold: Optional[float] = None, debug: Optional[bool] = None, screenshot: Optional[str] = None, string: Optional[str] = None) -> Screenshot:
         """Capture the screen, or resolve #N labels in an annotated screenshot."""
@@ -1044,9 +1043,9 @@ class AsyncVerbs:
         """Standing orders for the session: set, clear or list them."""
         return await self._run("expect", {}, {"set": set, "clear": clear})  # type: ignore[no-any-return]
 
-    async def layout(self, *, flat: Optional[bool] = None, full: Optional[bool] = None, no_idle: Optional[bool] = None, pretty: Optional[bool] = None) -> Reply:
+    async def layout(self, *, flat: Optional[bool] = None, full: Optional[bool] = None, no_idle: Optional[bool] = None) -> Reply:
         """Return the layout tree of the screen as JSON text in the Android CLI shape."""
-        return await self._run("layout", {}, {"flat": flat, "full": full, "no_idle": no_idle, "pretty": pretty})  # type: ignore[no-any-return]
+        return await self._run("layout", {}, {"flat": flat, "full": full, "no_idle": no_idle})  # type: ignore[no-any-return]
 
     async def screen(self, *, command: Optional[Literal["capture", "resolve"]] = None, annotate: Optional[bool] = None, output: Optional[str] = None, edge_thresh_weak: Optional[float] = None, edge_thresh_strong: Optional[float] = None, min_area: Optional[float] = None, min_rect: Optional[float] = None, min_round: Optional[float] = None, min_nested_area: Optional[float] = None, distance: Optional[Literal["MIN_EUCLIDEAN", "MIN_ANISOTROPIC"]] = None, features: Optional[Literal["GREEDY", "FH"]] = None, threshold: Optional[float] = None, debug: Optional[bool] = None, screenshot: Optional[str] = None, string: Optional[str] = None) -> Screenshot:
         """Capture the screen, or resolve #N labels in an annotated screenshot."""

@@ -1342,3 +1342,33 @@ async fn a_closed_mcp_connection_drops_its_sessions_state_and_a_closed_cli_conne
         assert_eq!(traces, if kept { 1 } else { 2 }, "{client}");
     }
 }
+
+/// Both SDKs are held to `packaging/sdk/wire.json` by their own tests; this holds the daemon to it. A call may fail
+/// on the fake phone, but never because the method or a parameter is not one the daemon takes.
+#[tokio::test(start_paused = true)]
+async fn the_daemon_takes_every_request_the_sdks_send() {
+    let spec: Value =
+        serde_json::from_str(include_str!("../../../packaging/sdk/wire.json")).unwrap();
+    let (source, _fake) = FakeSource::with(vec![receipt("€24.99")]);
+    let (d, _home) = daemon(source);
+    ok(&d, "sdk", "snapshot", json!({"elements": true})).await;
+    let cwd = std::env::current_dir().unwrap();
+    let cwd = cwd.to_str().unwrap();
+    let mut refused = Vec::new();
+    for case in spec["cases"].as_array().unwrap() {
+        for send in case["sends"].as_array().unwrap() {
+            let method = send[0].as_str().unwrap();
+            let params: Value = serde_json::from_str(&send[1].to_string().replace(
+                "$CWD",
+                &serde_json::to_string(cwd).unwrap().replace('"', ""),
+            ))
+            .unwrap();
+            if let Err(e) = d.call("sdk", method, params.clone()).await
+                && matches!(e.code, -32601 | -32602)
+            {
+                refused.push(format!("{method} {params}: {}", e.message));
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
