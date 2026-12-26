@@ -13869,3 +13869,9 @@ On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.
 **Choice.** Delete `android-agent/src/dev/phonedriver/agent/ComposeReader.java` and `android-agent/jvmti/compose.c`. Remove the NDK detection, Compose reader build warning, four-ABI JVMTI compilation and jar packaging from `android-agent/build.sh`; the agent jar now needs only build-tools, the Android platform and JDK. Update CI's agent-jar cache key and check so it no longer expects a `jvmti/` tree and only checks `classes.dex`.
 
 **Why.** D1429 removed `launch --source` and D1430 removed the Rust Compose reader, so nothing loaded the agent reader or its native library. The remaining files were compiled and packaged into every agent jar with no caller. `Accessibility.java`'s Compose view tracking stays because layout reading still uses it.
+
+## D1432. The Android agent build finds the SDK where Android Studio installs it and notes a build-tools fallback (2026-12-26)
+
+**Choice.** `android-agent/build.sh` resolves the SDK from `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then the standard Android Studio folder (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux, `%LOCALAPPDATA%\Android\Sdk` on Windows), then `/opt/homebrew/share/android-commandlinetools` on macOS, matching `crates/android/src/avd.rs` apart from the Homebrew fold. Without `ANDROID_BUILD_TOOLS`, missing build-tools 37.0.0 falls back to the highest installed version with a stderr note; an explicit `ANDROID_BUILD_TOOLS` is never replaced. `docs/reference.md` states the same order.
+
+**Why.** The old script looked only at the Homebrew path and failed on a Mac with Android Studio's SDK installed. A silent fallback would hide a different compiler version from CI, so the fallback is announced and an explicit version is pinned.

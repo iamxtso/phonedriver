@@ -102,7 +102,7 @@ To build from source instead, use Rust 1.99 or later.
 cargo build --release
 ```
 
-The build packs the Android agent, so it needs the Android SDK with build-tools **37.0.0** and platform **android-37.0** (`ANDROID_HOME`, falling back to `ANDROID_SDK_ROOT`, then `/opt/homebrew/share/android-commandlinetools`), `d8` and JDK 17. Override the versions with `ANDROID_BUILD_TOOLS` and `ANDROID_PLATFORM`. If anything is missing the build says exactly what and how to get it. To skip that step, set `PHONEDRIVER_AGENT_JAR` to a built `phonedriver-agent.jar` (`bash android-agent/build.sh` makes one; none is published yet).
+The build packs the Android agent, so it needs the Android SDK with build-tools **37.0.0** and platform **android-37.0**, `d8` and JDK 17. The SDK is found from `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then the standard Android Studio folder (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux, `%LOCALAPPDATA%\Android\Sdk` on Windows), then `/opt/homebrew/share/android-commandlinetools` on macOS. Override the versions with `ANDROID_BUILD_TOOLS` and `ANDROID_PLATFORM`; when `ANDROID_BUILD_TOOLS` is unset and 37.0.0 is not installed, the build uses the highest installed build-tools and prints a note. If anything is missing the build says exactly what and how to get it. To skip that step, set `PHONEDRIVER_AGENT_JAR` to a built `phonedriver-agent.jar` (`bash android-agent/build.sh` makes one; none is published yet).
 
 **iOS only, no Android toolchain:**
 

@@ -2,8 +2,32 @@
 set -euo pipefail
 case ${BASH_SOURCE[0]} in */*) cd "${BASH_SOURCE[0]%/*}" ;; esac
 DEFAULT_SDK=/opt/homebrew/share/android-commandlinetools
-SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$DEFAULT_SDK}}
-BT_VERSION=${ANDROID_BUILD_TOOLS:-37.0.0}
+case $(uname -s) in
+  Darwin) STUDIO_SDK="$HOME/Library/Android/sdk" ;;
+  MINGW*|MSYS*|CYGWIN*) STUDIO_SDK="${LOCALAPPDATA:-$HOME/AppData/Local}/Android/Sdk" ;;
+  *) STUDIO_SDK="$HOME/Android/Sdk" ;;
+esac
+if [ -n "${ANDROID_HOME:-}" ]; then
+  SDK=$ANDROID_HOME
+elif [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+  SDK=$ANDROID_SDK_ROOT
+elif [ -d "$STUDIO_SDK" ]; then
+  SDK=$STUDIO_SDK
+else
+  SDK=$DEFAULT_SDK
+fi
+if [ -n "${ANDROID_BUILD_TOOLS:-}" ]; then
+  BT_VERSION=$ANDROID_BUILD_TOOLS
+else
+  BT_VERSION=37.0.0
+  if [ ! -d "$SDK/build-tools/$BT_VERSION" ] && [ -d "$SDK/build-tools" ]; then
+    latest=$(ls "$SDK/build-tools" 2>/dev/null | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+    if [ -n "$latest" ]; then
+      echo "note: build-tools $BT_VERSION not found under $SDK; using $latest" >&2
+      BT_VERSION=$latest
+    fi
+  fi
+fi
 PLATFORM_NAME=${ANDROID_PLATFORM:-android-37.0}
 BT=$SDK/build-tools/$BT_VERSION
 PLATFORM=$SDK/platforms/$PLATFORM_NAME
@@ -35,8 +59,10 @@ if [ ${#problems[@]} -gt 0 ]; then
     printf '  %s\n' "${problems[@]}"
     if [ -n "${ANDROID_HOME:-}" ]; then
       echo "ANDROID_HOME=$ANDROID_HOME."
+    elif [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+      echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT."
     else
-      echo "ANDROID_HOME is unset, so the SDK defaults to ${ANDROID_SDK_ROOT:-$DEFAULT_SDK}."
+      echo "ANDROID_HOME is unset; looked in $STUDIO_SDK and $DEFAULT_SDK (using $SDK)."
     fi
     echo "Do one of these:"
     echo "  install the tools:   sdkmanager \"build-tools;$BT_VERSION\" \"platforms;$PLATFORM_NAME\" (and JDK 17)"
