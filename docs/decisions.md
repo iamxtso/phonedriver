@@ -13863,3 +13863,9 @@ On ace, peak RSS during one capture is 56.8 MB and during one debug annotate 91.
 **Choice.** Delete `phonedriver-android::compose` and its reader, parsing and matching helpers. Remove `COMPOSE_LINES`, `DeviceScreen::compose_changes` and every implementation, forwarder and fake, and the Compose-only `Sight`/`Made` fields and branches (`Sight::drawn`, `Made::{boxed,inner,unsure,repeats}`, box-overlap matching, `calls_on`, `Unplaced::Unsure`, and `core::fix::compose_name`). Android keeps APK layout reading and Compose detection so a Compose app keeps the closing note that Compose source lines are not in this release. `where` and `snapshot source` keep working for Android layout lines, Flutter and React Native.
 
 **Why.** D1429 removed `launch --source` and D910 had already turned Compose source lines off in 0.2.0, so `COMPOSE_LINES` was false and none of this path could run. The `android-agent` ComposeReader and JVMTI sources and their build packaging are left untouched for a follow-up.
+
+## D1431. The orphaned Android agent Compose reader files are removed (2026-12-26, amends D1430)
+
+**Choice.** Delete `android-agent/src/dev/phonedriver/agent/ComposeReader.java` and `android-agent/jvmti/compose.c`. Remove the NDK detection, Compose reader build warning, four-ABI JVMTI compilation and jar packaging from `android-agent/build.sh`; the agent jar now needs only build-tools, the Android platform and JDK. Update CI's agent-jar cache key and check so it no longer expects a `jvmti/` tree and only checks `classes.dex`.
+
+**Why.** D1429 removed `launch --source` and D1430 removed the Rust Compose reader, so nothing loaded the agent reader or its native library. The remaining files were compiled and packaged into every agent jar with no caller. `Accessibility.java`'s Compose view tracking stays because layout reading still uses it.
