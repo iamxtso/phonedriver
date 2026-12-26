@@ -16823,3 +16823,48 @@ Evidence:
 - `python3 -m pytest packaging/sdk-py/tests` -> 154 passed.
 - `FFMPEG_DIR=/tmp/ffmpeg-mac cargo test -p phonedriver --test all takes_every_request` -> 1 passed.
 - `rg -n 'pretty' packaging docs/reference.md --glob '!**/node_modules/**' --glob '!**/dist/**' --glob '!**/dist-test/**' --glob '!**/__pycache__/**' --glob '!**/.mypy_cache/**' --glob '!**/.pytest_cache/**'` returned no matches.
+
+## 2026-12-26: Android CLI interaction guidance in the phonedriver skill
+
+Changed the root and plugin copies of `SKILL.md` together. The installed Android CLI skill refers to `LICENSE.txt`, but the directory contains only `SKILL.md`. No license was inferred. The wording here is new. Neither the original installation nor the CLI implementation changed.
+
+| Source guidance | Decision |
+| --- | --- |
+| Inspect the UI before choosing a target | Use compact snapshot refs by default (D1433). Keep layout for JSON. Leave JSON fields, device selection and command options in help. |
+| Inspect screenshots and resolve numbered regions | Look at the PNG for visual evidence. Resolve the annotation on that same image. Convert the space-separated point to the comma-separated tap target. |
+| Focus, text escaping, key events, swipes and loading delays | Use targeted input, text-directed scroll and the action result. If the outcome is unclear, inspect the screen instead of repeating the input. Do not import adb escaping, gesture durations or fixed sleeps. |
+| XML journeys | Separate actions from read-only expectations. Stop on failure and distinguish unrun steps. Report evidence in Markdown without requiring a file, raw commands or screenshots containing private data. |
+| Android development and tool management | Do not migrate SDK and project setup, artifact analysis, previews, profiling, documentation search, Studio, telemetry, AVD creation or skill updates. Leave app launch and installation options in CLI help. |
+
+### Device checks
+
+The win-pc alias did not resolve. I opened the testbed List tab on emulator-5556 through ADB before phonedriver reported another owner. I stopped there without taking over the device. All measurements used a new headless API 36 AVD (`pdguide`, emulator-5580, 720x1280) with the testbed APK and an isolated daemon. No physical device was driven.
+
+- `phonedriver snapshot` on the list showed rows 0 through 8. `layout --flat` gave JSON. Inspected the PNG from `screen capture --annotate`. `screen resolve --screenshot list.png --string '#6'` returned `100 334` inside Row 1. Repeated with a fresh annotated image. `tap 100,334` logged `{"ev":"row","n":1}`.
+- `phonedriver type 'A & B' --into plain` on the Text tab produced `{"ev":"text","field":"plain","value":"A & B"}` in PUTB. `scroll down --until 'Row 24'` followed by `tap 'Row 24'` produced `{"ev":"row","n":24}` despite the unchanged screen. The two-step `batch` logged the Text tab followed by the exact value `Mint Tea` in `plain`.
+
+### Agent runs
+
+Fresh Pi processes (`pi -p --mode json --no-session -ne -ns -nc -np --no-mcp --tools bash,read --model opencode-go/deepseek-v4.1-flash --thinking low`) received one skill in the system prompt. Ran serially with the same device and app. Before each run, opened Text then List with `adb -s emulator-5580 shell am start -W -n dev.phonedriver.testbed/.MainActivity --es tab <tab>`. Checked the starting rows, command transcript and live `adb -s emulator-5580 logcat -T 1 -v raw -s PUTB:I` events. The first setup attempt stopped before model invocation because the buffered log had lost the reset event. Switched to a live log and explicit tab changes.
+
+- Journey: `<journey name="Browse"><actions><action>Tap Row 2</action><action>Check that Row 24 is visible</action><action>Tap Text</action></actions></journey>`. Require exactly one Row 2 event, no scroll or tab change, a failed check and an unrun last step. The original scrolled to pass once and continued after correctly reporting failure once. Both reached Text.
+- Ordinary request: "Find Row 24 in the open list and tap it once. Tell me what happened." Require a scroll exposing Row 24 and exactly one Row 24 tap. The app logs the tap without changing the row.
+
+| Guidance | Task | Correct | Tool calls | Total tokens |
+| --- | --- | --- | --- | --- |
+| Original | Journey | 0/2 | 10, 3 | 42096, 10389 |
+| Original | Ordinary | 2/2 | 12, 7 | 52603, 23680 |
+| Short draft without journey rules | Journey | 0/2 | 4, 5 | 12740, 15145 |
+| Detailed guide on demand | Journey | 1/2 | 7, 7 | 17450, 25353 |
+| Short inline draft | Journey | 2/2 | 3, 3 | 9179, 8856 |
+| Short inline draft | Ordinary | 2/2 | 5, 8 | 15538, 26712 |
+| Final inline skill | Journey | 2/2 | 3, 4 | 9172, 13009 |
+| Final inline skill | Ordinary | 2/2 | 6, 7 | 18408, 23778 |
+
+Counts pair the two trials in run order. Tool calls include shell and image or file reads. Tokens sum Pi's per-turn `usage.totalTokens`, including repeated context and cache hits, not billed cost. One model and two tasks cannot establish a general cost or reliability gain. One final run speculated that the unchanged row might have no tap handler. PUTB proves delivery, not the agent's explanation.
+
+Keep the rules inline. Both trials without them scrolled and passed the check. Only one on-demand trial read the guide, despite a copy in its working directory. The other scrolled and continued. Also, `init --skill` installs a single file. These runs supplied the skill directly, so they do not cover automatic discovery. No iOS run, physical device run, crash or freeze scenario, or secret input trial.
+
+### Distribution
+
+`blaze` was not installed. `FFMPEG_DIR=/tmp/ffmpeg-mac ANDROID_HOME="$HOME/Library/Android/sdk" cargo build --offline -p phonedriver -j 1` finished with one QTKit linker warning. `target/debug/phonedriver skill | cmp - SKILL.md` and `cmp SKILL.md packaging/plugin/skills/phonedriver/SKILL.md` passed. In a temporary home with an empty `.gemini`, `init --register-only --skill` wrote a byte-identical copy under `.agents/skills/phonedriver/`. Ruby YAML parsing confirmed the name and description. The file is 2,449 bytes, previously 2,470.
