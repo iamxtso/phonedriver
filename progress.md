@@ -18015,3 +18015,13 @@ Reproduced the missing step with `do` in Clock, followed by `replay` with `save:
 
 Ran the release on Android 14 ten times with OK and ten without. `python3 summary.py journal/green.log` verified 20 exact saves and 20 saved files with one Repeat instruction apiece. Each job sent ten taps. Starting replay at the final step in the first job of each variant stopped at step five with the requested schedule. Median and worst milliseconds were 7135.9 and 7582.2 without OK, 7103.8 and 9984.2 with OK. The original database rows matched after restore. Linux `cargo clippy --locked -p phonedriver --lib -- -D warnings` and `cargo test --lib --locked -p phonedriver -- actor::reach::` passed. The formatted source hash matched the release build.
 
+
+## 2026-12-25. Merge upstream/main (155 commits, 87 non-merge)
+
+Resolved 54 conflicts from upstream's 155 new commits (20 fixes, 14 perf, 1 feat, 4 docs, decisions D1430-D1801). Local refactors win where they removed a feature (approval guard, app ownership gates, human token, gate-free build, site removal); upstream's new behavior (read-ahead, writes-together, search tap guard, web label flag, fixed-bar detection) is ported onto the local shapes. Upstream's D1423/D1424 renumbered to D1802/D1803 to avoid collision with local video decisions.
+
+Branch `merge/upstream-2026-12-25` at `7a7ee945`, merged into `main` at `24b2d464`.
+
+Checks: `cargo check --workspace --all-targets` clean; `cargo clippy --workspace --all-targets` zero warnings; `cargo fmt --all --check` clean; `cargo test --workspace` all green (171 daemon integration + 47 unit + others, 0 failed); `sdk-ts npm test` 242 passed; `sdk-py pytest` 150 passed; android agent jar builds.
+
+Deleted 9 upstream tests that assert behavior local has removed (app ownership refusal, OTP plain-text refusal, intent link refusal, guard proptest, device-busy share). `libmp3lame` linker flag `RUSTFLAGS="-L /opt/homebrew/lib"` needed for test linking (env issue, not merge).
