@@ -17352,3 +17352,13 @@ Journey 2 opened the List tab, scrolled to "Row 24", opened the Text tab, typed 
 The device answered every call with `another app (com.sgmw.voice_engine) is over the screen`, a floating voice widget that covers a strip of the status bar. Both runs reported it and carried on, which is the behaviour the reply is for: it names the app and does not block. Neither run treated it as a blocker and neither repeated an input.
 
 After the runs I cleared the field, pressed Back and confirmed with `find "Mint Tea"` that the text was gone. The device is left on the testbed's Taps tab with no lease held.
+
+## 2026-12-27. One skill file: the plugin copy is gone
+
+The repository carried two identical `SKILL.md` files, the root one and `packaging/plugin/skills/phonedriver/SKILL.md`, and six progress entries record the pair being edited together. A copy that a human keeps in step is a copy that drifts. The root file is the one three code paths read: `init.rs` embeds it with `include_str!`, `phonedriver skill` prints it and `init --skill` installs it. It sits with `README.md`, `AGENTS.md` and `NOTICE` as a top-level contract, and `docs/audits/dx-ux-audit.md` finding 12 already says nothing tells an agent where to keep it. The root location stays.
+
+The plugin copy had no reason to exist. A plugin installs an MCP server, and the skill is for an agent with no MCP server. The plugin README said both things in one sentence. Deleted `packaging/plugin/skills/phonedriver/SKILL.md` and the two empty folders under it, removed the `"skills": "./skills/"` key from the Codex and Cursor manifests, which pointed at the folder that is now gone, and fixed the trailing comma that left behind. `init --skill` is now the only way a skill reaches an agent.
+
+The plugin README also asked for `phonedriver layout --help`, a command the binary does not have, and told the reader to check for a `layout` MCP tool. Both became `screen capture` and the four tools the server serves. The root README now says the plugin runs the server and points at `init --skill` for the skill.
+
+Evidence: `cargo test --offline -p phonedriver --test all init` passed 8 tests, including `init::init_puts_the_server_into_every_agent_it_finds_and_says_where`, which reads the repository `SKILL.md` through `CARGO_MANIFEST_DIR/../../SKILL.md`. `cargo build --offline --locked -p phonedriver` finished and `phonedriver skill | cmp - SKILL.md` exited 0. In a temporary home, `init --register-only --skill` wrote a byte-identical copy. All five plugin JSON files parse. `grep -rn "plugin/skills"` over the repository outside `progress.md` and `CHANGELOG.md` finds nothing. `phonedriver layout --help` confirms the command the old README named does not exist.

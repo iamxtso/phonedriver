@@ -15,6 +15,5 @@
     "ui-testing",
     "mcp"
   ],
-  "logo": "assets/icon.png",
-  "skills": "./skills/"
+  "logo": "assets/icon.png"
 }

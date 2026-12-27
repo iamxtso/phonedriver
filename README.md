@@ -75,7 +75,7 @@ The first run downloads one binary for your machine (macOS, Linux or Windows) an
 
 ### Plugins
 
-The [plugin](packaging/plugin/README.md) includes the [skill](SKILL.md) and runs `phonedriver mcp` from the agent's `PATH`. Install a compatible local binary first. Check `phonedriver snapshot --help` and `phonedriver screen resolve --help` in the environment that starts your agent. The npm build labeled 0.2.1 may not have these commands. The plugin does not download a binary.
+The [plugin](packaging/plugin/README.md) runs `phonedriver mcp` from the agent's `PATH`. Install a compatible local binary first. Check `phonedriver snapshot --help` and `phonedriver screen resolve --help` in the environment that starts your agent. The npm build labeled 0.2.1 may not have these commands. The plugin does not download a binary. Run `phonedriver init --skill` to put the [skill](SKILL.md) where each agent reads a person's own skills from.
 
 Use the plugin or a manual MCP registration, not both. If you previously added the server, remove the duplicate registration from your client before loading the plugin.
 

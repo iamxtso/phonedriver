@@ -16,7 +16,6 @@
     "ui-testing",
     "mcp"
   ],
-  "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "phonedriver",
