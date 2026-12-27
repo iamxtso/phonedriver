@@ -103,7 +103,7 @@ async function ensureBinary({ env = process.env, platform = process.platform, ar
   } catch (err) {
     throw new Error(
       `download failed: ${failure(err)}.${proxyNote(env)} Check your connection, or install another way: ` +
-        "https://github.com/hridaya423/phonedriver/blob/main/docs/reference.md#install",
+        "https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md#install",
     );
   }
 

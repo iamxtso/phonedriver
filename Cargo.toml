@@ -7,7 +7,6 @@ version = "0.3.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/iamxtso/phonedriver"
-homepage = "https://phonedriver.dev"
 description = "phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code see and control Android and iOS phones."
 
 [workspace.lints.rust]

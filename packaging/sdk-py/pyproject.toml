@@ -21,8 +21,7 @@ dependencies = []
 test = ["pytest>=7", "mypy>=1.10"]
 
 [project.urls]
-Homepage = "https://phonedriver.dev"
-Repository = "https://github.com/hridaya423/phonedriver"
+Repository = "https://github.com/iamxtso/phonedriver"
 
 [project.entry-points.pytest11]
 phonedriver = "phonedriver.pytest_plugin"

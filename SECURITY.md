@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Report it in private through GitHub: open the [Security tab](https://github.com/hridaya423/phonedriver/security/advisories/new) of this repository and choose "Report a vulnerability". Do not open a public issue for it.
+Report it in private through GitHub: open the [Security tab](https://github.com/iamxtso/phonedriver/security/advisories/new) of this repository and choose "Report a vulnerability". Do not open a public issue for it.
 
 Say what you did, what happened, and which version (`phonedriver --version`), operating system and device you used.
 

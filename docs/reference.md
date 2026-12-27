@@ -100,15 +100,12 @@ The installers below put a permanent `phonedriver` on your `PATH` instead.
 
 ```sh
 # macOS and Linux
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/hridaya423/phonedriver/releases/latest/download/phonedriver-installer.sh | sh
-
-# Homebrew (macOS and Linux)
-brew install hridaya423/tap/phonedriver
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/iamxtso/phonedriver/releases/latest/download/phonedriver-installer.sh | sh
 ```
 
 ```powershell
 # Windows
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/hridaya423/phonedriver/releases/latest/download/phonedriver-installer.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/iamxtso/phonedriver/releases/latest/download/phonedriver-installer.ps1 | iex"
 ```
 
 The shell and PowerShell installers put `phonedriver` in `$CARGO_HOME/bin` (`~/.cargo/bin`) and add it to your `PATH`. The iOS Simulator runner needs no download: its sources are inside the binary, and the first command that needs it builds it on your Mac with Xcode.
@@ -199,7 +196,7 @@ $ phonedriver checkpoint rm signed-in
 
 ### iPhone or iPad
 
-A physical iOS device needs the runner signed with your Apple developer team (a free Apple ID is meant to work, not run here, see [#69](https://github.com/hridaya423/phonedriver/issues/69); its signature lasts 7 days, and the next command after that signs the runner again by itself). Plug the device in, unlock it, then:
+A physical iOS device needs the runner signed with your Apple developer team (a free Apple ID is meant to work, not run here, see [upstream #69](https://github.com/hridaya423/phonedriver/issues/69); its signature lasts 7 days, and the next command after that signs the runner again by itself). Plug the device in, unlock it, then:
 
 ```sh
 phonedriver ios setup                  # signing team, pairing, Developer Mode, developer disk image, then the runner
@@ -1490,30 +1487,6 @@ Each touch prints as the step it became, as it happens, so a wrong reading shows
 `--app` opens the app on its first screen before watching and makes that `launch` the first step, so the file replays from anywhere; without it the file starts where the person did. `teach` ends with Enter, with `phonedriver teach --stop` from another shell, or after 10 minutes with no touch; Ctrl-C ends it and keeps nothing. While it watches, no agent can drive the phone. The file is an ordinary steps file, ending with the landmark of the screen it ended on, and a name with no extension gets `.steps` (`replay internet` reads `internet.steps`). Decision D229.
 
 On Android the touches are read from the device's own touchscreen (`getevent`, as the shell user), so they are a finger on the glass (run on one phone, an Honor X8, with a swipe and taps), or on an emulator the mouse in its window. `adb shell input tap` and phonedriver's own taps never reach that stream and are not taught. A control with no label of its own is kept by its app-given id and shown by the label across its row (`tap switch "Use Wi‑Fi"`). Touches are read with the screen upright; a touch while it is turned is printed as unmapped. Decision D230. Both of the kernel's multi-touch protocols are read; a single-touch screen is refused before watching starts, and a screen whose events give no touch for 3 s gets one line saying so, not silence (D256).
-
-#### Replaying runs in GitHub Actions
-
-The repository is also a GitHub Action. It starts an Android emulator on a Linux runner or an iOS Simulator on a macOS runner, installs your app, replays each steps file, and fails the job at the first run that stops. Each run's reply goes in the job summary, and the reply, the screen and the app's logs of a run that stopped go in an artifact (on Linux also `adb devices -l` and the end of the adb server's log), with a video of every run when `record` is `true`:
-
-```yaml
-jobs:
-  replay:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: ./gradlew assembleDebug
-      - uses: hridaya423/phonedriver@v0.2.0
-        with:
-          app: app/build/outputs/apk/debug/app-debug.apk
-          runs: e2e/*.steps
-          record: true
-```
-
-Inputs: `runs` (paths or globs, one a line), `platform` (`android` or `ios`), `app`, `api-level` (default 35), `device` (a Simulator name; default the first iPhone), `record`, `vars`, `screens` (a folder with a subfolder of kept screens for each run, under the run's name; a run with no subfolder keeps its screens in the artifact under `screens/`), `version` (default `latest`), `binary` (a phonedriver already on the runner) and `artifact` (the artifact's name). Outputs: `passed` and `failed`. Write the steps files with `phonedriver save` after a session on your own machine. A step that typed a secret names an environment variable (`PHONEDRIVER_SECRET_1`); give it to the Action step with `env:`, for example `PHONEDRIVER_SECRET_1: ${{ secrets.APP_PASSWORD }}`, and the replay types it. `vars` fills `{{name}}` in the files, one `name=value` a line; `{{run}}` needs no input.
-
-**Which runs.** Each line of `runs` is one path or glob, spaces and all; `**` crosses folders on every runner. The lines are taken in order and a line's matches by their paths, character by character, so capitals come first. A file listed or matched twice runs once, and a path with no wildcard that is no file still counts as a run, which stops.
-
-**A run's name** is its steps file's name without `.steps`; its reply, screen, video and screens in the artifact are called that. Where two files share a name, in upper and lower case too, they are numbered (`pay-1`, `pay-2`, in the order of their paths), the characters an artifact refuses (`" * : < > ? |`) become `-`, and a name ending `.logs` or `.adb` has `-` for that dot. A kept screens folder is looked for under the run's name and then, where no other file has the file's name, under that. The runner needs `python3`, which GitHub's runners have (D708).
 
 ### Fingerprint and Face ID on an emulator or Simulator
 

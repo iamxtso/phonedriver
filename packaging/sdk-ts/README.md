@@ -1,6 +1,6 @@
 # phonedriver-sdk (TypeScript)
 
-Write a mobile test in TypeScript. It drives a real device or an emulator through [phonedriver](https://phonedriver.dev) with no model in the loop: each call goes straight to the phonedriver daemon, each result is typed, each refusal is an error class with its hint and the screen it happened on.
+Write a mobile test in TypeScript. It drives a real device or an emulator through [phonedriver](https://github.com/iamxtso/phonedriver) with no model in the loop: each call goes straight to the phonedriver daemon, each result is typed, each refusal is an error class with its hint and the screen it happened on.
 
 ```ts
 import { connect } from "phonedriver-sdk";

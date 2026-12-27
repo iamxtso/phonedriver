@@ -1,4 +1,4 @@
-<p align="center"><img alt="phonedriver: let your AI agent use a phone. Android and iOS, CLI and MCP." src="https://raw.githubusercontent.com/hridaya423/phonedriver/main/.github/assets/social-preview.png" width="100%"></p>
+<p align="center"><img alt="phonedriver: let your AI agent use a phone. Android and iOS, CLI and MCP." src="https://raw.githubusercontent.com/iamxtso/phonedriver/main/.github/assets/social-preview.png" width="100%"></p>
 
 # phonedriver
 
@@ -8,9 +8,9 @@
 - **204x faster than adb** at reading a screen (8.3 ms against 2,047.4 ms).
 - **No telemetry.** No app to install on an Android phone.
 
-[Website](https://phonedriver.dev) · [Docs](https://phonedriver.dev/docs/) · [Benchmarks](https://phonedriver.dev/benchmarks/) · [GitHub](https://github.com/hridaya423/phonedriver)
+[Docs](https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md) · [Benchmarks](https://github.com/iamxtso/phonedriver/tree/main/docs/bench) · [GitHub](https://github.com/iamxtso/phonedriver)
 
-<p align="center"><img alt="Claude Code drives an Android phone through phonedriver on the real dominos.co.uk website, fills the basket and the checkout, and taps Buy with GPay. phonedriver drives the phone through the checkout." src="https://raw.githubusercontent.com/hridaya423/phonedriver/main/.github/assets/demo.gif" width="100%"></p>
+<p align="center"><img alt="Claude Code drives an Android phone through phonedriver on the real dominos.co.uk website, fills the basket and the checkout, and taps Buy with GPay. phonedriver drives the phone through the checkout." src="https://raw.githubusercontent.com/iamxtso/phonedriver/main/.github/assets/demo.gif" width="100%"></p>
 
 ## Install
 
@@ -83,7 +83,7 @@ Speed against plain adb, median of 50 runs on an Android 17 emulator, phonedrive
 
 Where the interval on a ratio is wide, the number is its lower bound: at the medians the list read is 247x, Settings 73x and the screenshot 44x.
 
-Method, raw samples and every run: [phonedriver.dev/benchmarks](https://phonedriver.dev/benchmarks/). Comparisons: [vs mobile-mcp](https://phonedriver.dev/compare/mobile-mcp/), [vs phone-harness](https://phonedriver.dev/compare/phone-harness/), [vs adb](https://phonedriver.dev/compare/adb/).
+Method, raw samples and every run: [docs/bench/jobs.md](https://github.com/iamxtso/phonedriver/blob/main/docs/bench/jobs.md) and [docs/bench/speed.md](https://github.com/iamxtso/phonedriver/blob/main/docs/bench/speed.md).
 
 ## Works with
 
@@ -93,7 +93,7 @@ Method, raw samples and every run: [phonedriver.dev/benchmarks](https://phonedri
 | Android phone or tablet | adb and USB debugging |
 | iOS Simulator | a Mac with Xcode |
 | iPhone or iPad from a Mac | Xcode and an Apple Development certificate |
-| iPhone or iPad from Windows, no Mac | Apple Devices, Sideloadly and a free Apple ID ([steps](https://phonedriver.dev/docs/iphone-from-windows/)) |
+| iPhone or iPad from Windows, no Mac | Apple Devices, Sideloadly and a free Apple ID ([steps](https://github.com/iamxtso/phonedriver#iphone-from-windows)) |
 
 Clients: Claude Code, Codex, Cursor, VS Code and any MCP client that starts a stdio server. An agent with only a shell can run the same commands as a CLI.
 
@@ -109,12 +109,12 @@ The MCP server exposes four tools: `snapshot` for the screen as compact text wit
 
 ## About this package
 
-This package is a launcher. On first run it downloads the `phonedriver` binary for your platform from [GitHub Releases](https://github.com/hridaya423/phonedriver/releases), checks its SHA-256 against the `.sha256` file published beside it, caches it, and runs it. Later runs start the cached binary with no network. The launcher contacts GitHub only for that download, once per version and platform.
+This package is a launcher. On first run it downloads the `phonedriver` binary for your platform from [GitHub Releases](https://github.com/iamxtso/phonedriver/releases), checks its SHA-256 against the `.sha256` file published beside it, caches it, and runs it. Later runs start the cached binary with no network. The launcher contacts GitHub only for that download, once per version and platform.
 
 The binary is cached under `~/Library/Caches/phonedriver/npm` (macOS), `$XDG_CACHE_HOME` or `~/.cache/phonedriver/npm` (Linux), or `%LOCALAPPDATA%\phonedriver\npm` (Windows). Each start deletes the cached versions older than the newest two.
 
-Platforms: macOS arm64 and x64, Linux x64 and arm64 (glibc), Windows x64. Needs Node 18 or later and `tar` (Windows 10 and later ships it). Homebrew: `brew install hridaya423/tap/phonedriver`.
+Platforms: macOS arm64 and x64, Linux x64 and arm64 (glibc), Windows x64. Needs Node 18 or later and `tar` (Windows 10 and later ships it).
 
 ## Links
 
-[Docs](https://phonedriver.dev/docs/) · [Install guide](https://phonedriver.dev/docs/install/) · [Changelog](https://phonedriver.dev/changelog/) · [Issues](https://github.com/hridaya423/phonedriver/issues) · License: [AGPL-3.0-only](https://github.com/hridaya423/phonedriver/blob/main/LICENSE)
+[Docs](https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md) · [Install guide](https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md#install) · [Changelog](https://github.com/iamxtso/phonedriver/blob/main/CHANGELOG.md) · [Issues](https://github.com/iamxtso/phonedriver/issues) · License: [AGPL-3.0-only](https://github.com/iamxtso/phonedriver/blob/main/LICENSE)

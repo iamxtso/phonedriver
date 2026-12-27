@@ -1,6 +1,6 @@
 # phonedriver-sdk (Python)
 
-Write a mobile test in Python. It drives a real device or an emulator through [phonedriver](https://phonedriver.dev) with no model in the loop: each call goes straight to the phonedriver daemon, each result is typed, each refusal is an exception class with its hint and the screen it happened on. Python 3.9 or later, standard library only, with a synchronous `Phone` and an asyncio `AsyncPhone`.
+Write a mobile test in Python. It drives a real device or an emulator through [phonedriver](https://github.com/iamxtso/phonedriver) with no model in the loop: each call goes straight to the phonedriver daemon, each result is typed, each refusal is an exception class with its hint and the screen it happened on. Python 3.9 or later, standard library only, with a synchronous `Phone` and an asyncio `AsyncPhone`.
 
 ```python
 from phonedriver import connect
@@ -149,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - run: pip install pytest "git+https://github.com/hridaya423/phonedriver#subdirectory=packaging/sdk-py"
+      - run: pip install pytest "git+https://github.com/iamxtso/phonedriver#subdirectory=packaging/sdk-py"
       - run: npx -y phonedriver --version
       - uses: reactivecircus/android-emulator-runner@v2
         with:

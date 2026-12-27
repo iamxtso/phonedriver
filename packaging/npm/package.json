@@ -4,13 +4,12 @@
   "description": "MCP server and CLI that lets AI agents like Claude Code, Codex and Cursor see and control Android and iOS phones: compact snapshot text with refs, canonical observation JSON and annotated screen capture, with no telemetry.",
   "mcpName": "io.github.iamxtso/phonedriver",
   "license": "AGPL-3.0-only",
-  "homepage": "https://phonedriver.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/iamxtso/phonedriver.git",
     "directory": "packaging/npm"
   },
-  "bugs": "https://github.com/hridaya423/phonedriver/issues",
+  "bugs": "https://github.com/iamxtso/phonedriver/issues",
   "keywords": [
     "mcp",
     "mcp-server",

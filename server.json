@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.hridaya423/phonedriver",
+  "name": "io.github.iamxtso/phonedriver",
   "title": "phonedriver",
   "description": "MCP server and CLI that lets AI agents see and control Android phones and iPhones (iOS) as text.",
-  "repository": { "url": "https://github.com/hridaya423/phonedriver", "source": "github" },
-  "websiteUrl": "https://phonedriver.dev",
+  "repository": { "url": "https://github.com/iamxtso/phonedriver", "source": "github" },
+  "websiteUrl": "https://github.com/iamxtso/phonedriver",
   "version": "0.2.1",
   "packages": [
     {
