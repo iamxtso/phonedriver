@@ -136,6 +136,9 @@ bitflags! {
         const CLICKABLE = 1 << 15;
         const LONG_CLICKABLE = 1 << 16;
         const FOCUSABLE = 1 << 17;
+        /// A web page's `<label>`.
+        const WEB_LABEL = 1 << 18;
+
     }
 }
 
@@ -157,8 +160,9 @@ impl NodeFlags {
             'x' => NodeFlags::COLLAPSED,
             'h' => NodeFlags::SHOWING_HINT,
             'k' => NodeFlags::CLICKABLE,
-            'l' => NodeFlags::LONG_CLICKABLE,
+            'l' => NodeFlags::WEB_LABEL,
             'f' => NodeFlags::FOCUSABLE,
+
             _ => return None,
         })
     }
@@ -380,7 +384,17 @@ impl RawTree {
 
     /// A window is still on its way to where it rests, and Android may not give it a touch.
     pub fn moving_in(&self, screen: Size) -> bool {
-        self.arriving || self.at_rest(screen).is_some()
+        let full = |a: f32, b: f32| (a - b).abs() <= 1.0;
+        self.arriving
+            || self.at_rest(screen).is_some()
+            // Android 14 slides an activity in with its window off the origin and its nodes cut to what shows of it.
+            || self.windows.iter().any(|w| {
+                let b = w.bounds;
+                w.kind == "application"
+                    && full(b.w, screen.w)
+                    && full(b.h, screen.h)
+                    && !(full(b.x, 0.0) && full(b.y, 0.0))
+            })
     }
 
     /// The same content in the same places, to within a point: a sliding window's edges are rounded as it moves.
@@ -410,6 +424,24 @@ impl RawTree {
                 .all(|(i, (a, b))| {
                     near(a.bounds, b.bounds, slack(i)) && a.parent == b.parent && a.says_the_same(b)
                 })
+    }
+
+    /// A node whose edges moved since `before` lies over `at`, or gets there if they go on the way they went: a sheet
+    /// that rises towards a button. Android lists only the part of it that is on the screen, so it grows as it comes.
+    /// Both trees list the same nodes.
+    pub fn comes_over(&self, before: &RawTree, at: Rect) -> bool {
+        let passes = |now: f32, was: f32, side: f32| now < side || now < was - 1.0;
+        let holds = |r: Rect| r.contains(at);
+        self.nodes.iter().zip(&before.nodes).any(|(now, was)| {
+            let (now, was) = (now.bounds, was.bounds);
+            let edges = |r: Rect| [r.x, r.y, -(r.x + r.w), -(r.y + r.h)];
+            let (now_at, was_at) = (edges(now), edges(was));
+            let sides = [at.x + at.w, at.y + at.h, -at.x, -at.y];
+            let moved = now_at.iter().zip(&was_at).any(|(a, b)| (a - b).abs() > 1.0);
+            moved
+                && !(holds(now) && holds(was))
+                && (0..4).all(|i| passes(now_at[i], was_at[i], sides[i]))
+        })
     }
 
     /// A progress indicator is visible, or a web view has no children yet.

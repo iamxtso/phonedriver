@@ -9,6 +9,38 @@ use crate::wire::{LONG_PRESS_OBSERVED, READ, TAP_OBSERVED};
 use phonedriver_core::error::STOPPED_ANSWERING;
 use phonedriver_core::taken::{self, Took};
 
+fn check_search_tap(
+    s: &Session,
+    previous: &serde_json::Value,
+    action: &Action,
+) -> Result<(), Error> {
+    if let Action::Tap {
+        target: target @ Target::Text { text, role: None },
+        count: None,
+        long: None,
+        select: None,
+    } = action
+        && let Ok(Step::Act(Action::Set { fields, .. })) = Step::parse(previous)
+        && let [field] = fields.as_slice()
+        && !field.secret
+        && !field.rows
+        && field.value == *text
+        && matches!(&field.field, Target::Text { text, .. } if text.eq_ignore_ascii_case("search"))
+        && let Some(now) = &s.last
+        && let Some(input) = now.elements.iter().find(|e| {
+            e.role.is_text_entry()
+                && e.state.contains(ElementState::FOCUSED)
+                && e.value.as_ref() == Some(text)
+        })
+        && let Err(Error::Ambiguous { query, mut matches }) = s.resolve_tap(target, now)
+        && crate::daemon::session::distinct_search_buttons(now, text)
+    {
+        matches.insert(0, now.line(input));
+        return Err(Error::Ambiguous { query, matches });
+    }
+    Ok(())
+}
+
 impl Call {
     /// Takes the time already spent off a wait that is run again after a lost connection, so that it ends when it
     /// was asked to, and leaves it a second to look over the new one. Gives what was taken off.
@@ -82,6 +114,33 @@ fn batch_step_photo(step: &Step) -> Option<(String, bool)> {
         | Step::Wait { .. }
         | Step::Picture
         | Step::Assert(_) => None,
+    }
+}
+
+fn one_plain_field(raw: &serde_json::Value) -> Option<crate::wire::SetField> {
+    let Ok(Step::Act(Action::Set {
+        fields,
+        persona: None,
+    })) = Step::parse(raw)
+    else {
+        return None;
+    };
+    match <[_; 1]>::try_from(fields) {
+        Ok([f]) => (!f.secret && !f.rows).then_some(f),
+        Err(_) => None,
+    }
+}
+
+fn one_field_set(field: crate::wire::FieldResult) -> StepResult {
+    StepResult {
+        summary: "set 1 field".into(),
+        dismissed: Vec::new(),
+        rows: Vec::new(),
+        fields: vec![field],
+        verified: None,
+        unverified: None,
+        crashed: None,
+        nochange: None,
     }
 }
 
@@ -324,12 +383,44 @@ impl Actor {
         s.closed = false;
         let sets = |i: usize| p.steps.get(i).is_some_and(|step| step["kind"] == "set");
         let sent = self.inputs.load(Ordering::SeqCst);
-        for (i, raw) in p.steps.iter().enumerate() {
+        let (mut upcoming, mut alone_to) = (0, 0);
+        while let Some(raw) = p.steps.get(upcoming) {
+            let mut i = upcoming;
+            upcoming += 1;
             if unset.is_some() && !sets(i) {
                 break;
             }
             self.photo_step = Some(i + 1);
-            let step = Step::parse(raw).map_err(|_| unreachable_state())?;
+            let mut step = Step::parse(raw).map_err(|_| unreachable_state())?;
+            let mut end = i + 1;
+            if p.reach && p.expect.is_empty() && unset.is_none() && i >= alone_to {
+                let fields: Vec<_> = p.steps[i..].iter().map_while(one_plain_field).collect();
+                if fields.len() > 1 {
+                    let mut params = ActParams {
+                        drawn: false,
+                        action: Action::Set {
+                            fields,
+                            persona: None,
+                        },
+                        settle: true,
+                        timeout_ms: p.timeout_ms,
+                        expect_change_ms: p.expect_change_ms,
+                        on: None,
+                        next: None,
+                        expect: Vec::new(),
+                    };
+                    let run = self.writes_together(s, &params, &p.steps[i..]).await;
+                    alone_to = i + run.max(1);
+                    if run > 1
+                        && let Action::Set { fields, .. } = &mut params.action
+                    {
+                        fields.truncate(run);
+                        end = i + run;
+                        step = Step::Act(params.action);
+                    }
+                }
+            }
+
             if unset.is_some()
                 && let Step::Act(action) = &step
                 && let Some(field) = self.not_on_the_form(s, action)
@@ -413,9 +504,12 @@ impl Actor {
                 (Err(stopped), _) => Err(stopped),
                 // An error on the way to a step is that step's, so the reply still says what the ones before it did.
                 (Ok(()), Step::Act(action)) => Box::pin(async {
+                    if p.reach && i > 0 && sets(i - 1) {
+                        check_search_tap(s, &p.steps[i - 1], &action)?;
+                    }
                     let next = p
                         .steps
-                        .get(i + 1)
+                        .get(end)
                         .and_then(|raw| match Step::parse(raw).ok()? {
                             Step::Act(Action::Tap { target, .. }) => Some(target),
                             Step::Act(Action::Type { into, .. }) => into,
@@ -450,7 +544,7 @@ impl Actor {
                     let before = s.last.clone();
                     let coming =
                         p.steps
-                            .get(i + 1)
+                            .get(end)
                             .and_then(|raw| match Step::parse(raw).ok()? {
                                 Step::Act(action) => {
                                     reach::wanted(&action).map(|(target, _)| target)
@@ -483,6 +577,7 @@ impl Actor {
                         }
                         false => along,
                     };
+                    let named_repeat = p.reach && matches!(reach::wanted(&params.action), Some((Target::Text { text, .. }, true)) if text.trim().eq_ignore_ascii_case("repeat"));
                     let mut params = params;
                     let other_row = match p.reach {
                         true => Box::pin(self.in_the_row_made(s, &mut params)).await.err(),
@@ -497,7 +592,7 @@ impl Actor {
                     let done_sooner = sooner.is_some();
                     let mut acted = match sooner {
                         Some(done) => done,
-                        None => self.act(s, params.clone()).await,
+                        None => self.act_in_row(s, &params, named_repeat).await,
                     };
                     if p.reach
                         && matches!(params.action, Action::Tap { .. } | Action::Set { .. })
@@ -505,12 +600,12 @@ impl Actor {
                         && self.under_a_banner(e)
                     {
                         self.banner_gone(s).await?;
-                        acted = self.act(s, params.clone()).await;
+                        acted = self.act_in_row(s, &params, named_repeat).await;
                     }
                     if matches!(&acted, Err(Error::Refused { detail }) if detail.contains(reach::ANOTHER_ROW))
                     {
                         acted = match Box::pin(self.in_the_row_made(s, &mut params)).await {
-                            Ok(()) => self.act(s, params.clone()).await,
+                            Ok(()) => self.act_in_row(s, &params, named_repeat).await,
                             Err(e) => Err(e),
                         };
                     }
@@ -597,11 +692,11 @@ impl Actor {
                         }) = &acted
                     {
                         let way = *scroll_hint;
-                        acted = Box::pin(self.out_from_under(s, &params, way)).await;
+                        acted = Box::pin(self.out_from_under(s, &params, way, named_repeat)).await;
                     }
                     if p.reach && Self::unfocused(&acted) && reach::wanted(&params.action).is_some()
                     {
-                        acted = Box::pin(self.out_from_under(s, &params, Direction::Down)).await;
+                        acted = Box::pin(self.out_from_under(s, &params, Direction::Down, false)).await;
                     }
                     if p.reach
                         && let Ok(r) = acted
@@ -627,7 +722,7 @@ impl Actor {
                     }
                     if p.reach
                         && let Ok(r) = &mut acted
-                        && let dialogs = (i + 1 < p.steps.len() || reach::keeps(&params.action))
+                        && let dialogs = (end < p.steps.len() || reach::keeps(&params.action))
                         && let Some(note) =
                             Box::pin(self.acknowledge(s, &params, coming.as_ref(), dialogs)).await?
                     {
@@ -654,7 +749,7 @@ impl Actor {
                     }
                     let written = p.reach
                         && acted.is_ok()
-                        && i + 1 == p.steps.len()
+                        && end == p.steps.len()
                         && matches!(params.action, Action::Set { .. } | Action::Type { .. });
                     // The keyboard covers half of the page a job ends on, and with it the button it needs next.
                     if written
@@ -675,7 +770,7 @@ impl Actor {
                     }
                     if p.reach
                         && touches
-                        && i + 1 < p.steps.len()
+                        && end < p.steps.len()
                         && let Ok(r) = &mut acted
                         && let (Some(before), Some(now)) = (&before, &s.last)
                         && let Some(did) = reach::effect(before, now)
@@ -683,7 +778,7 @@ impl Actor {
                         r.summary.push_str(&format!(" → {did}"));
                     }
                     if p.reach
-                        && !p.steps[i + 1..].iter().any(|raw| {
+                        && !p.steps[end..].iter().any(|raw| {
                             matches!(Step::parse(raw), Ok(Step::Act(Action::Set { .. })))
                         })
                         && let Ok(r) = &mut acted
@@ -853,6 +948,36 @@ impl Actor {
                 self.photo_finish(outcome);
             }
             asked.push((std::mem::take(&mut self.asked), step_began));
+            let mut result = result;
+            let ask = (std::mem::take(&mut self.asked), step_began);
+            if end > i + 1
+                && let Ok(r) = &mut result
+            {
+                let whole = end - i;
+                let mut fields = std::mem::take(&mut r.fields);
+                let stop = r.stopped.as_mut().and_then(|f| f.set.take());
+                match &stop {
+                    Some(stop) => fields.clone_from(&stop.done),
+                    None => {
+                        let all = format!("set {whole} fields");
+                        r.summary = r.summary.replacen(&all, "set 1 field", 1);
+                        r.fields = fields.pop().into_iter().collect();
+                    }
+                }
+                i = (i + fields.len()).min(end - 1);
+                asked.extend(std::iter::repeat_n(ask.clone(), fields.len()));
+                let short = stop.is_some_and(|stop| stop.done.len() < whole);
+                done.extend(fields.into_iter().map(one_field_set));
+                upcoming = if short { i } else { end };
+                if short && r.crashed.is_none() {
+                    alone_to = i + 1;
+                    set_refs.extend(r.set_refs.iter().copied());
+                    last = None;
+                    continue;
+                }
+            }
+            asked.push(ask);
+
             match result {
                 Ok(mut r) if r.stopped.is_some() => {
                     typed_into.extend(r.typed_into);
@@ -912,7 +1037,7 @@ impl Actor {
                     let wrong = r
                         .unverified
                         .clone()
-                        .filter(|u| u.wrong && i + 1 < p.steps.len());
+                        .filter(|u| u.wrong && end < p.steps.len());
                     let hung = r.crashed.as_ref().filter(|_| act::unanswering(&r)).cloned();
                     done.push(StepResult {
                         summary: match &hung {

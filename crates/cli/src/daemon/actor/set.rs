@@ -472,17 +472,103 @@ fn in_web_page(now: &Rendered, at: Ref) -> bool {
 
 /// The button that takes the choice made in the dialog in front.
 pub(super) fn agree(now: &Rendered) -> Option<Ref> {
-    const AGREE: &[&str] = &["ok", "okay", "done", "set", "save", "apply", "select"];
     now.elements
         .iter()
-        .find(|e| {
-            e.role == Role::Button
-                && e.state.contains(ElementState::ENABLED)
-                && e.label.as_deref().is_some_and(|l| {
-                    AGREE.contains(&phonedriver_core::text::fold(l.trim()).as_str())
-                })
-        })
+        .find(|e| affirmative(e) && e.state.contains(ElementState::ENABLED))
         .map(|e| e.r#ref)
+}
+
+fn affirmative(e: &Element) -> bool {
+    const AGREE: &[&str] = &["ok", "okay", "done", "set", "save", "apply", "select"];
+    e.role == Role::Button
+        && e.label
+            .as_deref()
+            .is_some_and(|l| AGREE.contains(&phonedriver_core::text::fold(l.trim()).as_str()))
+}
+
+fn saved_row(
+    before: &Rendered,
+    row: &Element,
+    after: &Rendered,
+    current: &Element,
+    same_node: impl FnOnce() -> bool,
+    f: &SetField,
+) -> bool {
+    if current.role != row.role || current.state.contains(ElementState::CUT) || is_secure(current) {
+        return false;
+    }
+    let exact = match (&current.value, &f.field) {
+        (Some(value), _) if !value.is_empty() => value == &f.value,
+        (_, Target::Text { text, .. }) if current.label.as_ref() == Some(text) => {
+            phonedriver_core::render::shown_hint(current).as_ref() == Some(&f.value)
+                && current.hint != row.hint
+        }
+        (_, Target::Text { text, .. }) => current
+            .label
+            .as_deref()
+            .and_then(|l| l.strip_prefix(text.as_str()))
+            .is_some_and(|rest| {
+                [" ", ": ", ", "]
+                    .iter()
+                    .any(|sep| rest.strip_prefix(sep) == Some(f.value.as_str()))
+            }),
+        _ => false,
+    };
+    if !exact || current.r#ref == row.r#ref {
+        return exact;
+    }
+    if before.elements.len() == 1 && after.elements.len() == 1 && row.role == Role::Button {
+        return row.position == current.position
+            && row.id == current.id
+            && matches!(&f.field, Target::Text { text, .. } if row.label.as_ref() == Some(text))
+            && same_node();
+    }
+    if row.id.is_none() || row.id != current.id || after.index_of(row.r#ref).is_some() {
+        return false;
+    }
+    let (Some(i), Some(j)) = (before.index_of(row.r#ref), after.index_of(current.r#ref)) else {
+        return false;
+    };
+    let (Some(a), Some(b)) = (before.parents[i], after.parents[j]) else {
+        return false;
+    };
+    let old = &before.elements[a];
+    let new = &after.elements[b];
+    let Some(prefix) = new
+        .label
+        .as_deref()
+        .and_then(|l| l.strip_suffix(f.value.as_str()))
+        .filter(|p| p.ends_with(' ') && !p.trim().is_empty())
+    else {
+        return false;
+    };
+    let unique = |page: &Rendered, i| {
+        page.elements
+            .iter()
+            .enumerate()
+            .filter(|(j, n)| {
+                page.parents[*j] == page.parents[i]
+                    && n.role == old.role
+                    && n.label.as_deref().is_some_and(|l| l.starts_with(prefix))
+            })
+            .count()
+            == 1
+    };
+    let slot = |page: &Rendered, i: usize| {
+        page.elements[page.parents[i]?]
+            .children
+            .iter()
+            .position(|&j| j == i)
+    };
+    old.role == new.role
+        && old.position == new.position
+        && old.label.as_deref().is_some_and(|l| l.starts_with(prefix))
+        && unique(before, a)
+        && unique(after, b)
+        && slot(before, a).is_some()
+        && slot(before, a) == slot(after, b)
+        && slot(before, i).is_some()
+        && slot(before, i) == slot(after, j)
 }
 
 /// One field of a `set` that one agent request can write: the node it was read as, the text for it, and the name a
@@ -747,6 +833,7 @@ impl Actor {
             *seen = Some(plan);
             return Ok(None);
         }
+        self.keyboard_hidden = true;
         let mut cfg = Config::action();
         if let Some(t) = p.timeout_ms {
             cfg.timeout = Duration::from_millis(t);
@@ -761,7 +848,7 @@ impl Actor {
         let shown = s.last.as_ref().ok_or_else(unreachable_state)?;
         let mut done = Vec::new();
         let mut refs = Vec::new();
-        for (w, f) in run.iter().zip(fields).take(filled.set) {
+        for (i, (w, f)) in run.iter().zip(fields).take(filled.set).enumerate() {
             let verify = Verify {
                 field: Some(w.r#ref),
                 expect: Expect::Exactly(f.value.clone()),
@@ -770,10 +857,12 @@ impl Actor {
                 submitted: false,
                 app: Some(app.0.clone()),
             };
-            if verify.check(shown, false) != Verdict::Landed {
+            let held = verify.view(shown).value.unwrap_or_default();
+            // An app that writes a date its own way does so when the field loses the focus (decision D1542).
+            let rewritten = i < filled.read && !held.is_empty();
+            if !verify.holds(shown) && !rewritten {
                 break;
             }
-            let held = verify.view(shown).value.unwrap_or_default();
             done.push(FieldResult {
                 field: w.label.clone(),
                 shows: shows(&held),
@@ -783,6 +872,42 @@ impl Actor {
             refs.push(w.r#ref);
         }
         Ok(Some(Written { done, refs, last }))
+    }
+
+    pub(super) async fn writes_together(
+        &mut self,
+        s: &mut Session,
+        p: &ActParams,
+        rest: &[serde_json::Value],
+    ) -> usize {
+        let Action::Set { fields, .. } = &p.action else {
+            return 0;
+        };
+        let Ok(now) = self.set_read(s).await else {
+            return 0;
+        };
+        let Some(tree) = self.read_tree() else {
+            return 0;
+        };
+        let called: Vec<String> = fields.iter().map(|f| name(&f.field)).collect();
+        let Some((_, run)) = self.writable(s, &now, &tree, fields, &called) else {
+            return 0;
+        };
+        let on_screen = |t: &Target| {
+            matches!(
+                s.resolve_read(t, &now),
+                Ok(_) | Err(Error::Ambiguous { .. })
+            )
+        };
+        let stands = match rest.get(run.len()).map(crate::wire::Step::parse) {
+            None => true,
+            Some(Ok(crate::wire::Step::Act(Action::Tap { target, .. }))) => on_screen(&target),
+            Some(Ok(crate::wire::Step::Act(Action::Set { fields, .. }))) => {
+                fields.iter().all(|f| on_screen(&f.field))
+            }
+            Some(_) => false,
+        };
+        run.len() - usize::from(!stands)
     }
 
     /// The longest leading run of `fields` that one request can write on the screen `now`, read as `tree` in `app`:
@@ -801,8 +926,8 @@ impl Actor {
         let mut run = Vec::new();
         for (f, label) in fields.iter().zip(called) {
             match self.writable_field(s, now, tree, f, label) {
-                Some(w) => run.push(w),
-                None => break,
+                Some(w) if run.iter().all(|r: &Writable| r.r#ref != w.r#ref) => run.push(w),
+                _ => break,
             }
         }
         (run.len() > 1).then_some((app, run))
@@ -1350,6 +1475,29 @@ impl Actor {
         Ok((result, Some(tapped), Some(e.r#ref), Some(now)))
     }
 
+    fn seekbar_range(&self, s: &Session, now: &Rendered, r: Ref) -> Option<(f32, f32)> {
+        let e = &now.elements[now.index_of(r)?];
+        let tree = self.read_tree()?;
+        let node = s.refs.checked_node(now, &tree, r).ok()?;
+        let range = node.range?;
+        (node.class == "android.widget.SeekBar"
+            && node.role == Role::Slider
+            // Pruning recomputes width and height from the edges. At 2.625 px/pt even an unclipped 47 px
+            // SeekBar changes height by a few ulps. Compare the full frame with the same arithmetic.
+            && node.bounds.clip(node.bounds) == Some(e.bounds)
+            && node.own_width.is_none()
+            && e.bounds.w >= 2.0 * e.bounds.h
+            && e.bounds.h > 0.0
+            && range.kind == phonedriver_core::raw::RangeKind::Int
+            && [range.min, range.cur, range.max]
+                .iter()
+                .all(|v| v.fract() == 0.0 && v.abs() < 16_777_216.0)
+            && range.min < range.max
+            && (range.min..=range.max).contains(&range.cur)
+            && reading(e) == Some((range.cur, false)))
+        .then_some((range.min, range.max))
+    }
+
     async fn set_slider(
         &mut self,
         s: &mut Session,
@@ -1379,6 +1527,29 @@ impl Actor {
             Goal::Share(p) if e.value.is_none() => Goal::Number(p),
             goal => goal,
         };
+        let mut native = if percent || matches!(goal, Goal::Share(_)) {
+            None
+        } else {
+            self.seekbar_range(s, seen, e.r#ref)
+        };
+        let outside = |low, high, n| Error::NotSet {
+            detail: format!(
+                "{label} runs from {} to {}, and {} is outside it",
+                amount(low),
+                amount(high),
+                amount(n)
+            ),
+        };
+        if let (Some((low, high)), Goal::Number(n)) = (native, &goal)
+            && !(low..=high).contains(n)
+        {
+            return Err(outside(low, high, *n));
+        }
+        let endpoint = |(low, high)| match goal {
+            Goal::Most => Some(high),
+            Goal::Least => Some(low),
+            _ => None,
+        };
         let met = |got: f32, percent: bool| match goal {
             Goal::Most | Goal::Least => false,
             Goal::Share(p) => percent && (got - p).abs() < 0.5,
@@ -1390,7 +1561,7 @@ impl Actor {
             true => " (not its largest: that is `max`)",
             false => "",
         };
-        if met(shown, percent) {
+        if met(shown, percent) || native.and_then(endpoint) == Some(shown) {
             let more = if shown == 100.0 { more(&e) } else { "" };
             let result = FieldResult {
                 field: label.to_string(),
@@ -1470,7 +1641,9 @@ impl Actor {
         let inset = (track.h / 2.0).min(width / 4.0);
         let track = width - 2.0 * inset;
         let place = |share: f32| left + inset + share.clamp(0.0, 100.0) / 100.0 * track;
-        let mut at = if percent {
+        let mut at = if let Some((low, high)) = native {
+            place(100.0 * (shown - low) / (high - low))
+        } else if percent {
             place(shown)
         } else {
             left + width / 2.0
@@ -1517,16 +1690,24 @@ impl Actor {
             let up = matches!(goal, Goal::Most);
             let edge = if up { left + width - 1.0 } else { left + 1.0 };
             let mut got = (shown, percent);
+            let mut reached = false;
             for _ in 0..3 {
                 let before = got.0;
                 let (moved, read) = slide(self, s, edge, &mut at, &mut end).await?;
                 last = Some(moved);
                 got = read;
-                if got.0 == before {
+                if native.is_some() {
+                    reached = end
+                        .as_ref()
+                        .and_then(|now| self.seekbar_range(s, now, e.r#ref))
+                        .and_then(endpoint)
+                        == Some(got.0);
+                }
+                if reached || got.0 == before {
                     break;
                 }
             }
-            if up && got.0 < shown || !up && got.0 > shown {
+            if (native.is_some() && !reached) || up && got.0 < shown || !up && got.0 > shown {
                 return Err(Error::NotSet {
                     detail: format!("{label} went to {} instead", say(got.0, got.1)),
                 });
@@ -1544,24 +1725,24 @@ impl Actor {
             Goal::Share(p) => (place(p), None),
             Goal::Number(n) if percent => (place(n), None),
             Goal::Number(n) => {
-                let (_, (low, _)) = slide(self, s, left + 1.0, &mut at, &mut end).await?;
-                let (moved, (high, _)) =
-                    slide(self, s, left + width - 1.0, &mut at, &mut end).await?;
-                last = Some(moved);
+                let (low, high) = if let Some(range) = native {
+                    range
+                } else {
+                    let (_, (low, _)) = slide(self, s, left + 1.0, &mut at, &mut end).await?;
+                    let (moved, (high, _)) =
+                        slide(self, s, left + width - 1.0, &mut at, &mut end).await?;
+                    last = Some(moved);
+                    (low, high)
+                };
                 if high <= low || n < low - 0.5 || n > high + 0.5 {
-                    return Err(Error::NotSet {
-                        detail: format!(
-                            "{label} runs from {} to {}, and {} is outside it",
-                            amount(low),
-                            amount(high),
-                            amount(n)
-                        ),
-                    });
+                    return Err(outside(low, high, n));
                 }
-                (
-                    left + inset + (n - low) / (high - low) * track,
-                    Some((low, high)),
-                )
+                let target = match native {
+                    Some(_) if n == low => left + 1.0,
+                    Some(_) if n == high => left + width - 1.0,
+                    _ => left + inset + (n - low) / (high - low) * track,
+                };
+                (target, Some((low, high)))
             }
         };
         let dp = seen.dp;
@@ -1580,18 +1761,23 @@ impl Actor {
         let (mut zone, mut seen) = (0.0, None::<(f32, f32)>);
         let toward =
             |at: f32, off: f32, gain: f32, zone: f32| at + off.signum() * (zone + off.abs() / gain);
+        let exact = native.is_some() && want.fract() == 0.0;
         let close = |got: (f32, bool)| match goal {
+            Goal::Number(n) if exact => got == (n, false),
             Goal::Share(p) => got.1 && (got.0 - p).abs() <= 1.0,
             Goal::Number(n) => (got.0 - n).abs() <= 1.0,
             Goal::Most | Goal::Least => false,
         };
         for tries in 0..8 {
-            let mut to_now =
-                (at + (to - at).clamp(-slide_max, slide_max)).clamp(left + 1.0, left + width - 1.0);
+            let mut to_now = if native.is_some() && tries == 0 {
+                to
+            } else {
+                (at + (to - at).clamp(-slide_max, slide_max)).clamp(left + 1.0, left + width - 1.0)
+            };
             // The iOS 26 slider ignores a drag shorter than about 12 pt (73% stayed 73% under a 10 pt drag and went
             // to 68% under 20 pt, iPhone 17 Simulator), so a short correction backs the thumb off first.
             let short = to_now - at;
-            if short != 0.0 && short.abs() < dead_zone {
+            if native.is_none() && short != 0.0 && short.abs() < dead_zone {
                 let back =
                     (at - 2.0 * dead_zone * short.signum()).clamp(left + 1.0, left + width - 1.0);
                 let (_, read) = slide(self, s, back, &mut at, &mut end).await?;
@@ -1602,6 +1788,14 @@ impl Actor {
             let (moved, read) = slide(self, s, to_now, &mut at, &mut end).await?;
             last = Some(moved);
             got = read;
+            if native.is_some()
+                && end
+                    .as_ref()
+                    .and_then(|now| self.seekbar_range(s, now, e.r#ref))
+                    != native
+            {
+                native = None;
+            }
             if matches!(goal, Goal::Share(_)) && !got.1 {
                 break;
             }
@@ -1652,7 +1846,14 @@ impl Actor {
             }
             to = toward(at, want - got.0, gain, zone);
         }
-        if !met(got.0, got.1) && !close(got) && (got.1 || !matches!(goal, Goal::Share(_))) {
+        if exact
+            && (!close(got)
+                || end
+                    .as_ref()
+                    .and_then(|now| self.seekbar_range(s, now, e.r#ref))
+                    .is_none())
+            || !met(got.0, got.1) && !close(got) && !(matches!(goal, Goal::Share(_)) && !got.1)
+        {
             return Err(Error::NotSet {
                 detail: format!(
                     "{label} shows {} after it was moved to {}",
@@ -1802,6 +2003,21 @@ impl Actor {
         holds.next().filter(|_| holds.next().is_none())
     }
 
+    async fn read_opened_page(&mut self, s: &mut Session) -> Result<Rendered, Error> {
+        for poll in 0..=CLOSING {
+            if poll > 0 {
+                tokio::time::sleep(CLOSING_POLL).await;
+            }
+            let page = self.set_read(s).await?;
+            if !page.front_unclear() {
+                return Ok(page);
+            }
+        }
+        Err(Error::NotSet {
+            detail: "the page is still moving".into(),
+        })
+    }
+
     async fn set_dropdown(
         &mut self,
         s: &mut Session,
@@ -1811,7 +2027,11 @@ impl Actor {
         seen: &Rendered,
         sub: impl Fn(Action) -> ActParams,
     ) -> Result<Done, Error> {
-        let held = read_back_on(s, f, &e, seen)?;
+        let spinner = super::press::spinner_row(seen, &e);
+        let held = match spinner {
+            Some(row) => row.label.clone(),
+            None => read_back_on(s, f, &e, seen)?,
+        };
         let same = |shown: &str| {
             check::Reading {
                 name: String::new(),
@@ -1838,9 +2058,18 @@ impl Actor {
                 select: None,
             })
         };
+        let source = s.refs.window_of(e.r#ref);
+        let single = seen.elements.len() == 1 && e.role == Role::Button;
+        let original = single.then(|| self.read_tree()).flatten().and_then(|tree| {
+            s.refs
+                .checked_node(seen, &tree, e.r#ref)
+                .ok()?
+                .source_id
+                .clone()
+        });
         let was = held;
         Box::pin(self.act_now(s, tap(e.r#ref))).await?;
-        let mut now = self.set_read(s).await?;
+        let mut now = self.read_opened_page(s).await?;
         let target = Target::Text {
             text: f.value.clone(),
             role: None,
@@ -1853,7 +2082,7 @@ impl Actor {
                     Box::pin(self.act_now(s, tap)).await?;
                 }
             }
-            now = self.set_read(s).await?;
+            now = self.read_opened_page(s).await?;
         }
         let mut option = s.resolve(&target, &now);
         if matches!(option, Err(Error::NotFound { .. }))
@@ -1877,20 +2106,158 @@ impl Actor {
             };
             return Ok((result, Some(picked), Some(e.r#ref), Some(now)));
         }
-        if matches!(option, Err(Error::NotFound { .. }))
-            && super::reach::sentence(&now, &f.value).is_none()
-            && let Some(field) = opened_field(seen, &now, was.as_deref())
+        let opened = opened_field(seen, &now, was.as_deref());
+        let action = now.dialog_over()
+            && option
+                .as_ref()
+                .ok()
+                .and_then(|r| r.element.as_ref())
+                .is_some_and(|n| {
+                    n.role == Role::Button
+                        && (affirmative(n)
+                            || n.label
+                                .as_deref()
+                                .is_some_and(|l| l.eq_ignore_ascii_case("cancel")))
+                })
+            && now
+                .elements
+                .iter()
+                .any(|n| n.role.is_text_entry() && seen.index_of(n.r#ref).is_none());
+        if action && opened.is_none() {
+            return Err(Error::NotSet {
+                detail: format!("could not identify the editor for {label}"),
+            });
+        }
+        if (action || matches!(option, Err(Error::NotFound { .. })))
+            && (action || super::reach::sentence(&now, &f.value).is_none())
+            && let Some(field) = opened
         {
-            let into = Target::Ref { r#ref: field.r#ref };
+            let editor = field.r#ref;
+            let window = s.refs.window_of(editor);
+            let secure = f.secret || is_secure(&field);
+            let uncertain = || Error::NotSet {
+                detail: format!("could not verify the dialog for {label}"),
+            };
+            let app = now.header.app.clone();
+            if window != source && (app.is_none() || app != seen.header.app) {
+                return Err(uncertain());
+            }
+            let into = Target::Ref { r#ref: editor };
+            if !now.dialog_over() {
+                let typed = Box::pin(self.set_text(s, f, label, Some(field), &into, &sub)).await?;
+                let after = self.read_opened_page(s).await?;
+                if after.dialog_over() || after.header.app != app {
+                    return Err(uncertain());
+                }
+                return Ok(typed);
+            }
+            if window == source {
+                return Err(Error::NotSet {
+                    detail: format!(
+                        "cannot verify {label} in this dialog. Tap the text field, type the value, then tap OK when enabled"
+                    ),
+                });
+            }
+            let mut pinned = None;
+            let mut inspect = |s: &Session, page: &Rendered, written: bool| {
+                let owns = |n: &Element| s.refs.window_of(n.r#ref) == window;
+                let mut fields = page
+                    .elements
+                    .iter()
+                    .filter(|n| n.role.is_text_entry() && owns(n));
+                let n = fields.next().ok_or_else(uncertain)?;
+                if secure
+                    || n.role != Role::TextField
+                    || page.elements.iter().any(|b| {
+                        owns(b)
+                            && matches!(
+                                b.role,
+                                Role::List
+                                    | Role::Radio
+                                    | Role::Menu
+                                    | Role::MenuItem
+                                    | Role::Checkbox
+                            )
+                    })
+                    || app.is_none()
+                    || page.header.app != app
+                    || source.is_none()
+                    || window.is_none()
+                    || fields.next().is_some()
+                    || n.r#ref != editor
+                    || is_secure(n)
+                    || (written
+                        && (n.state.contains(ElementState::CUT)
+                            || n.value_read() != Some(f.value.as_str())))
+                {
+                    return Err(uncertain());
+                }
+                let mut buttons = page.elements.iter().filter(|b| affirmative(b) && owns(b));
+                let Some(ok) = buttons.next() else {
+                    return if written { Ok(None) } else { Err(uncertain()) };
+                };
+                let identity = (ok.r#ref, ok.label.clone());
+                if buttons.next().is_some()
+                    || seen.index_of(ok.r#ref).is_some()
+                    || pinned.as_ref().is_some_and(|r| r != &identity)
+                {
+                    return Err(uncertain());
+                }
+                pinned = Some(identity);
+                Ok(ok.state.contains(ElementState::ENABLED).then_some(ok.r#ref))
+            };
+            inspect(s, &now, false)?;
             let mut typed = Box::pin(self.set_text(s, f, label, Some(field), &into, &sub)).await?;
-            now = self.set_read(s).await?;
-            if now.header.popup
-                && let Some(ok) = agree(&now)
-            {
+            now = self.read_opened_page(s).await?;
+            inspect(s, &now, true)?;
+            if !now.dialog_over() || !self.dialog_rests(true).await? {
+                return Err(uncertain());
+            }
+            for attempt in 0..=CLOSING {
+                if attempt > 0 {
+                    tokio::time::sleep(CLOSING_POLL).await;
+                }
+                now = self.set_read(s).await?;
+                if !now.dialog_over() {
+                    return Err(uncertain());
+                }
+                let Some(ok) = inspect(s, &now, true)? else {
+                    continue;
+                };
                 typed.1 = Some(Box::pin(self.act_now(s, tap(ok))).await?);
                 typed.3 = None;
+                for poll in 0..=CLOSING {
+                    if poll > 0 {
+                        tokio::time::sleep(CLOSING_POLL).await;
+                    }
+                    now = self.set_read(s).await?;
+                    if now.header.app != app
+                        || now.dialog_over() != seen.dialog_over()
+                        || now.front_unclear()
+                        || now.index_of(editor).is_some()
+                        || now
+                            .elements
+                            .iter()
+                            .any(|n| s.refs.window_of(n.r#ref) == window)
+                    {
+                        continue;
+                    }
+                    let same_node = |r| {
+                        let id = original.as_ref()?;
+                        let tree = self.read_tree()?;
+                        let node = s.refs.checked_node(&now, &tree, r).ok()?;
+                        Some(node.source_id.as_ref() == Some(id))
+                    };
+                    if now.elements.iter().any(|n| {
+                        s.refs.window_of(n.r#ref) == source
+                            && saved_row(seen, &e, &now, n, || same_node(n.r#ref) == Some(true), f)
+                    }) {
+                        return Ok(typed);
+                    }
+                }
+                return Err(uncertain());
             }
-            return Ok(typed);
+            return Err(uncertain());
         }
         if matches!(option, Err(Error::NotFound { .. }))
             && let Some(said) = super::reach::sentence(&now, &f.value)
@@ -1974,6 +2341,14 @@ impl Actor {
             if let (Some(twin), None) = (twins.next(), twins.next()) {
                 e = twin.clone();
                 held = read_back_on(s, f, &e, &now)?;
+            }
+        }
+        if spinner.is_some() {
+            held = super::press::spinner_row(&now, &e).and_then(|row| row.label.clone());
+            if seen.header.app != now.header.app || !held.as_deref().is_some_and(same) {
+                return Err(Error::NotSet {
+                    detail: format!("could not confirm {} on {label}", quote(&f.value)),
+                });
             }
         }
         let left_open = now.index_of(e.r#ref).is_none() && now.index_of(option.r#ref).is_some();

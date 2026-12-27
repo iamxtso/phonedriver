@@ -6134,7 +6134,7 @@ A build whose app crashes during the replay fails it, as `dev` counts a crash: a
 
 ## D454. Databases are read with the device's `sqlite3`, and without one a database is a file size (2026-12-02)
 
-**Choice.** Where the device has `sqlite3` the tables, counts and small tables are read with it, one call a database, table names that are not plain letters, digits or underscores refused rather than quoted. Without it the database's size and time show in the `file` lines and the reply says `no sqlite3 on this device, so its tables are not read`. Android's `room_master_table` and `android_metadata` are left out.
+**Choice.** Where the device has `sqlite3` the tables, counts and small tables are read with it, one call per database unless the Android shell request exceeds 65,535 bytes. Android splits larger requests between tables because adb uses four hex digits for the byte length. Only letters, digits and underscores pass the name filter. SQLite brackets let a table name match a keyword. Without it the database's size and time show in the `file` lines and the reply says `no sqlite3 on this device, so its tables are not read`. Android's `room_master_table` and `android_metadata` are left out.
 
 ## D455. A value that names or looks like a secret is shown as `•••(n)` (2026-12-02)
 
@@ -13055,7 +13055,7 @@ The runs behind those entries used an emulator whose unchanged `main` drifted fr
 
 **Measured** in the same runs as D1356: three fields of a new contact in Contacts, a median of 2,933 to 514 ms over six tries each, every value read back.
 
-**Limits.** A field written this way gets no touch and need not take focus, so an app that acts on focus or on single key presses sees only the text change. An older agent refuses the request and the fields are set as before.
+**Limits.** A field written this way gets no touch, so an app that acts on single key presses sees only the text change. Since D1542 it takes the focus. An older agent refuses the request and the fields are set as before.
 
 ## D1358. While one Android phone is alone, a call that names no device asks only adb (2026-12-22)
 
@@ -13105,7 +13105,9 @@ The runs behind those entries used an emulator whose unchanged `main` drifted fr
 
 **Found.** The read a tap is aimed on cost 60 to 140 ms on an Honor X8, although the model had been thinking for seconds and nothing had moved: the last read was of a screen that had just changed, which D636 does not trust, and D640 has every acting call walk.
 
-**Choice.** Once the screen has been quiet for 300 ms the agent walks it, and again every 1.5 s, at most 40 times and for 60 s after the last request. A request for a fresh tree is answered from such a walk when it is under 2 s old, nothing was heard or drawn since, no input was sent since, and no app on screen is known to change silently (D637). Each walk is also a sample for D637.
+**Choice.** The agent walks the screen once it has been quiet for 300 ms and at least 300 ms have passed since the last walk started. It repeats the walk every 1.5 s, at most 40 times and for 60 s after the last request. A request for a fresh tree is answered from such a walk when it is under 2 s old, nothing was heard or drawn since, no input was sent since, and no app on screen is known to change silently (D637). Each walk is also a sample for D637.
+
+**Window teardown.** When the previous app exited during read-ahead, Android waited for its window root and the next launch waited 4.5 s for the cache lock. On API 33 and later the worker reads windows directly and requests uncached nodes outside the lock, using its own traversal. A foreground request, a replaced tree, a screen change or a closed or dark lane invalidates the result. A speculative read cannot run recovery or update the foreground bar list. Earlier Android versions retain the serialized walk.
 
 **Limits.** This gives up part of D640. A change that draws nothing and announces nothing, made in the 2 s before a tap by an app not yet caught doing so, is not seen by that tap or by the approval guard. The screen shows no such change to a person either.
 
@@ -14022,3 +14024,306 @@ No open layout questions remain after the user's final layout decision; retentio
 **Limits.** One client/model (`Pi 1.12.0`, `opencode-go/deepseek-v4.1-flash`) and one Android emulator; instruction behavior on other clients was not measured. The drag task is noisy because the Reorder screen gives no visible confirmation, and the one A failure is not attributed to copy. No schema, tool behavior or action order changed; `outputSchema`/`structuredContent` remain absent.
 
 **Verification.** `cargo fmt --all -- --check` clean; `cargo clippy -p phonedriver --all-targets --offline -- -D warnings` clean; `cargo test -p phonedriver --lib` 48 passed; `cargo test -p phonedriver --test all --offline -- --skip e2e --skip live --skip android --skip ios` 153 passed / 4 ignored; `cargo test -p phonedriver-core --lib --offline` 39 passed; `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` exit 0; live `initialize`/`tools/list` match C and `snapshot` on `android:emulator-5562` returns non-error.
+## D1430. CI builds the workspace without debug info on Windows (2026-12-24, amends D138)
+
+**What.** The Windows `Test` and `Doc tests` steps set `CARGO_PROFILE_DEV_DEBUG=0`. macOS and Linux keep `line-tables-only`. Panic messages keep their file and line; a `RUST_BACKTRACE` from a Windows CI run no longer has them.
+
+**Measured** (2026-12-24, `windows-latest`, warm dependency cache): building the tests took 570 s and 537 s with line tables, 284 s and 335 s without. `rust-lld` alone made no difference; macOS gained nothing from either.
+
+## D1438. CI tests an unoptimized workspace on macOS and Windows (2026-12-24, amends D1114)
+
+**What.** The macOS and Windows `Test` and `Doc tests` steps build phonedriver's four own crates at `opt-level = 0` (`.github/unoptimized.toml`) with `RUST_MIN_STACK` at 32 MiB. Dependencies keep their levels, so the dependency cache is the same. Linux keeps level 1 and the default stacks, and so does every build outside CI.
+
+**Measured** (2026-12-24, Linux, 4 cores, dependencies built, only the workspace's crates rebuilt, two builds each): 147 s and 146 s at level 1, 55 s and 54 s at level 0. 481 of 481 tests pass both ways.
+
+**What it costs.** Level 1 is what keeps stack frames small (D1114). A frame that outgrows its stack only on macOS or Windows is no longer caught by CI; one that does so everywhere still fails on Linux.
+## D1431. A release builds its archives while CI runs (2026-12-24)
+
+**What.** The agent jar is its own reusable workflow. `release.yml` calls it first, then `ci` (told the jar exists) and the dist builds side by side. `host`, the only job that publishes, still needs `ci`, so a red `ci` publishes nothing. The shipped jar is still the one the tests ran with.
+
+**Why.** v0.2.1 took 40 min: `ci` 21 min, then the builds 17 min.
+
+## D1433. The size budget is checked when its inputs change, daily, and on the shipped binary (2026-12-24, amends D1210)
+
+**What.** The `size` job left `ci` for its own workflow: pushes and pull requests that touch a manifest, `Cargo.lock`, the agent or the iOS runner, and once a day on `main`. A release checks the Apple Silicon binary it is about to ship, before `host`.
+
+**Why.** It was 560 s of fat-LTO build on every code push, as long as the slowest test job. The binary was 33.6 MB of 36 MB at v0.2.1.
+
+**Lost.** A commit that only changes code and crosses the budget is reported up to a day later instead of on its own run. A release cannot ship over budget.
+## D1432. The Intel Mac release archive is cross-compiled on Apple Silicon (2026-12-24)
+
+**What.** `release.yml` runs the `macos-15-intel` entry of dist's matrix on `macos-15`; dist adds the Rust target and passes `--target`.
+
+**Measured** (2026-12-24): the build step took 980 s on `macos-15-intel` (v0.2.1) and `dist build` took 10 min 10 s of compile on `macos-15`; the binary is x86_64 and answered `--version` under Rosetta. Neither runner has `nasm`, so openh264 is built without assembly on both, as before.
+
+**Limit.** The archive is no longer run on Intel hardware while it is built (it never was tested there). `install-check` runs the published one on `macos-15-intel`.
+
+**Reopen if** a released Intel binary fails where the Apple Silicon one works.
+## D1439. A pull request dry-runs a release only when it changes what a release reads (2026-12-25)
+
+**What.** `release.yml` runs on a pull request only when the workflow, its build setup, dist's config, a `Cargo.toml`, `Cargo.lock`, the changelog or `ios-runner/` changes, and a new push to the pull request cancels the older run. A tag runs it as before and is never cancelled.
+
+**Why.** On a pull request it plans the release and builds the iOS runner on a macOS machine, about 30 seconds that a change to any other file cannot alter. The plan allows five macOS jobs at a time, and on 2026-12-24 and 25 jobs waited up to 90 minutes for one; three of the queued runs belonged to commits already replaced.
+## D1470. The agent waits 50 ms on a quiet encoder, not 10 ms (2026-12-24)
+
+**Problem.** The frame writer asked the encoder for output every 10 ms for as long as a daemon was attached. Each ask is a round trip to the codec's threads, and on a still screen, where nothing comes out, the agent used 2.0% of a core.
+
+**Choice.** Once nothing has been written for 1 s and no barrier is held, the wait is 50 ms. An output still ends the wait at once, so no frame is later for it. A keyframe request, a size change or a newer connection is seen up to 40 ms later than before.
+
+**Evidence.** Android 14 in a Linux container, software encoder, testbed on a still tab, release build, old and new in turn, 4 runs of 90 s each: the agent 1.6, 1.7, 2.3, 2.3% of a core before and 1.1, 1.1, 1.2, 1.1% after. `record start`, median of 8, 138 to 178 ms before and 146 to 185 ms after; `screenshot` 10 to 15 ms and 10 to 12 ms.
+
+**Rejected.** 100 ms: `record start` answered about 90 ms later (283, 136, 141 ms before; 249, 213, 239 ms after).
+## D1802. A search can match its own input (2026-12-24)
+
+After `Search = Tokyo`, the next `Tokyo` in a `do` matched the focused textbox exactly. The buttons included both “Tokyo, Japan” and “Tama, Tokyo, Japan”. Tapping the field left the picker open, so the next step looked elsewhere for Add city.
+
+When a plain tap repeats the value just set in a single public Search field and the focused input still holds it, keep the normal tap resolver’s ambiguity if every match is an enabled, tappable button and at least two labels differ after normalization. Include the input ref so the caller can choose it too. Explicit targets and standalone taps keep their usual meaning.
+
+A separate scan of button labels stopped a valid field tap for “Oslo” when “Search for Oslo in all locations” was visible. The resolver treats that label as too long. Reusing its choices preserves unique matches and leaves missing targets to the existing recovery path.
+## D1803. A distant numbered search can spend one fling on a collection scroll (10WH)
+
+On Android 14 the 1,000-row testbed advertised `ACTION_SCROLL_TO_POSITION` in ten reads. Reaching and tapping Row 999 took 36.32 and 38.34 seconds on b099af112. The first eligible fling carries the list identity and row in the same guarded request. Explicit limits keep the original gestures.
+
+The agent checks the live node as in D1328. A changed identity or covered window stops the request. Without the action or a matching sequence of at least three single-column items, the agent plays the original fling. Once it asks Android, even a false answer consumes the input. Only the settled screen can establish that the label was reached.
+
+## D1505. A text that lies off the screen is not a page fading out (2026-12-25, amends D1405)
+
+**Found.** D1405 holds a reply for 1 s while two or more texts of the page before are cut to under 80% of their area. The tree lists a text that lies wholly off the screen with a width or height below zero: the fields under a keyboard, the other tabs of a pager, the rows under a list. Such a text is inside its own old place, and its area, a negative number, is under 80% of itself. So two of them held every reply for 1 s. In 11 jobs on 9 apps (Android 14) 267 of 267 texts counted as cut were of this kind, and the step waited 1 s after the last change on the screen: every field of Contacts' new contact, the tabs of Clock, `Remove animations` in Settings.
+
+**Choice.** A text counts as cut only with a width and a height above zero.
+
+**Shown by.** OpenOdo's tabs, the case D1405 was made for, are still held: 60 texts counted as cut there, all slivers with a size. The times first given here were taken with the device's animations off and are withdrawn. With them on, tab changes in Clock went from 1,258 to 526 ms (medians, 14 per build, this rule with D1540 and D1525), and OpenOdo's tabs were answered with the leaving page in the list as often as before, which D1530 ends.
+## D1540. A step's tap is sent again only when its cover was there before it (2026-12-25, amends D1394)
+
+**Found.** `do ["Sheet 600", "Sheet nothing"]` on the testbed: the app logged two clicks on `Sheet nothing`, 3.2 s apart, in 5 of 6 runs, and in 3 of 6 when measured again. The sheet was still sliding in when the tap went out. The tap reached the button, which shows nothing, and the read after it had the sheet over the button. The reason said `covered`, so `do` swiped the page up and tapped once more.
+
+**Choice.** A tap is `covered` only when the element named as the cover stood in the same place on the screen the tap was aimed on. A cover that came or moved after that proves nothing about where the tap went, so no reason is given and nothing is sent again. A step that taps a point is never sent again either.
+
+## D1541. A sheet on its way over the next target is waited for (2026-12-25, amends D127)
+
+**Found.** In the same job the tap for `Sheet nothing` went out about 200 ms after the sheet began its 250 ms slide in about half of the runs on `main`, and twice it pressed the sheet's own `Close sheet`. After the first tap the reads that wait for the page to agree end early once two of them have the next step's target in one place with the same number of nodes (D127). A rising sheet is in the tree from its first read and leaves the button where it is, so those reads counted while the sheet was still moving.
+
+**Choice.** Two such reads do not count when a node whose edges moved between them lies over the target, or would if the edges went on the same way. Edges, not positions: Android lists only the part of a sheet that is on the screen, so a rising sheet grows. A node that held the target in both reads is its page and does not count. The reads then go on as they do without a next step, for up to 1 s in all. Text that ticks and things that move elsewhere on the page do not hold the step back.
+
+**Limits.** A sheet that begins to move after the next tap went out is not foreseen by this.
+
+## D1520. A search does not turn anything on or off, and takes no loose match in an app's own settings (2026-12-25)
+
+**Found.** A `do` step whose control was not on the screen changed other settings while it looked for a page. In Fossify Calendar `Manage event types` changed two switches and `Snooze length` turned off "Always use same snooze time". In Material Files `Show hidden files` turned off the list animation. The apps' preference files showed each one, on every run. Rows were opened when they shared one word with the name, and a pressable row whose switch has no action of its own is printed as a plain button.
+
+**Choice.** One word in common is enough to open a row only in the system's Settings, whose rows lead to pages. In an app's own settings pages a row is opened only when every word of its label is in the name. A row that is or holds a checkbox, switch or radio is never opened by a search and never taken for a control of nearly the same name; `prune` marks such a row `HOLDS_SWITCH`, and what is printed does not change. A door remembered from an earlier page is tapped only when it resolves to its own name: `Snooze time` had resolved to the switch `Always use same snooze time`. A step that finds nothing else ends in `no element matches`.
+
+**Shown by.** 29 searches in nine apps, 4 runs each per build on Android 14, half of them with the new build first. Of the 19 for something the app has, `main` finds 13 and this build finds the same 13, 52 of 52 runs each; the strict rule loses none. `main` changed another setting in 12 of 116 runs, this build in 0. Both miss the same six.
+
+**Limits.** A switch in a row the device has not listed yet is not known. Settings of an app that answer to one shared word and hold no switch are now left to the agent, which sees them in the reply.
+## D1506. A keyboard the daemon hid is not waited for (2026-12-25, amends D374)
+
+**Found.** A read made to aim waits up to 1.5 s for a keyboard when a field has the focus, none is listed and one was listed before. A field keeps the focus when the daemon hides its keyboard to reach what is under it, so every such read until the next input waited the whole 1.5 s. One `Save` in a form (OpenOdo, Android 14) made four of them, 6 s of a 7 s step.
+
+**Choice.** From a hide the daemon made to the next input it sends, that wait is skipped. Android only: an iPhone's runner can stop listing a keyboard that is still up (D374).
+
+**Shown by.** Six rounds with animations on, the build before D1505, D1525 and D1540 against the one with all of them, in turn: the OpenOdo job went from 9.9 to 3.4 s, SplitSmart from 14.0 to 7.7 s, Contacts from 10.4 to 7.5 s, Markor from 10.5 to 5.4 s (medians). `Save` in OpenOdo and `OK` in Markor were lost about half the time on both builds, which is a fault of its own. The times first given here were taken with animations off.
+
+**Limits.** A keyboard the app hides by itself is still waited for. Not run on an iPhone or a Simulator, whose behaviour is unchanged.
+
+## D1525. A keyboard that `back` closed is not waited for either (2026-12-25, amends D1506)
+
+**Found.** After `press back` closed a keyboard the field kept the focus, so the next aimed read waited the whole 1.5 s for a keyboard (D374). In Contacts' new-contact form (Android 14) the `tap` after `back` spent 1.6 s of 3.0 s in `resolve`.
+
+**Choice.** A `back` sent while the screen last read lists a keyboard marks it hidden, as `hide-keyboard` does (D1506). Android gives that `back` to the keyboard, not to the app. Not on a route that may send the key twice.
+
+**Limits.** A keyboard the app hides by itself is still waited for: nothing the tree or the input method reports says it will not come back. An app that brings the keyboard back after it closes is waited for no longer: in a test app that does, 40 runs per build with animations on (`do` with `back` then a tap), the build before was right 9 times and answered `ok` for a tap the keyboard took 27 times, this one 21 and 12 (D1545 ends the rest). Android only, and not run against an app that shows it late without a tap or a `back`.
+
+## D1542. `set` gives each field the focus before it writes it (2026-12-25, amends D1357)
+
+**Found.** A form that acts when a field loses the focus never saw that happen, because the one request wrote every field without focusing any. In a test app a date typed as `01022026` was sent as it was instead of `01/02/2026`, a `Submit` that waits for each field to have been visited stayed off, and a form that takes a field's text only while it has the focus was sent empty. The reply said `ok` each time. In Contacts the fields after the first did not read as set, because the check wants the focus where the text went, and were set a second time one by one.
+
+**Choice.** The agent sends `ACTION_FOCUS` before each `ACTION_SET_TEXT`, so a field is left the way it is when a person goes to the next one. It then reads the field back before the next takes the focus and says how many did (`read`). The host takes a field as set when it holds the text, wherever the focus is now, or when it read back at that moment and holds other text since: the app's own way to write it, which the reply shows. An empty field is never taken as set. After such a request no keyboard is waited for (D1506).
+
+**Limits.** Still no touch and no key presses. The last field keeps the focus, as after typing, so what the app does when that one is left has not happened when `set` replies.
+## D1515. A tap waits out the stretch a drag left at the end of a list (2026-12-25)
+
+**Found.** `do ["tap More fields"]` in Contacts scrolls to the button, answers `tapped … new screen` and opens nothing, 10 of 10 runs. In OpenOdo the same happens to `Save` at the end of a form: the vehicle was not saved in 10 of 10 runs and the reply said `ok`. A drag that takes a list past its end stretches it (Android 12 and later). A touch that lands while the stretch goes back stops the stretch and is not a click. The tree shows the list at rest by then. `input tap` on such a screen opened the page 1 of 20 times up to 0.2 s after the lift and 20 of 20 from 0.3 s.
+
+**Choice.** A drag or bare scroll that leaves no node able to scroll one way, which one could before, is answered once the screen has drawn nothing for 100 ms: the stretch draws until it is gone. The wait ends 600 ms after the lift whatever draws, and is all of the 600 ms on a device with no frames. A drag that ends in the middle of a list waits for nothing.
+
+**Shown by.** `main` and the change in turn, animations on. `More fields` opened 0 of 10 and 10 of 10 times, OpenOdo's vehicle was saved 0 of 10 and 10 of 10 times. `About phone`, the last row of Settings, by `tap` or by a bare `scroll` and then `tap`: 17 of 20 and 20 of 20. A call that drags into the end takes 100 to 200 ms more at the median. One that stops in the middle of the list takes the same time (1,105 and 1,097 ms).
+
+**Limits.** With two lists that scroll the same way, the end of one is not seen while the other can still scroll. Fewer scroll actions is not the sign: the header of Settings hands its own to the list as it folds, which is no end. A phone that draws the stretch with gaps over 100 ms could be tapped early.
+
+**Rejected.** A fixed wait after every drag. A second tap when nothing changes: an input is never sent twice.
+
+## D1516. A tap that scrolled is judged against the screen it was aimed on (2026-12-25)
+
+**Found.** A `tap` that scrolled to its target compared its result with the screen from before the scroll. A tap the app never took then answered `new screen`: the scroll was told as the effect of the tap. It also skipped the wait for late content that a tap which changes nothing gets.
+
+**Choice.** Where the call scrolled or hid the keyboard before the touch, the tap is judged against the screen it was aimed on. A tap that changes nothing there says `no change after …`. The lines under it still say what changed from the screen the agent had, as a full listing when that is most of it, so what the scroll brought is not lost, and a tap that fails leaves that screen as the agent's. A tap after which something drew while no element changed is not told as no change, because an agent that reads that may tap again: an icon may have changed its picture. The reply says `something drew after the tap, but no element changed` (`unlisted`) and names a screenshot. It does not say that the icon drew (D222): the list's scrollbar fades out after the scroll, and the last frame of the scroll can come after the tap begins, so a button that drew nothing was told as drawn in 4 of 6 runs of a build that did. Waiting for the video before the touch would let the aim grow old.
+
+**Shown by.** With D1515 left out, the Settings case answers `no change after 1457ms`, 3 of 3, where `main` answers `new screen`. `a_tap_on_text_further_down_the_list_scrolls_to_it_and_taps_it` fails on `main` with `changed: true` for a tap that changed nothing.
+
+## D1545. A keyboard that is coming up is taken where it will rest (2026-12-25, amends D852)
+
+**Found.** An app that brings its keyboard back after it is hidden had `do ["Name = Ada", "back", "Save"]` type a letter into the form and answer `ok … tapped "SAVE"`. The last read before the tap listed the keyboard in the middle of its slide, at y 558 to 820 on a screen 640 pt high, below the button. By the time the finger went down it was over the button.
+
+**Choice.** The agent reports an input-method window that reaches past the bottom of the display as resting on it, so what it will cover is under the keyboard from its first read (D852).
+
+**Shown by.** A test app that shows its keyboard again 0 to 1,400 ms after each hide, counted from its own log, 80 runs per build with animations on: `ok` for a tap the keyboard took 39 times before D1525, 12 times with it, never with this. Right 9, 34 and 33 times; the rest answer that the button is under the keyboard. In the 10 runs per build where the keyboard stays away, and 12 more where the app closes it on `enter`, every run was right. Markor's new-file dialog, name typed and `OK` pressed after a restart: 5 of 10 files made on `main`, 10 of 10 with this and D1546.
+
+**Limits.** A keyboard that slides away is taken at its resting place too while it reaches past the display, so a tap in that moment may send one more `back` before it. That `back` left the page in none of the 12 runs that ended with the app closing its keyboard. Two of 160 earlier runs of the same change on an older build still had `ok` for a tap the keyboard took, and 66 traced runs did not show it again. With D1546 it was one in 121, on a loaded box, and none in 73 runs after it. A keyboard that starts up between the last read and the touch is not seen. Android only.
+
+## D1546. A read ahead stands down when a window reaches past its size (2026-12-25, amends D1363, D1545)
+
+**Found.** A read ahead takes its width and height from the last full read. After a turn from landscape to portrait, a background read was judged against the landscape height. In a form with the keyboard open the status bar was listed as content, the buttons below the old height were left out, and the next tap, which only moved the focus, answered `new screen`. D1545 moved the open keyboard up to the old height as well, so two fields in plain sight read `under-keyboard`.
+
+**Choice.** A read ahead ends when any window reaches past the width or height it was given, as it does for a bar it does not know. The next request then reads in full, which takes the new size first. This asks the device for nothing more, and it covers the edge bars, what counts as on screen, and a keyboard still coming up. Only a full read moves a keyboard to its resting place.
+
+**Shown by.** The testbed's form, keyboard open, turned, left for 2.2 s, read, then `Email` tapped, 5 runs per build and way with animations on. Landscape to portrait: `main` had the wrong list 4 times and D1545 alone 5 times, this one never. Portrait to landscape was right on all three.
+
+**Limits.** The first read after a turn takes about 60 ms where a read ahead gave 8 ms. An app that keeps a window past the edge of the display gets no read ahead while it does. A turn that leaves every window inside the old size is not seen, but a full-screen window always reaches past it one way. Android only.
+
+## D1530. One line of the page before is enough to wait for its end (2026-12-25, amends D1405 and D1505)
+
+**Found.** With animations on, OpenOdo's tabs (Compose, Android 14) were still answered with the page that leaves in the list: 3 of 8 tab changes in each round, on the build before D1505 and on the one after it alike. D1405 asks for two texts of the page before cut to slivers. `Records` has one text the next page cuts, its title `History`, and its `Add record` button is whole. On the way from `Reminders` to `Settings` no text is cut: the new title is drawn on the old one, and both are listed whole.
+
+**Choice.** One such cut text is enough. So is a new text on one of the page before that has not moved, with the same left edge and height and less than half a line away, which is how one title follows another. A text is held against the text of the page before that fits it best, so a small one inside a large one of the same words does not pass for cut.
+
+**Shown by.** `main` and the change in turn, animations on, 40 tab changes of OpenOdo per build: 15 replies listed the page that leaves on `main`, none with the change. The build before D1505 has the same 15 of 40. The reply comes at 940 ms at the median where it came at 566, because the old page stays that long. Clock and Settings listed no old text on either build; Clock answers 50 ms later, Settings no later. Eleven app jobs, 4 rounds: no job slower beyond its spread.
+
+**Limits.** An app that puts a new line exactly on an old one that stays is waited on for up to one second (`HELD_FADING`). A page that leaves without a cut text and without a title in the place of the old one is still not seen.
+
+## D1560. A web page's keyboard goes before a tap that would pull the page back (Android, 2026-12-25)
+
+**Found.** Chromium WebView 125: with the focused field scrolled out of view, a finger's `mousedown` hit the checkbox, the page jumped from scrollY 604 to 119 to show the field, and `mouseup` and `click` landed on the body. The reply said `ok ... tapped "Newsletter" · new screen` and nothing changed (10 of 10 runs, and the same for a button). `adb shell input tap` alone does it, so no check after the tap can repair it. With the field wholly in view there was no jump, and native forms never take this path.
+
+**Choice.** With the keyboard up over a web view, a tap whose target is not on the screen hides the keyboard before searching. A target that is on screen while no focused field is wholly inside the web view gets the keyboard hidden too, then is read again (and searched for again if it left the screen). The press is sent once. This is for Android; iOS was not tried and is unchanged.
+
+While the page is searched again, the control keeps its ref by Chromium's own id for it (`RefTable::hold`), and no other control may take that ref. Without this the page that jumped back showed another `Add` where the first had been, the ref went to it by place and label, and the wrong row was pressed.
+
+**Shown by.** A test page in a web view, counted from the page's own events, 10 runs per build with animations on. A checkbox and a button further down, a button under the keyboard and a checkbox after a scroll: `main` changed nothing and answered `ok` in 40 of 40 runs, this one was right in 40 of 40. On a page with nothing to scroll both were right in 40 of 40 at the same speed.
+
+On a list of 30 rows that each have an `Add` button, scrolled down and tapped by ref, 10 runs per build: `main` pressed nothing and answered `ok` 10 times, the version without the held ref pressed another row's button 10 times, and this one pressed the right button 10 times.
+
+**Rejected.** Hiding the keyboard for every web tap (a tap beside the focused field works and would pay for a hide). Tapping again when the click is lost (input is never sent twice).
+
+**Reopen if.** A WebView pulls the page back with the field wholly in view, or with the keyboard down.
+## D1510. A search right after a launch waits the long wait once at a list's end, not at every drag (2026-12-25, amends D140)
+
+**Found.** For 30 s after a `launch`, an action that draws nothing is watched for 2,000 ms where a warm one is watched for 500 (`COLD_CHANGE_WAIT`). The drags that look for a name took the same wait. A drag that draws nothing is usually the end of a list, or a view that says it scrolls and does not (a month of Fossify Calendar, a Settings page), and a search makes two such drags each way, so one search spent 8 s watching.
+
+**Choice.** A drag of a search waits 500 ms. The first in a row that shows nothing, in a list that does not say it is at its end, is watched for the rest of the 2,000 ms and the screen is read again; if it changed, the search goes on as if it had answered in time. The second in a row is not. The same holds for `scroll` with `until`. The way back, a plain `scroll`, a `tap` and an `expect_change_ms` below 500 are unchanged.
+
+**Shown by.** Android 14 in a Linux container, animations on and read back before every run, builds in turn. A list in a web view that draws 1.0 to 1.5 s after each drag, opened by the `launch` before the search, 10 runs per build: a name two drags down was found and tapped 10 of 10 on `main` and with this, a name four drags down 10 of 10 on both. With 500 ms for every drag, which this change first had, they were found 3 and 1 times of 10 and the answer was a wrong "no element matches". A name that is not there was found by none. Fossify Calendar right after a launch, 10 or 11 runs per build: a name in its settings 12.6 to 9.6 s, two that are not there 16.5 to 12.8 s and 15.1 to 12.2 s, with the same answers and no setting changed.
+
+**Rejected.** 500 ms for every drag: 3 s faster still in the calendar, and wrong on a late list. Dropping the long wait for good once the app answered a drag in time: no faster in the calendar.
+
+**Limits.** A list that needs more than 500 ms after the second drag in a row, when the first showed nothing in 2,000 ms, reads as ended. On the late list above the search is slower than before, because it waits in two parts: 4.8 against 4.4 s and 7.9 against 7.1 s for the two names, and 12.0 against 9.4 s for the one that is not there.
+## D1495. A `do` writes consecutive `Field = value` lines in one request (2026-12-25)
+
+**Problem.** `do` turns each `Field = value` line into its own one-field `set`, and a one-field `set` taps the field, waits for focus and the keyboard, types, and settles. Four such lines and a button took 2.5 s on Android 14, while one `set` of the same four fields took 0.33 s through D1357's single write.
+
+**Choice.** In the batch loop of a `do`, a run of one-field `set` steps that D1357 could write together is written that way. The reply still answers each step on its own line, and a field the one write did not land is set by its own step. A field written this way takes no focus and brings no keyboard, so the last field of the run is typed as before unless the next step taps or sets something the screen already shows, or there is no next step. Secrets, rows, passwords, search fields, web fields, repeated fields, guarded fields and steps with `expect` are not merged.
+
+**What made it safe.** The first version (same code, on an agent that focused no field) lost end states that were right without it: a date formatted on blur stayed raw, a button enabled by a blur stayed disabled, and a model updated only `if (hasFocus())` stayed empty under an `ok` reply. Since D1542 the one request gives each field the focus before it writes it, and those three cases are right.
+
+**Shown by.** Android 14 in a Linux container, animations on, this change and the tree without it in turn, 10 runs each, counted from a probe app's own log or the app's own data. A date formatted on blur, a button enabled once each field was left, an autofill on blur, inserted fields and a picker opened by a click: the same right end state on both, 0.6 to 1.3 s less at the median. A dropdown that covers the next field: an error in 10 of 10 without this, right in 10 of 10 with it. A contact with three fields and `Save` went from 2.55 to 1.81 s. A secret among the fields reached the app and no reply, trace or logcat line in 20 runs. Before that, 5 runs each of a field that opens a picker on focus, one that takes text only with the focus, one that enables the next and a Compose form ended the same on both.
+
+A field that rejects its value (a date given letters), first in the run: the first version went past it, tapped `Submit` and answered `ok 2 steps`, because the loop had already moved on when no field of the request landed. The loop now goes back to the first field that was not written, whichever it is, and the `do` stops there as it does without this. `a_do_stops_at_the_field_that_was_not_written` holds that.
+
+**Limits.** Where nothing can be merged the time is the same. A field that takes the focus back while its value is invalid no longer stops the `do`: every field is written and the button is tapped, as with one `set` of those fields. A merged field gets no touch and no key presses. An app that needs either sees only the focus and the text change. `batch` and the CLI are unchanged.
+## D1590. A web page's `<label>` is not a page bar (Android, 2026-12-25)
+
+**Found.** Chromium WebView 125, a form with the keyboard up: `tap "Above button"` was refused `under the page's bar` 10 of 10, with no bar on the page. The keyboard shortened the web view, whose edge then cut the `<label>` of the next field, so the block ended flush with the foot like a fixed bar. A label's bounds are the union of its inline pieces, which took in the button on the line above.
+
+**Choice.** The agent marks a node whose `chromeRole` is `labelText` (`l`), and `prune` does not keep it as a fixed bar. A label wraps a field's name; it is not a bar.
+
+**Rejected.** A block that Chromium says is cut (`unclippedBottom` past its bounds) is no bar: a fixed footer or sheet that peeks past the edge is cut too, and a tap would go to it.
+
+**Shown by.** The same form, `main` and the change in turn, animations on, counted from the page's own events, 10 runs per build: refused 10 of 10 on `main`, pressed 10 of 10 with the change. A row under a fixed `<nav>` of two buttons is refused 10 of 10 on both, as is one under a `<nav>` with padding, and a button in the bar is pressed 10 of 10 on both.
+
+**Limits.** Another inline element that wraps a block (`<span>`, `<a>`) and is cut at an edge is still taken for a bar, which refuses and presses nothing. A fixed `<div>` with one button in it is not in Chromium's tree at all, so a tap under it presses the bar and reads `ok`, with and without this change.
+
+**Reopen if.** A page's bar is a `<label>`.
+
+## D1535. A WebView's nodes are asked for without their siblings (Android, 2026-12-25)
+
+**Found.** A read of a page in a WebView is walked whole every time (D636), and nearly all of it was the app handing nodes over: 372 of 390 ms for an article of 657 nodes on Android 14 with WebView 125, against 2 ms of encoding. `getChild` with `FLAG_PREFETCH_SIBLINGS` answers Chromium's virtual nodes many times slower.
+
+**Choice.** At and under an `android.webkit.WebView` node the children are asked for depth-first and uninterruptible only. Everything above it keeps the sibling flag, which native screens need. The cache is still cleared before every read, so no node is older than before.
+
+**Shown by.** One read at the median: 404 to 41 ms for a shop list of 616 nodes, 152 to 86 ms for the article, 11 to 4 ms for a page of 77 nodes. Old, new and old asked back to back, 809 reads on five pages: the new read equalled the old ones in 800, and in the other nine, on a page that was changing, it equalled one of the two. A page that redraws every frame changed between any two reads, so only its time counts. Whole actions with animations on are in `progress.md`: a tap on the shop list 1,592 to 943 ms, none slower.
+
+**Rejected.** Keeping a WebView's nodes between reads, which would trust Chromium to announce every change. No prefetch at all reads about as fast here but costs a request per node, which D1364 saw queue behind frames on a phone.
+
+**Limits.** One WebView version, in a container. Pages under about 100 nodes gain nothing you would notice. Android 13 and later only; below that no flags are passed.
+
+## D1610. A page's fixed bar around one button is kept (2026-12-25, amends D941)
+
+**Found.** A `div` fixed at the foot of a web page with one button in it, on a list row: `tap` on the row pressed the bar's button and answered `ok tapped "Row 2 button"`, 10 of 10. Chromium does list the `div`. `fold_wrappers` dropped it as an unnamed wrapper of one control, so `covered_by` had no bar to see. A `nav`, or a bar with two buttons, was refused.
+
+**Choice.** A wrapper that `fixed_bar` calls a page's bar is not folded. It prints no line, and its bounds, padding included, cover what is under them as any bar's do.
+
+**Rejected.** Treating any later clickable node over the tap point as a cover: the tree gives no drawing order in a web page, so which of two overlapping controls is on top is not known, and a link wrapped over two lines has bounds that hold its neighbor. A hit test: the accessibility tree offers none.
+
+**Shown by.** Android 14, WebView 125, animations on, the page's own click log, 10 runs per build. A one-button bar at the foot, `main` pressed the bar 10 times and this refuses as `under the page's bar` 10 times. At the head of a scrolled page, 10 wrong and 10 right. A cookie banner with one `Accept`, 10 wrong and 10 refused. A `nav` bar, a padded bar, the bar's own button, a checkbox, a link, a card with a button inside, a label around its checkbox and 20 targets of two long pages did the same on both builds.
+
+**Limits.** A round chat button, a floating card with a margin, a bar under 80% of the web view, and a bar with a name of its own are not bars here: a tap on a control under one still presses it and says `ok`. An unnamed block of one control that the screen's edge cuts now counts as a bar for anything drawn over it. It takes a ref, so later refs are one higher. iOS Safari shares the pruning and was not run.
+
+## D1680. A sliding activity can have a clipped root (amends D1362)
+
+**Found.** Android 14 listed Display at x 70 on a 360 pt screen but clipped the root to the visible part. D1362 missed the offset. The tap for Dark theme went to x 379. A tap on the same switch after the page landed worked.
+
+**Choice.** Count an application window as moving if its size matches the screen within a point and either coordinate is more than a point from zero. On Android this keeps the content path from handing the page to the next step while it moves. A reply without a next step can still go out early. The next read then looks for two matching trees at rest until 600 ms from that reply. It uses the last read even if the page still moves.
+
+**Shown by.** Ten alternating runs per build on Android 14, animations at 1. With `Display` then `Dark theme = on`, Android reported night mode on 4 times on main and 10 with this change. With a tall cutout, main reported success 6 times and left night mode off all 10 times. The change turned it on all 10 times. The testbed logged 7 taps on button b2 instead of the switch on main and none with the change.
+
+**Limits.** A stationary dialog over a displaced screen-sized application still counts as moving if Android lists both. This can raise the ordinary hold from 50 to 100 ms. A chained action can wait until the content path falls back to frames, normally after 1,500 ms from the first change or an earlier timeout. These are separate from the 600 ms check. Auto-rotate worked 20 times on each build but its median rose from 3,624.5 to 3,804 ms.
+
+## D1700. A phone's side gesture windows cover nothing, and a strip is looked along with its own drags (Android, 2026-12-25, amends D140)
+
+**Found.** On an Honor X8 (Android 13, MagicOS), `scroll` until `Row 150` of a numbered list failed 5 of 5 with `scroll target changed: covered` on `main`, and worked 5 of 5 on the build before the row jump. MagicOS keeps two system windows, 45 px wide, down the left and right edges for the back swipe (`GestureNavLeft`, `GestureNavRight`). `covered` left out bars along the top and bottom only, so every node as wide as the screen counted as covered. No emulator has these windows. On the same phone, `tap List` from a tab far along the testbed's row of tabs answered `no element matches "List"`, 5 of 5, on `main` and on 0.2.1: the six drags of a look were one sum for all ways, and the way right had spent them.
+
+**Choice.** `covered` leaves out a system window at the left or right edge, at most a tenth of the screen wide and at least half as tall, whose package is System UI or has no dot in it: MagicOS names its strips `gesture`, and Android installs no app under a name without a dot, so another app's sidebar still covers. A row jump that finds the list covered, or another window or app in its place, sends nothing and answers as a touch does when a window appeared over it. For any other refusal the ordinary drag follows, where it was an error before. Each way along a strip has six drags to itself.
+
+**Shown by.** The Honor X8, the testbed's own list and tabs, 5 runs per build, turn about with an app restart before each. `Row 150`: 0.2.1 5 of 5 at 8.1 s, before the jump 5 of 5 at 4.5 s, `main` 0 of 5, this 5 of 5 at 0.64 s. `List`: 0 of 5, 0 of 5, 0 of 5, this 5 of 5 at 4.0 s.
+
+**Limits.** A tap on a name that is nowhere can now drag a strip up to 12 times where it stopped at 6 in all. The long press by name and the direct fill of a field use the same `covered` and were not run on this phone.
+
+## D1670. Let the time picker finish moving before the next input (2026-12-26)
+
+Android 14 Clock exposed the hour and minute fields while the window still had the dial's bounds. A tap aimed at the old hour position missed after a 34-point shift. The recovery swipe began outside the dialog and dismissed it. Later, the keyboard moved the dialog up another 90 points. Two reads could agree while the keyboard still extended to y 791 on a 640-point display.
+
+After switching to text entry, wait 400 ms before checking the window. Checking immediately still missed once in four attempts. Before touching the hour, and after typing each part, require two agreeing trees with the same window bounds and the keyboard bottom within one point of the screen. Stop if the picker still moves at the deadline. Only the hour waits for a focused field's keyboard to appear. A stable screen without a keyboard can proceed at the deadline.
+
+Clock can also save the alarm and then show a confirmation message beside Add alarm. Discard the nearest neighbour if its resource ID ends in `/snackbar_text`. Filtering it out before choosing a neighbour made an unrelated time farther away look like the field's value.
+
+The delay applies to other typed time pickers too. Two matching reads cannot rule out a later resize. A missing keyboard can add 1.5 seconds per attempt plus polling and read time. No change to dial gestures or the confirmation tap.
+## D1740. A row near the top of a list can handle a touch itself
+
+The Android testbed handles touches on a row without advertising a click. Near the top of the screen, `do` mistook that row for the page title. Even `tap "Row 0"` in a job returned `already on` without touching the row.
+
+Outside an edit, let the usual tap path handle a resolved, enabled cell directly under a single-column list outside web content. The cell must have no children in the source tree and carry neither the heading nor the password flag. Ambiguous names keep the previous behavior.
+
+Checking the rendered children alone let a tap on Account reach an unnamed child that handled Remove. The source tree still contained that child. A child omitted by the device remains invisible to this check, and an unmarked inert cell can look just like one that handles touch.
+
+## D1790. Verify the saved value after a field opens a text dialog (2026-12-26)
+
+Android 14 Clock sometimes moved its label dialog as the keyboard appeared. In 14 of 20 attempts across two builds, `Label = Run` reported success while the editor still showed `Running` and the database held a blank label. The last tap landed at y=331 or 332 in all 14 failures and at y=225 in all six saves.
+
+When a field opens a dialog for text entry, identify one ordinary editor and one confirmation button in a separate window of the same app. Keep a resolved list choice ahead of typing. If the requested text matches a dialog action such as OK or Cancel, treat it as text only after checking the editor and excluding competing choices. Refuse ambiguous editors, secure fields and same-window dialogs before typing.
+
+Read the complete text, wait for the windows to settle as in D1670, then check the editor and the same enabled button again. Tap once through the normal approval guard. Require the editor window to disappear and the source row to show the requested value. A renamed row can acquire a new reference. For a single button require the same platform identity. For a list item require the same field ID and position under a uniquely matching parent in the same slot. Bounds alone cannot identify a saved row.
+
+The receipt proves what the app shows. A slow update, a changed layout or a missing identity can leave a real save unverified. Without a visible keyboard, the wait can add 1.5 seconds plus reads. D148 still compares a closed choice before opening it. In one Clock trial this treated `run` and `Run` as equal and skipped a case-only rename. The closed row alone does not distinguish an editor from a list of choices.
+
+A new Android activity can occupy another window without covering the page as a dialog. Wait while the front screen is unclear. If the editor is on a page, type and leave Save to the job. The strict confirmation checks apply only to dialogs. A dialog in the original window, including an iOS alert in the app tree, still needs separate actions. The error describes them. The daemon cannot prove from a window change that such an alert closed.
+
+Accept a changed hint on the named row and a value following the name with a space, colon and space, or comma and space. Compare the remaining text literally. The general check reader strips punctuation and can read a nearby control. Either could certify a different value, such as `-Run` for `Run`. A summary displayed only on another element can still leave a save unverified.
+
+## D1801. Keep weekday taps in the newly added alarm (2026-12-26)
+
+Expanding a row or scrolling can turn a named Repeat step into a reference. Preserve the original name so the step can still choose days. A reference supplied by the caller keeps its usual meaning.
+
+Only a unique Repeat checkbox in the uniquely matched row qualifies. If days are visible, require Repeat on and seven distinct day controls before choosing any. Check the row, field and choices again after each tap. Stop on a lost match. Trying the ordinary set again could undo the first tap or change a different row.
+
+Choosing several days goes through the `do` helper. A saved `act` can set a checkbox on or off, but it cannot reconstruct the row that `do` added and pick its days. Save one manual Repeat step after a successful choice. Replay must stop there and name the schedule. Recording the individual taps could toggle days on the wrong alarm.
+

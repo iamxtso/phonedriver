@@ -2,7 +2,7 @@
 
 use super::aim::{exit_of, only_the_signal};
 use super::content::Scrolled;
-use super::look::Skip;
+use super::look::{Skip, differs, usual_wait};
 use super::ops::SYSTEM_UI;
 use super::typing::{
     Enter, NO_FIELD_THERE, RUN_CHARS, SECRET_AS_KEYS, Typing, may_replace, no_adding, no_erasing,
@@ -363,7 +363,8 @@ impl Actor {
         // (iOS Contacts, run i2c). The tap does both and finds the element again, since the form moves when the
         // keyboard goes.
         let started = self.begin_action().await;
-        self.device()?.hide_keyboard().await?;
+        self.hide_keyboard().await?;
+
         self.settle_probing(cfg, started, false, None).await;
         let now = self.fresh(s).await?;
         let r = s.resolve(&Target::Ref { r#ref: e.r#ref }, &now)?;
@@ -1122,7 +1123,16 @@ impl Actor {
         }
     }
 
+    /// The action, its reply told against the screen the agent has where it was judged against a later one.
     async fn act_once(&mut self, s: &mut Session, p: ActParams) -> Result<ActionResult, Error> {
+        let done = Box::pin(self.act_aimed(s, p)).await;
+        match self.made_way.take() {
+            Some(seen) => since(s, seen, done),
+            None => done,
+        }
+    }
+
+    async fn act_aimed(&mut self, s: &mut Session, p: ActParams) -> Result<ActionResult, Error> {
         if let Some(c) = &self.stuck {
             return Err(faults::left_unread(c));
         }
@@ -1218,6 +1228,8 @@ impl Actor {
                     "this device cannot inject touches",
                 )?;
                 let mut looked = String::new();
+                let mut hid = false;
+                let chromium = p.settle && device.info().id.starts_with("android:");
                 let Resolved {
                     at,
                     line: element,
@@ -1235,6 +1247,15 @@ impl Actor {
                         r = Box::pin(self.resolve_target_as(s, &target, true)).await;
                     }
                     self.lap("resolve", t);
+                    // Searched with the keyboard down: the focused field would pull a web page back at the tap.
+                    if chromium
+                        && s.last.as_ref().is_some_and(web_keyboard)
+                        && matches!(&r, Err(Error::NotFound { similar, held: None, .. }) if similar.is_empty())
+                    {
+                        self.without_keyboard(s).await?;
+                        hid = true;
+                        r = Box::pin(self.resolve_target_as(s, &target, true)).await;
+                    }
                     match r {
                         Err(Error::NotFound {
                             similar,
@@ -1271,10 +1292,28 @@ impl Actor {
                 }) {
                     return Err(Error::Disabled { r#ref: e.r#ref });
                 }
-                let mut hid = false;
-                let (at, element, found, covered, beside_bar) = match (under_keyboard, &found) {
-                    (true, Some(e)) => {
-                        let r = self.out_from_under_keyboard(s, cfg, p.settle, e).await?;
+                let mut jumps = false;
+                if let Some(e) = found
+                    .as_ref()
+                    .filter(|_| chromium && !hid && s.last.as_ref().is_some_and(web_keyboard))
+                {
+                    let now = self.fresh(s).await?;
+                    jumps = scrolls_back_on_tap(&now, e, under_keyboard) && s.refs.hold(e.r#ref);
+                }
+                let (at, element, found, covered, beside_bar) = match &found {
+                    Some(e) if under_keyboard || jumps => {
+                        let r = match self.out_from_under_keyboard(s, cfg, p.settle, e).await {
+                            Err(Error::StaleRef { .. }) if jumps => {
+                                let same = Target::Ref { r#ref: e.r#ref };
+                                self.look_for(s, cfg, &same).await.map(|(r, said)| {
+                                    looked = said;
+                                    r
+                                })
+                            }
+                            r => r,
+                        };
+                        s.refs.release();
+                        let r = r?;
                         hid = true;
                         (r.at, r.line, r.element, r.covered, r.beside_bar)
                     }
@@ -1327,7 +1366,17 @@ impl Actor {
                     }
                     false => None,
                 };
+                // A tap this call scrolled or hid the keyboard for is judged against the screen it was aimed on, so
+                // that what made way for it is not told as its effect (decision D1516).
+                if p.settle
+                    && (hid || !looked.is_empty())
+                    && let Some(aimed) = self.guard_view.as_ref().map(|(_, aimed)| aimed.clone())
+                {
+                    self.made_way = s.last.clone();
+                    s.set_last(Some(aimed));
+                }
                 let press = Press::of(
+                    s,
                     self.aimed_on.as_ref(),
                     found.as_ref(),
                     count.unwrap_or(1),
@@ -1970,7 +2019,8 @@ impl Actor {
                         .await;
                 }
                 let started = self.begin_action().await;
-                let via = device.hide_keyboard().await?;
+                let via = self.hide_keyboard().await?;
+
                 if p.settle {
                     let until = Instant::now() + KEYBOARD_GONE_WAIT;
                     while Instant::now() < until
@@ -2025,7 +2075,15 @@ impl Actor {
                 if serde_json::from_value::<Key>(Value::String(key.replace('-', "_"))).is_ok() {
                     self.still_typing_into(s).await?;
                 }
+                // With a keyboard up Android gives `back` to the keyboard, not to the app.
+                let closes_keyboard = key == "back"
+                    && !device.key_maybe_twice()
+                    && self
+                        .shown()
+                        .as_ref()
+                        .is_some_and(super::observe::keyboard_up);
                 let via = self.watching(press(&*device, &key)).await?;
+                self.keyboard_hidden = closes_keyboard;
                 let mut summary = match via {
                     Some(how) => format!("pressed {key} via {how}"),
                     None => format!("pressed {key}"),
@@ -3157,6 +3215,14 @@ impl Actor {
         r.nochange = nochange::explain(&tap, rendered, &tree, |region| {
             motion.as_ref().and_then(|m| m.drawn(region))
         });
+        if let Some(nochange::NoChange::Covered { by, .. }) = r.nochange
+            && let Some(aimed_on) = self.aimed_on.as_ref().filter(|_| target.is_some())
+        {
+            let frame = |on: &Rendered| on.index_of(by).map(|i| on.elements[i].bounds);
+            if frame(aimed_on) != frame(rendered) {
+                r.nochange = None;
+            }
+        }
         self.lap("nochange", t);
         Ok(r)
     }
@@ -3716,11 +3782,14 @@ impl Actor {
                 .finish(s, settle, cfg, started, summary, None, None)
                 .await;
         };
+        let (quick, late) = usual_wait(cfg);
         let mut gestures = 0u32;
         let mut idle = 0u32;
         let mut moved_any = false;
         let mut last = None;
         let may_fling = frames_flow(&*device) && device.info().id.starts_with("android:");
+        let mut may_position =
+            max.is_none() && matches!(direction, Direction::Down | Direction::Up);
         let max = max.unwrap_or_else(|| default_scroll_limit(&until, &now, direction));
         let on_ios = !device.info().id.starts_with("android:");
         let mut cut_short = false;
@@ -3876,19 +3945,39 @@ impl Actor {
             });
             let done = if fling {
                 let started = self.begin_action().await;
-                device.gesture(g).await?;
+                if may_position
+                    && let Some(holder) = holder
+                    && let Some((prefix, row)) = numbered_row(&until, &now, holder)
+                    && let Some(tree) = self.shown()
+                    && let Ok(list) = s.refs.checked_node(&now, &tree, holder)
+                    && let Some(app) = tree
+                        .windows
+                        .iter()
+                        .find(|w| w.id == list.window)
+                        .and_then(|w| w.package.as_deref())
+                {
+                    may_position = false;
+                    device.fling_to_row(g, app, list, prefix, row).await?;
+                } else {
+                    device.gesture(g).await?;
+                }
+
                 Scrolled {
                     st: self.settle(cfg, started).await,
                     now: self.fresh(s).await?,
                     at_the_end: false,
                 }
             } else {
-                self.scrolled(s, cfg, g).await?
+                self.scrolled(s, quick, g).await?
             };
             gestures += 1;
             last = Some(done.st);
             let mut next = Box::new(done.now);
-            let moved = !matches!(diff(&now, &next), DiffOrFull::Diff(c) if c.is_empty());
+            let mut moved = differs(&now, &next);
+            if !moved && !fling && !done.at_the_end && idle == 0 {
+                *next = self.shown_late(s, cfg, late, *next).await?;
+                moved = differs(&now, &next);
+            }
             cut_short = holder
                 .and_then(|h| super::look::shifted(&now, &next, h, dir))
                 .zip(finger)
@@ -3924,6 +4013,39 @@ impl Actor {
             now = *next;
         }
     }
+}
+
+/// A reply judged against the screen its tap was aimed on, its lines told against `seen`, the one the agent has.
+/// A tap that failed leaves the agent with `seen`.
+fn since(
+    s: &mut Session,
+    seen: Rendered,
+    done: Result<ActionResult, Error>,
+) -> Result<ActionResult, Error> {
+    let mut r = match done {
+        Ok(r) => r,
+        Err(e) => {
+            s.set_last(Some(seen));
+            return Err(e);
+        }
+    };
+    if let Some(now) = s.last.as_ref().filter(|_| r.observation.kind == Kind::Diff) {
+        if r.changed
+            && r.observation.text.is_empty()
+            && r.verified.is_none()
+            && r.nochange.is_none()
+        {
+            r.nochange = Some(nochange::NoChange::Unlisted);
+        }
+        (r.observation.kind, r.observation.text) = match diff(&seen, now) {
+            DiffOrFull::Full => (
+                Kind::Full,
+                now.text(&Filters::default()).unwrap_or_default(),
+            ),
+            changes => (Kind::Diff, changes.text(now)),
+        };
+    }
+    Ok(r)
 }
 
 struct Launched<'a> {
@@ -4286,4 +4408,30 @@ fn cut_from(held: &str, value: &str) -> bool {
         .take_while(|(a, b)| a == b)
         .count();
     value.len() <= held.len() && ahead + behind >= value.len()
+}
+
+fn web_keyboard(now: &Rendered) -> bool {
+    now.header.keyboard.is_some() && now.elements.iter().any(|e| e.role == Role::WebView)
+}
+
+/// Chromium scrolls a focused field that is not wholly in view back into it when the focus leaves, between a tap's
+/// touch and its release, so the click lands elsewhere (decision D1560). It does so too when the keyboard goes.
+fn scrolls_back_on_tap(now: &Rendered, e: &Element, under_keyboard: bool) -> bool {
+    if now.header.keyboard.is_none() || e.role.is_text_entry() && !under_keyboard {
+        return false;
+    }
+    let Some(web) = now.index_of(e.r#ref).and_then(|i| {
+        now.ancestors(i)
+            .find(|&a| now.elements[a].role == Role::WebView)
+    }) else {
+        return false;
+    };
+    let web = now.elements[web].bounds;
+    under_keyboard
+        || !now.elements.iter().any(|f| {
+            f.role.is_text_entry()
+                && f.state.contains(ElementState::FOCUSED)
+                && f.bounds.y > web.y + 1.0
+                && f.bounds.y + f.bounds.h < web.y + web.h - 1.0
+        })
 }
