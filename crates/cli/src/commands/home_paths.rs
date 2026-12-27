@@ -173,7 +173,8 @@ pub fn run(json_mode: bool) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     println!(
-        "root     {}  ({}, {})",
+        "{:<15} {}  ({}, {})",
+        "root",
         roots.root.display(),
         roots.source,
         if roots.root.is_dir() {
@@ -182,36 +183,48 @@ pub fn run(json_mode: bool) -> ExitCode {
             "missing"
         }
     );
-    println!("layout   {} schema {}", home::LAYOUT, store::SCHEMA_VERSION);
+    println!(
+        "{:<15} {} schema {}",
+        "layout",
+        home::LAYOUT,
+        store::SCHEMA_VERSION
+    );
     if !foreign.is_empty() {
-        println!("foreign  {}", foreign.join(", "));
-        println!("         {}", home::foreign_error(&roots, &foreign));
-    }
-    println!("store    {}", store["path"].as_str().unwrap_or_default());
-    match store.get("error").and_then(|v| v.as_str()) {
-        Some(e) => println!("         {e}"),
-        None if store["exists"] == false => println!(
-            "         not created yet; the next command that needs the store creates schema {} ({})",
-            store::SCHEMA_VERSION,
-            home::LAYOUT
-        ),
-        None => println!("         schema {} ({})", store["schema"], home::LAYOUT),
+        println!("{:<15} {}", "foreign", foreign.join(", "));
+        println!("{:<15} {}", "", home::foreign_error(&roots, &foreign));
     }
     for entry in &entries {
         let exists = entry.path.exists();
+        let shown = entry
+            .path
+            .strip_prefix(&roots.root)
+            .map(|rel| rel.display().to_string())
+            .unwrap_or_else(|_| entry.path.display().to_string());
         println!(
             "{:<15} {}  {} — {}",
             entry.key,
-            entry.path.display(),
+            shown,
             if exists { "exists" } else { "missing" },
             entry.consequence
         );
+        if entry.key == "store" {
+            match store.get("error").and_then(|v| v.as_str()) {
+                Some(e) => println!("{:<15} {e}", ""),
+                None if store["exists"] == false => println!(
+                    "{:<15} not created yet; the next command that needs the store creates schema {} ({})",
+                    "",
+                    store::SCHEMA_VERSION,
+                    home::LAYOUT
+                ),
+                None => {}
+            }
+        }
     }
     if let Some(note) = socket_note {
-        println!("note     {note}");
+        println!("{:<15} {note}", "note");
     }
     for note in &roots.notes {
-        println!("note     {note}");
+        println!("{:<15} {note}", "note");
     }
     ExitCode::SUCCESS
 }

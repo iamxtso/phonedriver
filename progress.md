@@ -18072,3 +18072,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: the physical-device skip reason is `a physical device` (the fix line already says how to probe it, so "Doctor leaves it alone unless asked" was redundant); the xcode detail is back to `xcodebuild does not run`; the init header is `Doctor checks that are not ok (\`phonedriver doctor\` prints all):`. `docs/reference.md` example updated.
 - Evidence: `cargo fmt --all --check` exit 0; `cargo test --locked -p phonedriver --test all -- doctor init::` 10 passed; rebuilt and installed; `phonedriver doctor` prints `warn  agent android:f64bd71d  not probed: a physical device` and `warn  xcode  xcodebuild does not run`.
+
+## 2026-12-27 · Tidy `phonedriver paths` text output
+
+- Changed: `home_paths.rs` text mode uses one 15-char label column (was 5 for the root/layout/store header and 15 for entries, which zigzagged the left edge); the duplicated store header block is gone (schema lives on the `layout` line, the store's error or "not created yet" note prints under the store entry); entries under the root show relative paths (`config.toml`, `cache/ddi`), runtime and socket stay absolute. JSON mode unchanged.
+- Evidence: `cargo fmt --all --check` exit 0; `cargo clippy --locked -p phonedriver --all-targets -- -D warnings` clean; `phonedriver paths` now prints a single aligned column with no repeated `/Users/zhangjie/.phonedriver/` prefix. No test asserts this text output (checked `crates/cli/tests/`).
