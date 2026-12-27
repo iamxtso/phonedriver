@@ -225,6 +225,26 @@ jobs:
       - name: Install dependencies
         run: |
           ${{ matrix.packages_install }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-9.1-${{ join(matrix.targets, '-') }}-${{ hashFiles('.github/scripts/build-ffmpeg*.sh') }}
+      - name: Build FFmpeg
+        if: matrix.targets[0] != 'x86_64-pc-windows-msvc'
+        shell: bash
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        run: bash .github/scripts/build-ffmpeg.sh "${{ matrix.targets[0] }}"
+      - name: Build FFmpeg (Windows)
+        if: matrix.targets[0] == 'x86_64-pc-windows-msvc'
+        shell: cmd
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        run: |
+          set "MSYS2_PATH_TYPE=inherit"
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - name: Build artifacts
         shell: bash
         run: |

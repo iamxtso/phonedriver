@@ -63,6 +63,28 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-9.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/build-ffmpeg*.sh') }}
+      - name: Build FFmpeg
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: bash .github/scripts/build-ffmpeg.sh "$(rustc -vV | awk '/^host:/ {print $2}')"
+      - name: Build FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: |
+          set "MSYS2_PATH_TYPE=inherit"
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
@@ -117,6 +139,28 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-9.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/build-ffmpeg*.sh') }}
+      - name: Build FFmpeg
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: bash .github/scripts/build-ffmpeg.sh "$(rustc -vV | awk '/^host:/ {print $2}')"
+      - name: Build FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: |
+          set "MSYS2_PATH_TYPE=inherit"
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - *download-agent
       - *use-agent
       # Linux keeps the frames and stacks a person's debug build has, so a frame that outgrows its stack still fails there.
@@ -149,6 +193,28 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-9.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/build-ffmpeg*.sh') }}
+      - name: Build FFmpeg
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: bash .github/scripts/build-ffmpeg.sh "$(rustc -vV | awk '/^host:/ {print $2}')"
+      - name: Build FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: |
+          set "MSYS2_PATH_TYPE=inherit"
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - *download-agent
       - *use-agent
       - name: Build phonedriver

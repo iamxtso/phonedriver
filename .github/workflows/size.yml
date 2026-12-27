@@ -47,6 +47,15 @@ jobs:
         env:
           DIR: ${{ steps.agent.outputs.download-path }}
         run: printf 'PHONEDRIVER_AGENT_JAR=%s/phonedriver-agent.jar\n' "$DIR" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-9.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/build-ffmpeg*.sh') }}
+      - name: Build FFmpeg
+        shell: bash
+        env:
+          FFMPEG_ROOT: ${{ runner.temp }}/ffmpeg
+        run: bash .github/scripts/build-ffmpeg.sh "$(rustc -vV | awk '/^host:/ {print $2}')"
       - name: Build the release binary
         run: cargo build --locked --profile dist -p phonedriver
       - name: The release binary stays within its size budget
