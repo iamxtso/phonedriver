@@ -46,7 +46,7 @@ Properties of that loop:
                                                └── per device: DeviceActor { connection, FrameStore, Session state }
 ```
 
-One Rust binary, `phonedriver`, plays three roles selected by subcommand:
+One Rust CLI implementation, built under two binary names, `phonedriver` and `pd` (decision D1808), plays three roles selected by subcommand:
 
 - `phonedriver <verb>`: the CLI. A thin client. It connects to the daemon, sends one request, prints the reply.
 - `phonedriver daemon`: the long-lived process that owns every device connection. Started on demand by the CLI.
@@ -78,7 +78,7 @@ Why these crate boundaries (each must pay rent):
 - `core` is pure and has no IO. It holds the logic that decides correctness (ref matching, diff, settle, rendering) so it can be property-tested without devices.
 - `video` has two consumers (Android and iOS streams).
 - `android` and `ios` are the two implementations of the `Device` port. Their dependency trees are disjoint (`idevice` is large).
-- `cli` is the only binary. Daemon, CLI and MCP share request types, so they live together.
+- `cli` holds the only implementation; `phonedriver` and `pd` are two binary targets of one CLI main (`src/pd.rs` includes `src/main.rs`). Daemon, CLI and MCP share request types, so they live together.
 
 No other shipped crates (`bench` is a dev-only binary). A new crate needs a second consumer or a disjoint dependency tree. OCR engines live in `cli` because they are IO; the pure merge logic lives in `core`.
 
