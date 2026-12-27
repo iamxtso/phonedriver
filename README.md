@@ -7,20 +7,11 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-6b675e?style=flat-square&labelColor=161512"></a>
   <a href="https://www.npmjs.com/package/phonedriver"><img alt="npm" src="https://img.shields.io/npm/v/phonedriver?style=flat-square&labelColor=161512&color=6b675e"></a>
-  <a href="https://github.com/hridaya423/phonedriver/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/hridaya423/phonedriver/ci.yml?branch=main&style=flat-square&labelColor=161512&label=ci"></a>
-  <a href="https://glama.ai/mcp/servers/hridaya423/phonedriver"><img alt="phonedriver MCP server on Glama" src="https://glama.ai/mcp/servers/hridaya423/phonedriver/badges/score.svg"></a>
-  <a href="https://github.com/sponsors/hridaya423"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-GitHub_Sponsors-6b675e?style=flat-square&labelColor=161512"></a>
+  <a href="https://github.com/iamxtso/phonedriver/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/iamxtso/phonedriver/ci.yml?branch=main&style=flat-square&labelColor=161512&label=ci"></a>
 </p>
 
 <p align="center">
-  <a href="https://phonedriver.dev">phonedriver.dev</a> · <a href="https://phonedriver.dev/docs/">Docs</a> · <a href="https://phonedriver.dev/compare/">Compare</a> · <a href="docs/reference.md">Reference</a> · <a href="https://phonedriver.dev/benchmarks/">Benchmarks</a> · <a href="https://github.com/hridaya423/phonedriver/releases">Releases</a>
-</p>
-
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
-
-<p align="center">
-  Sponsored by<br>
-  <a href="https://neon.com"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/neon-dark.svg"><img alt="Neon" src=".github/assets/neon-light.svg" height="52"></picture></a>
+  <a href="docs/reference.md">Reference</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/iamxtso/phonedriver/releases">Releases</a>
 </p>
 
 phonedriver gives an AI agent the controls of a phone, an Android phone or an iPhone, real or virtual. It reads the screen, taps a button, and reports what changed. Use it through MCP with Claude Code, Codex or Cursor, or from the command line. The 2.7x is the token total on [nine phone jobs](#fewer-tokens), measured on 5 December 2026 with phonedriver 0.2.0 against mobile-mcp 1.0.21. On 10 November 2026 it was 6.9x, with 0.1.0 against mobile-mcp 1.0.16.
@@ -31,12 +22,12 @@ Ask it to test your signup form. Change a setting buried three screens deep. Fin
   <img alt="The clip opens on phonedriver holding a tap on Buy with GPay and asking the human, then shows the run from the start. Claude Code drives an Android phone through phonedriver on the real dominos.co.uk website. Asked for a large pepperoni pizza from the Domino's nearest Leicester Square, it finds the store, fills the basket and the guest checkout, and taps Buy with GPay. phonedriver holds the tap and asks the human in Claude Code. The human declines and nothing is ordered." src=".github/assets/demo.gif" width="100%">
 </p>
 
-<p align="center"><sub>One real Claude Code session on an Android emulator, ordering on dominos.co.uk: 6.5 minutes at 15x, with the approval prompt at real speed. Nothing was ordered. <a href=".github/assets/demo.mp4">Full video (MP4)</a>.</sub></p>
+<p align="center"><sub>One real Claude Code session on an Android emulator, ordering on dominos.co.uk, at 15x. <a href=".github/assets/demo.mp4">Full video (MP4)</a>.</sub></p>
 
-- **Free**: AGPL-3.0, no paid tier, no account, [no telemetry](https://phonedriver.dev/docs/no-telemetry/).
-- **Devices**: Android phones and emulators from macOS, Linux or Windows; the iOS Simulator from a Mac; iPhones and iPads from a Mac or [Windows](https://phonedriver.dev/docs/iphone-from-windows/) with a free Apple ID.
-- **Several agents on one Android phone**, each on a hidden screen of its own ([how](https://phonedriver.dev/docs/several-agents-on-one-phone/)).
-- **Replay with no model**: save what the agent did and run it again in CI with the [GitHub Action](#keep-a-run-that-worked).
+- **Free**: AGPL-3.0, no paid tier, no account, no telemetry.
+- **Devices**: Android phones and emulators from macOS, Linux or Windows; the iOS Simulator from a Mac; iPhones and iPads from a Mac or [Windows](#iphone-from-windows) with a free Apple ID.
+- **Several agents on one Android phone**, each on a hidden screen of its own ([how](docs/reference.md#several-agents-on-one-android-phone)).
+- **Replay with no model**: save what the agent did and run it again in CI ([Saving and replaying a run](docs/reference.md#saving-and-replaying-a-run)).
 - **Not** [PhoneDriver by OminousIndustries](https://github.com/OminousIndustries/PhoneDriver), a separate Python project with the same name.
 
 ## Start
@@ -48,7 +39,7 @@ npx -y phonedriver start
 ```
 
 ```console
-phonedriver 0.2.0
+phonedriver 0.3.0
   ✓ Xcode 27.0
   · no phone connected, starting iPhone 17 (Simulator)… 22 s
   ✓ Claude Code knows phonedriver; restart it (added, for every project)
@@ -71,7 +62,7 @@ To use a phone instead, plug in an Android phone with USB debugging on, or an iP
 
 The second one is the demo above. phonedriver stops at Buy with GPay and asks you.
 
-The first run downloads one binary for your machine (macOS, Linux or Windows) and caches it. `phonedriver doctor` checks the setup again at any time, and `phonedriver init` adds phonedriver to your agents alone (`--dry-run` shows what it would change). `phonedriver init --skill` puts the [skill](SKILL.md) where each agent reads a person's own skills from.
+The first run downloads one binary for your machine (macOS, Linux or Windows) and caches it. `phonedriver doctor` checks the setup again at any time, and `phonedriver init` adds phonedriver to your agents alone (`--dry-run` shows what it would change). `phonedriver init --skill` puts the [skill](SKILL.md) where each agent reads a person's own skills from. A permanent install: the [shell and PowerShell installers](docs/reference.md#install) put `phonedriver` on your `PATH`.
 
 <details>
 <summary>Manual MCP setup, Homebrew and other clients</summary>
@@ -82,13 +73,6 @@ phonedriver is a standard MCP server over stdio, so any MCP client can run it. I
 claude mcp add phonedriver -- npx -y phonedriver mcp     # Claude Code
 codex mcp add phonedriver -- npx -y phonedriver mcp      # Codex
 code --add-mcp '{"name":"phonedriver","command":"npx","args":["-y","phonedriver","mcp"]}'   # VS Code
-```
-
-Or install the binary with Homebrew and register that:
-
-```sh
-brew install hridaya423/tap/phonedriver
-claude mcp add phonedriver -- phonedriver mcp
 ```
 
 <a href="https://cursor.com/en/install-mcp?name=phonedriver&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInBob25lZHJpdmVyIiwibWNwIl19"><img alt="Add phonedriver to Cursor" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="32"></a> <a href="https://insiders.vscode.dev/redirect/mcp/install?name=phonedriver&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22phonedriver%22%2C%22mcp%22%5D%7D"><img alt="Add phonedriver to VS Code" src="https://img.shields.io/badge/VS_Code-Install_server-0098FF?style=for-the-badge" height="32"></a>
@@ -105,7 +89,7 @@ Every other client takes the same entry in its MCP config file:
 
 With more than one device connected, add `"env": { "PHONEDRIVER_DEVICE": "android:emulator-5554" }`. `phonedriver devices` lists the ids.
 
-The shell and PowerShell installers are in the [install guide](https://phonedriver.dev/docs/install/). A guide for each client: [Claude Code](https://phonedriver.dev/docs/claude-code/), [Codex](https://phonedriver.dev/docs/codex/), [VS Code](https://phonedriver.dev/docs/vs-code/), [Cursor, Gemini CLI, Zed and Cline](https://phonedriver.dev/docs/cursor-and-mcp-clients/).
+The shell and PowerShell installers are in the [install guide](docs/reference.md#install).
 
 </details>
 
@@ -146,7 +130,7 @@ Tokens are what an agent's usage limit is spent on. I ran nine jobs that only a 
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/jobs-dark.svg"><img alt="On 9 real phone jobs on three instances of one Android emulator, 5 December 2026, with Claude Sonnet 5.5, mobile-mcp used 2.7 times the tokens of phonedriver. phonedriver: 1,226,236 tokens, 145 tool calls, 26 of 27 runs passed, 7.3 min; mobile-mcp: 3,328,365 tokens, 110.5 tool calls, 18 of 18 runs passed, 11.5 min. Sums of per-job medians." src=".github/assets/jobs-light.svg" width="100%"></picture></p>
 
-This is my own test set. Both tools ran on 5 December 2026 on three instances of one Android emulator image. mobile-mcp used 2.7x the tokens of phonedriver, passed all 18 of its runs and made fewer tool calls; phonedriver passed 26 of 27. The same test on 10 November, with phonedriver 0.1.0 and mobile-mcp 1.0.16, gave 6.9x: since then phonedriver's total went up 86% and mobile-mcp's went down 27%. Most of phonedriver's rise is one job, qa-signup, where today's agent tests far more than it did in November: the 0.1.0 binary, run again that day on that job, cost more than 0.2.0 did. phone-harness was not run again, and its 10 November numbers are in the same file. Every run, the versions, the checks and what was thrown away are published in [docs/bench/jobs.md](docs/bench/jobs.md). If you maintain one of these tools and think I set it up wrong, open an issue and I will rerun it. Side by side: [phonedriver vs mobile-mcp](https://phonedriver.dev/compare/mobile-mcp/) and [phonedriver vs phone-harness](https://phonedriver.dev/compare/phone-harness/).
+This is my own test set. Both tools ran on 5 December 2026 on three instances of one Android emulator image. mobile-mcp used 2.7x the tokens of phonedriver, passed all 18 of its runs and made fewer tool calls; phonedriver passed 26 of 27. The same test on 10 November, with phonedriver 0.1.0 and mobile-mcp 1.0.16, gave 6.9x: since then phonedriver's total went up 86% and mobile-mcp's went down 27%. Most of phonedriver's rise is one job, qa-signup, where today's agent tests far more than it did in November: the 0.1.0 binary, run again that day on that job, cost more than 0.2.0 did. phone-harness was not run again, and its 10 November numbers are in the same file. Every run, the versions, the checks and what was thrown away are published in [docs/bench/jobs.md](docs/bench/jobs.md). If you maintain one of these tools and think I set it up wrong, open an issue and I will rerun it.
 
 ## Speed
 
@@ -154,9 +138,9 @@ This is my own test set. Both tools ran on 5 December 2026 on three instances of
   <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.svg"><img alt="phonedriver against adb on an Android emulator, median of 50 runs. Reading the screen: 8 ms against 2,047 ms, 204 times faster. Screenshot: 5 ms against 230 ms, 35 times faster. Typing 100 characters: 106 ms against 3,040 ms, 29 times faster. Tapping and seeing what changed: 574 ms against 2,234 ms, 3.9 times faster." src=".github/assets/hero-light.svg" width="100%"></picture>
 </p>
 
-Measured on 5 December 2026 with phonedriver 0.2.0 on an Android 17 emulator, median of 50 runs, against `adb shell uiautomator dump`, `screencap` and `input`. The difference comes from the helper process: it keeps the accessibility connection open, where adb starts a new process and writes XML each time. On a HONOR X8 phone (Android 13), reading the screen took 78.5 ms against 2,507 ms, and a screenshot took 16 ms against 1,006 ms. [Method and raw data.](docs/bench/speed.md) [phonedriver vs adb.](https://phonedriver.dev/compare/adb/)
+Measured on 5 December 2026 with phonedriver 0.2.0 on an Android 17 emulator, median of 50 runs, against `adb shell uiautomator dump`, `screencap` and `input`. The difference comes from the helper process: it keeps the accessibility connection open, where adb starts a new process and writes XML each time. On a HONOR X8 phone (Android 13), reading the screen took 78.5 ms against 2,507 ms, and a screenshot took 16 ms against 1,006 ms. [Method and raw data.](docs/bench/speed.md)
 
-On simulator-use's own iOS Simulator benchmark, run on 17 November 2026 with phonedriver 0.1.5, phonedriver read the screen, tapped and signed in step by step faster than simulator-use, agent-device and Argent. simulator-use types faster because its keys hide the on-screen keyboard; phonedriver keeps the keyboard up and types the way it does on an iPhone. [The numbers.](https://phonedriver.dev/benchmarks/#simulator)
+On simulator-use's own iOS Simulator benchmark, run on 17 November 2026 with phonedriver 0.1.5, phonedriver read the screen, tapped and signed in step by step faster than simulator-use, agent-device and Argent. simulator-use types faster because its keys hide the on-screen keyboard; phonedriver keeps the keyboard up and types the way it does on an iPhone. [The numbers.](docs/bench/simulator.md)
 
 <p align="center">It’s called <b>simulator</b>-use. This is <b>phone</b>driver.</p>
 
@@ -170,9 +154,7 @@ phonedriver replay signup.steps
 phonedriver replay signup.steps --screens screens/signup
 ```
 
-Replay needs no model. It stops at the first step that misses and shows the screen, so the agent can do that one step. With `--screens`, the first replay keeps a screenshot after each step, and later replays stop at the first step whose screen shows different text. The status bar is left out. A step that typed a secret is saved with the name of an environment variable (`PHONEDRIVER_SECRET_1`), not its text, and a replay types what that variable holds, so a login replays in CI. `{{name}}` in a step is filled from `--var name=value`, and `{{run}}` is a new id for each replay.
-
-The repository is also a GitHub Action that boots an emulator or a Simulator, installs your app and replays these files on every commit ([Saving and replaying a run](docs/reference.md#saving-and-replaying-a-run), [in CI](docs/reference.md#replaying-runs-in-github-actions)).
+Replay needs no model. It stops at the first step that misses and shows the screen, so the agent can do that one step. With `--screens`, the first replay keeps a screenshot after each step, and later replays stop at the first step whose screen shows different text. The status bar is left out. A step that typed a secret is saved with the name of an environment variable (`PHONEDRIVER_SECRET_1`), not its text, and a replay types what that variable holds, so a login replays in CI. `{{name}}` in a step is filled from `--var name=value`, and `{{run}}` is a new id for each replay. [Method and details.](docs/reference.md#saving-and-replaying-a-run)
 
 ## What else it does
 
@@ -181,7 +163,7 @@ The repository is also a GitHub Action that boots an emulator or a Simulator, in
 - On Android, an action during which the app crashed says so in its reply, with the exception and the line that threw it; the SDK `logs` call returns the app's last log lines. On Android 17, `setting` changes a system setting by key in one call ([Settings by key](docs/reference.md#settings-by-key)).
 - Reads a screen that gives no element list (a web view with accessibility off, a Flutter or game canvas) from its pixels, on macOS and Windows with the system's own text recognition and on Linux with Tesseract if it is installed. The text found can be tapped by name.
 - `press fingerprint` touches an Android emulator's fingerprint sensor, and on an iOS Simulator the same key answers Face ID, so a test can pass or fail the prompt.
-- One call can tap a whole path: `tap {"target":"More options","then":["Settings","Dark theme"]}`. Models tap one step at a time unless told otherwise, so the server's instructions tell them to send paths. An agent on the command line gets the same from the skill (`phonedriver init --skill` installs it, `phonedriver skill` prints it).
+- An agent on the command line gets the full operating guide from the skill (`phonedriver init --skill` installs it, `phonedriver skill` prints it).
 
 <details>
 <summary>The MCP tools</summary>
@@ -214,7 +196,7 @@ phone.check("Welcome", equals="Ada")
 phone.close()
 ```
 
-A refusal is an exception with its kind, hint and the screen it happened on (`NotFound`, `Ambiguous`, `NotAsExpected`, `NeedsApproval`, and the rest). Both SDKs have no dependencies, and Python's registers a pytest `phone` fixture that releases the device after each test. [Reference](docs/reference.md#tests-in-typescript-and-python).
+A refusal is an exception with its kind, hint and the screen it happened on (`NotFound`, `Ambiguous`, `NotAsExpected`, and the rest). Both SDKs have no dependencies, and Python's registers a pytest `phone` fixture that releases the device after each test. [Reference](docs/reference.md#tests-in-typescript-and-python).
 
 ## Devices
 
@@ -226,7 +208,7 @@ A refusal is an exception with its kind, hint and the screen it happened on (`No
 | iPhone or iPad | a Mac with Xcode and an Apple Development certificate ([setup](docs/reference.md#iphone-or-ipad)) |
 | iPhone or iPad from Windows | Apple Devices, Sideloadly and a free Apple ID ([below](#iphone-from-windows)) |
 
-On Android there is no app to install. phonedriver pushes its helper over adb when it connects. On iOS it builds a small XCTest runner on your Mac. For a real iPhone, plug it in and run `phonedriver ios setup`. It reads the signing team from your certificate, checks the phone, and builds, installs and starts the runner, so there is no team ID to look up. A free Apple ID is meant to work (not run here, see [#69](https://github.com/hridaya423/phonedriver/issues/69)); its signature lasts 7 days, and the next command after that signs the runner again by itself.
+On Android there is no app to install. phonedriver pushes its helper over adb when it connects. On iOS it builds a small XCTest runner on your Mac. For a real iPhone, plug it in and run `phonedriver ios setup`. It reads the signing team from your certificate, checks the phone, and builds, installs and starts the runner, so there is no team ID to look up. A free Apple ID is meant to work (not run here, see [upstream #69](https://github.com/hridaya423/phonedriver/issues/69)); its signature lasts 7 days, and the next command after that signs the runner again by itself.
 
 The cable can come off after setup. For an iPhone, run `phonedriver wifi on` and unplug it; it stays in `phonedriver devices` while it shares a Wi-Fi network with the Mac. For an Android phone, `phonedriver wifi pair` or `phonedriver wifi untether` does the same ([Android over Wi-Fi](docs/reference.md#android-over-wi-fi)). When the phone is far away, on a tunnel or a mobile network, phonedriver sends a smaller screen stream and compressed screen trees. On a link shaped to 3G, the median tap on an emulator took 1.4 s, down from 2.8 s.
 
@@ -237,7 +219,7 @@ On Android 13 and later, the agent can work on a hidden second screen, so your o
 phonedriver drives an iPhone or iPad on iOS 17 or later from Windows, with no Mac. On a Mac, Xcode builds and signs phonedriver's XCTest runner. On Windows:
 
 1. Install **Apple Devices** from the Microsoft Store (or iTunes). Its Apple Mobile Device Service is how Windows reaches the phone on the cable. Plug the phone in, unlock it and tap Trust.
-2. Download `PhonedriverRunner.ipa` from the release of the phonedriver you run ([the latest](https://github.com/hridaya423/phonedriver/releases/latest/download/PhonedriverRunner.ipa); `phonedriver doctor` gives the link for yours). GitHub's macOS machines build it unsigned with each release. From 0.1.7 its checksum is beside it (`PhonedriverRunner.ipa.sha256`), and `gh attestation verify PhonedriverRunner.ipa --repo hridaya423/phonedriver` shows it came from the release workflow.
+2. Download `PhonedriverRunner.ipa` from the release of the phonedriver you run ([the latest](https://github.com/iamxtso/phonedriver/releases/latest/download/PhonedriverRunner.ipa); `phonedriver doctor` gives the link for yours). GitHub's macOS machines build it unsigned with each release. From 0.1.7 its checksum is beside it (`PhonedriverRunner.ipa.sha256`), and `gh attestation verify PhonedriverRunner.ipa --repo iamxtso/phonedriver` shows it came from the release workflow.
 3. Install it with [Sideloadly](https://sideloadly.io), signed with your Apple ID. A free Apple ID's signature lasts 7 days, and Sideloadly can sign it again for you. phonedriver never sees your Apple ID. Then trust it on the phone: Settings > General > VPN & Device Management, your Apple ID under Developer App, Trust.
 4. Turn on Settings > Privacy & Security > Developer Mode, restart the phone, and confirm Turn On after you unlock it. The disk image in step 6 does not mount while Developer Mode is off.
 5. Install phonedriver with the Windows line under [Start](#start), or build it: `cargo build --release -p phonedriver --no-default-features` leaves out the Android helper, which needs the Android build tools.
@@ -270,8 +252,6 @@ Wi-Fi from Windows uses a small addition to idevice, the library phonedriver tal
 
 **Can I use it at work?** Yes. It is AGPL-3.0: you can use it freely. If you change it and offer it to others as a network service, you must publish your changes.
 
-More answers are in [the FAQ](https://phonedriver.dev/faq/).
-
 ## Source and license
 
 phonedriver sends no telemetry. After the first download from GitHub, it connects only to your device; to Apple for a real iPhone (Xcode signs the runner, and Apple signs its developer disk image when that is mounted); once to GitHub for that image when you ask with `ios setup --download-ddi`; once to Google for adb when none is installed and you say yes; and over `ssh` to farm hosts you list in `phonedriver.toml`. A macOS test runs `devices`, `snapshot`, `apps`, `doctor`, `version` and the MCP server's `snapshot` call against a stand-in adb server, in a sandbox that blocks remote connections. Design notes: [architecture](docs/architecture.md), [protocol](docs/protocol.md), [decisions](docs/decisions.md).
@@ -279,5 +259,3 @@ phonedriver sends no telemetry. After the first download from GitHub, it connect
 AGPL-3.0-only. See [LICENSE](LICENSE). The Android helper includes files from scrcpy under Apache-2.0; see [NOTICE](NOTICE).
 
 The binary decodes H.264 with OpenH264 built from source. Cisco's patent license covers only the binaries Cisco distributes, so this build carries no H.264 patent license.
-
-phonedriver is free and open source. If it saves you or your team time, you can [sponsor development on GitHub](https://github.com/sponsors/hridaya423).
