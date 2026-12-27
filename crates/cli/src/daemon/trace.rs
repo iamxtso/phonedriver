@@ -1,6 +1,8 @@
 //! Per-session trace files (architecture 5). Typed text is never written, only its length.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -390,6 +392,29 @@ fn redact(v: &mut Value) {
 /// Removes files older than `age` under `dir`, without following symlinks.
 pub fn clean_older_than(dir: &std::path::Path, age: Duration) {
     let _ = store::sweep_older_than(dir, age);
+}
+
+// The recorder can spend seconds connecting between mkdir and opening its output.
+static OPENING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+pub(super) struct Opening(PathBuf);
+
+pub(super) fn opening(path: &Path) -> Opening {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    OPENING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(path.clone());
+    Opening(path)
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        let mut paths = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = paths.iter().position(|p| p == &self.0) {
+            paths.swap_remove(i);
+        }
+    }
 }
 
 #[cfg(all(test, unix))]

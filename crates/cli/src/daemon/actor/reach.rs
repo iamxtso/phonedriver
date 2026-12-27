@@ -348,33 +348,99 @@ pub(super) fn told(e: &Element) -> String {
 
 /// How far the rows of a list went between two reads of it: the way that brings most of them onto a row of the same
 /// words and, where rows alike leave a choice, the one nearest to how far they were meant to go.
-fn moved(
-    before: &[(Ref, String, Rect)],
-    after: &[(Ref, String, Rect)],
-    meant: f32,
-    dp: f32,
-) -> Option<f32> {
-    let ways = before.iter().flat_map(|(_, name, at)| {
-        after
+fn moved(before: &[(Ref, String, Rect)], after: &[(Ref, String, Rect)], meant: f32) -> Option<f32> {
+    use std::cmp::Reverse;
+    use std::collections::{BinaryHeap, HashMap};
+
+    let by = after.last()?.2.y - before.last()?.2.y;
+    if by.is_finite()
+        && before.len() == after.len()
+        && before
             .iter()
-            .filter(move |(_, n, _)| n == name)
-            .map(move |(_, _, to)| to.y - at.y)
-    });
-    let agree = |by: f32| {
-        before
+            .zip(after)
+            .all(|((_, name, at), (_, n, to))| name == n && to.y - at.y == by)
+        && before
+            .windows(2)
+            .zip(after.windows(2))
+            .all(|(a, b)| (b[1].2.y - a[0].2.y) - by >= 2.0 && by - (b[0].2.y - a[1].2.y) >= 2.0)
+    {
+        return Some(by);
+    }
+
+    let mut targets = HashMap::new();
+    for (index, (_, name, to)) in after.iter().enumerate() {
+        targets
+            .entry(name)
+            .or_insert_with(Vec::new)
+            .push((to.y, index));
+    }
+    for rows in targets.values_mut() {
+        rows.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    }
+    let runs: Vec<_> = before
+        .iter()
+        .filter_map(|(_, name, at)| Some((at.y, targets.get(name)?)))
+        .collect();
+
+    let runs = runs.as_slice();
+    let next = |row: usize, start: usize| {
+        let (y, targets) = runs[row];
+        targets
             .iter()
-            .filter(|(_, name, at)| {
-                after
-                    .iter()
-                    .any(|(_, n, to)| n == name && (to.y - at.y - by).abs() < 2.0 * dp)
+            .enumerate()
+            .skip(start)
+            .find_map(|(i, &(to, _))| {
+                let by = to - y;
+                let bits = by.to_bits();
+                let key = if by.is_sign_negative() {
+                    !bits
+                } else {
+                    bits ^ (1 << 31)
+                };
+                by.is_finite().then_some(Reverse((key, row, i)))
             })
-            .count()
     };
-    ways.max_by(|a, b| {
-        agree(*a)
-            .cmp(&agree(*b))
-            .then((b - meant).abs().total_cmp(&(a - meant).abs()))
-    })
+    let mut heap: BinaryHeap<_> = (0..runs.len()).filter_map(|row| next(row, 0)).collect();
+    let nearest = |a: f32, b: f32| (b - meant).abs().total_cmp(&(a - meant).abs());
+    if heap.is_empty() {
+        return runs
+            .iter()
+            .enumerate()
+            .flat_map(|(row, (y, targets))| {
+                targets.iter().map(move |&(to, index)| (to - y, row, index))
+            })
+            .max_by(|a, b| nearest(a.0, b.0).then((a.1, a.2).cmp(&(b.1, b.2))))
+            .map(|(by, _, _)| by);
+    }
+    let offsets = std::iter::from_fn(move || {
+        let Reverse((_, row, i)) = heap.pop()?;
+        heap.extend(next(row, i + 1));
+        let (y, targets) = runs[row];
+        Some((targets[i].0 - y, row, targets[i].1))
+    });
+
+    let mut left = offsets.clone().peekable();
+    let mut right = offsets.clone().peekable();
+    let mut hits = vec![0usize; runs.len()];
+    let mut agree = 0usize;
+    offsets
+        .map(|(by, row, index)| {
+            while let Some((_, r, _)) = right.next_if(|w| w.0 - by < 2.0) {
+                agree += usize::from(hits[r] == 0);
+                hits[r] += 1;
+            }
+            while let Some((_, r, _)) = left.next_if(|w| by - w.0 >= 2.0) {
+                hits[r] -= 1;
+                agree -= usize::from(hits[r] == 0);
+            }
+            (agree, by, (row, index))
+        })
+        .max_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| nearest(a.1, b.1))
+                .then(a.2.cmp(&b.2))
+        })
+        .map(|(_, by, _)| by)
 }
 
 /// How far a page went between two reads of it, told by the edges of the rows that each read has once: a row whole in
@@ -740,6 +806,7 @@ fn only_names_the_page(s: &Session, target: &Target, now: &Rendered) -> bool {
     named.peek().is_some()
         && match s.resolve(target, now) {
             Ok(one) => one.at.y < title,
+
             Err(e) => matches!(e, Error::Ambiguous { .. }),
         }
         && named.all(|i| {
@@ -1145,8 +1212,25 @@ fn named(e: &Element, name: &str) -> bool {
         || WEEK.contains(&name) && label.len() >= 2 && name.starts_with(label.trim_end_matches('.'))
 }
 
+fn checkbox_row(now: &Rendered, made: &[String], field: Ref) -> Option<usize> {
+    let i = now.index_of(field)?;
+    let row = row_made(now, made)?;
+    let mut repeat = now.elements.iter().enumerate().filter(|(j, e)| {
+        e.role == Role::Checkbox && folded(e) == "repeat" && row_of(now, *j) == Some(row)
+    });
+    if now.dialog_in_front() || repeat.next()?.0 != i || repeat.next().is_some() {
+        return None;
+    }
+    let days_visible = now
+        .elements
+        .iter()
+        .enumerate()
+        .any(|(j, e)| row_of(now, j) == Some(row) && WEEK.iter().any(|day| named(e, day)));
+    (!days_visible || now.elements[i].state.contains(ElementState::CHECKED)).then_some(row)
+}
+
 /// The boxes a value's names are of, and the boxes beside them, each with whether the value names it.
-fn boxes(now: &Rendered, names: &[String]) -> Option<Vec<(Ref, String, bool)>> {
+fn boxes(now: &Rendered, names: &[String], row: Option<usize>) -> Option<Vec<(Ref, String, bool)>> {
     let box_of = |e: &Element| {
         answers(e)
             && (e.state.contains(ElementState::CHECKABLE)
@@ -1154,7 +1238,7 @@ fn boxes(now: &Rendered, names: &[String]) -> Option<Vec<(Ref, String, bool)>> {
             && e.role != Role::Radio
     };
     let all: Vec<usize> = (0..now.elements.len())
-        .filter(|&i| box_of(&now.elements[i]))
+        .filter(|&i| box_of(&now.elements[i]) && row.is_none_or(|r| row_of(now, i) == Some(r)))
         .collect();
     let at: Vec<usize> = names
         .iter()
@@ -1164,6 +1248,15 @@ fn boxes(now: &Rendered, names: &[String]) -> Option<Vec<(Ref, String, bool)>> {
         })
         .collect::<Option<_>>()?;
     let of_days = names.iter().all(|n| WEEK.contains(&n.as_str()));
+    if row.is_some() && of_days {
+        let mut days = std::collections::HashSet::new();
+        for d in WEEK {
+            let mut matches = all.iter().filter(|&&i| named(&now.elements[i], d));
+            if !days.insert(now.elements[*matches.next()?].r#ref) || matches.next().is_some() {
+                return None;
+            }
+        }
+    }
     let beside = |i: usize| match of_days {
         true => WEEK.iter().any(|d| named(&now.elements[i], d)),
         false => at.iter().any(|&a| now.parents[a] == now.parents[i]),
@@ -1509,7 +1602,7 @@ fn doors(now: &Rendered, pages: &[Rendered], want: &str, within: bool, tapped: &
     let making = tapped.first().is_some_and(|act| act == "add");
     let form = editing(now);
     let choosing = choosing(now);
-    let settings = within || of_settings(now);
+    let settings = of_settings(now);
     // A page of Settings that holds one row and no word more leads on: the languages of the personal dictionary.
     let titles = TITLES * now.dp;
     let corner = CORNER * now.dp;
@@ -1607,6 +1700,23 @@ fn switches(now: &Rendered, e: &Element) -> bool {
             .elements
             .iter()
             .any(|c| turns(c) && e.bounds.contains(c.bounds))
+}
+
+/// `switches`, or a row whose switch the screen does not list.
+fn flips(now: &Rendered, e: &Element) -> bool {
+    e.state.contains(ElementState::HOLDS_SWITCH) || switches(now, e)
+}
+
+/// A tap a search chose by itself turns this on or off, and `want` is not its name.
+fn flips_unasked(now: &Rendered, e: &Element, want: &str) -> bool {
+    words(&folded(e)) != words(want) && flips(now, e)
+}
+
+/// A search is for a page: what it finds there under another name is not turned on or off.
+fn lands_on_a_flip(s: &Session, action: &Action, now: &Rendered, want: &str) -> bool {
+    wanted(action).is_some_and(|(at, _)| {
+        matches!(s.resolve(&at, now), Ok(r) if r.element.as_ref().is_some_and(|e| flips_unasked(now, e, want)))
+    })
 }
 
 /// Whether the screen is one of the system's Settings.
@@ -2338,6 +2448,7 @@ impl Actor {
                 .or_else(|| less(page, want, field).filter(|_| !field || !of_settings(page)))
                 .or_else(|| holding(page, want).filter(|_| !field))
                 .filter(|e| field || !undoes(&folded(e), want))
+                .filter(|e| field || !flips_unasked(page, e, want))
                 .filter(|e| !s.titles(e))?;
             now.index_of(e.r#ref)
                 .map(|_| Target::Ref { r#ref: e.r#ref })
@@ -2432,6 +2543,10 @@ impl Actor {
             let found = Box::pin(self.search_settings(s, params, want)).await?;
             if found {
                 self.passed.clear();
+                let page = self.fresh(s).await?;
+                if !field && lands_on_a_flip(s, &params.action, &page, want) {
+                    return Ok(None);
+                }
                 let done = self.act_on(s, params.clone()).await;
                 if !lost(&done, &target) {
                     let on = s.last.as_ref().and_then(|now| {
@@ -2490,6 +2605,9 @@ impl Actor {
             && let Some(e) = alike(&now, want, field)
         {
             aimed.action = aimed_at(&params.action, Target::Ref { r#ref: e.r#ref });
+        }
+        if !field && lands_on_a_flip(s, &aimed.action, &now, want) {
+            return Ok(None);
         }
         self.act_on(s, aimed).await.map(|r| Some(said(r, &how)))
     }
@@ -2692,7 +2810,8 @@ impl Actor {
         done: ActionResult,
     ) -> Result<ActionResult, Error> {
         let covered = |r: &ActionResult| matches!(r.nochange, Some(NoChange::Covered { .. }));
-        if !covered(&done) || !matches!(&params.action, Action::Tap { .. }) {
+        let named = matches!(&params.action, Action::Tap { target, .. } if !matches!(target, Target::Point { .. }));
+        if !covered(&done) || !named {
             return Ok(done);
         }
         let nudge = Action::Swipe {
@@ -2731,6 +2850,7 @@ impl Actor {
         s: &mut Session,
         params: &ActParams,
         direction: Direction,
+        named_repeat: bool,
     ) -> Result<ActionResult, Error> {
         let Some(target) = aimed_by(&params.action).map(|(t, _)| t.clone()) else {
             return self.act(s, params.clone()).await;
@@ -2754,7 +2874,7 @@ impl Actor {
         self.press_for(s, params, scroll).await?;
         let mut again = params.clone();
         again.action = aimed_at(&params.action, target);
-        self.act(s, again).await
+        self.act_in_row(s, &again, named_repeat).await
     }
 
     /// A tap by a name that is further up a page read to its end before. `None` where it is not there either: the
@@ -3153,9 +3273,10 @@ impl Actor {
             .or_else(|| by_id(&now, want).filter(|_| !field))
             .filter(|at| {
                 field
-                    || now
-                        .index_of(*at)
-                        .is_none_or(|i| !undoes(&folded(&now.elements[i]), want))
+                    || now.index_of(*at).is_none_or(|i| {
+                        let e = &now.elements[i];
+                        !undoes(&folded(e), want) && !flips_unasked(&now, e, want)
+                    })
             });
         let Some(near) = near else {
             // `New event` brought up a menu of what can be new, and a scroll would close it.
@@ -3363,7 +3484,7 @@ impl Actor {
             return self.act_on(s, params.clone()).await;
         }
         if now.header.keyboard.is_some() {
-            self.device()?.hide_keyboard().await?;
+            self.hide_keyboard().await?;
             for _ in 0..SEARCHES {
                 now = self.fresh(s).await?;
                 if now.elements.iter().any(|e| folded(e) == said) {
@@ -3433,7 +3554,7 @@ impl Actor {
     pub(super) async fn without_keyboard(&mut self, s: &mut Session) -> Result<Rendered, Error> {
         let mut now = self.fresh(s).await?;
         if now.header.keyboard.is_some() {
-            self.device()?.hide_keyboard().await?;
+            self.hide_keyboard().await?;
             now = self.at_rest(s).await?;
         }
         Ok(now)
@@ -3783,6 +3904,7 @@ impl Actor {
         field: &Target,
         names: &[String],
         mut opened: bool,
+        required: Option<Ref>,
     ) -> Result<Option<ActionResult>, Error> {
         let mut now = self.fresh(s).await?;
         let mut last = None;
@@ -3797,7 +3919,17 @@ impl Actor {
             on: None,
             ..params.clone()
         };
-        if boxes(&now, names).is_none() {
+        let scope = |now: &Rendered, s: &Session| {
+            required
+                .map(|at| {
+                    checkbox_row(now, &s.made, at).ok_or_else(|| Error::NotSet {
+                        detail: "the checkbox is no longer in the added row".into(),
+                    })
+                })
+                .transpose()
+        };
+        let row = scope(&now, s)?;
+        if boxes(&now, names, row).is_none() {
             let Ok(Resolved {
                 element: Some(e), ..
             }) = s.resolve(field, &now)
@@ -3815,13 +3947,16 @@ impl Actor {
                 opened = now.index_of(e.r#ref).is_none() || now.dialog_in_front() && !had;
                 // A web page's list of choices comes a moment after the tap (WebView 125).
                 let waits = e.state.contains(ElementState::COLLAPSED);
-                if boxes(&now, names).is_some() || !waits || began.elapsed() > PAGE_LISTS {
+                if boxes(&now, names, scope(&now, s)?).is_some()
+                    || !waits
+                    || began.elapsed() > PAGE_LISTS
+                {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
-        let Some(all) = boxes(&now, names) else {
+        let Some(all) = boxes(&now, names, scope(&now, s)?) else {
             return Ok(None);
         };
         let on = |e: &Element| {
@@ -3829,22 +3964,43 @@ impl Actor {
                 .intersects(ElementState::SELECTED | ElementState::CHECKED)
         };
         let (mut yes, mut no) = (Vec::new(), Vec::new());
-        for (at, label, want) in all {
+        for &(at, ref label, want) in &all {
             let is = |now: &Rendered| now.index_of(at).map(|i| on(&now.elements[i]));
             if is(&now) == Some(!want) {
-                last = Some(Box::pin(self.act_now(s, tap(at))).await?);
+                let tapped = Box::pin(self.act_now(s, tap(at))).await;
+                last = Some(tapped.map_err(|e| {
+                    if required.is_some() && last.is_some() {
+                        Error::NotSet {
+                            detail: format!("could not finish choosing boxes: {e}"),
+                        }
+                    } else {
+                        e
+                    }
+                })?);
                 now = self.fresh(s).await?;
+                if required.is_some() && boxes(&now, names, scope(&now, s)?).as_ref() != Some(&all)
+                {
+                    return Ok(None);
+                }
             }
             if is(&now) != Some(want) {
                 return Err(Error::NotSet {
-                    detail: format!("{} did not change when it was tapped", quote(&label)),
+                    detail: format!("{} did not change when it was tapped", quote(label)),
                 });
             }
             if want {
-                yes.push(label)
+                yes.push(label.as_str())
             } else {
-                no.push(label)
+                no.push(label.as_str())
             }
+        }
+        if required.is_some()
+            && all.iter().any(|(at, _, want)| {
+                now.index_of(*at)
+                    .is_none_or(|i| on(&now.elements[i]) != *want)
+            })
+        {
+            return Ok(None);
         }
         if opened && let Some(ok) = super::set::agree(&now) {
             last = Some(Box::pin(self.act_now(s, tap(ok))).await?);
@@ -3858,6 +4014,18 @@ impl Actor {
         done.summary = format!("on: {}", yes.join(", "));
         if !no.is_empty() {
             done.summary.push_str(&format!(" · off: {}", no.join(", ")));
+        }
+        if let Action::Set { fields, .. } = &params.action
+            && let [one] = fields.as_slice()
+            && !one.secret
+            && (required.is_some()
+                || matches!(field, Target::Text { text, .. } if text.trim().eq_ignore_ascii_case("repeat")))
+            && names.iter().all(|n| WEEK.contains(&n.as_str()))
+        {
+            s.journal.push(journal::manual(&format!(
+                "set Repeat = {} on the row you just edited, then resume",
+                one.value
+            )));
         }
         Ok(Some(done))
     }
@@ -4202,6 +4370,35 @@ impl Actor {
         Ok(Some(done))
     }
 
+    pub(super) async fn act_in_row(
+        &mut self,
+        s: &mut Session,
+        params: &ActParams,
+        named_repeat: bool,
+    ) -> Result<ActionResult, Error> {
+        if named_repeat
+            && let Action::Set { fields, .. } = &params.action
+            && let [one] = fields.as_slice()
+            && let Target::Ref { r#ref } = one.field
+            && !one.secret
+            && !one.rows
+            && let Some(names) = names_in(&one.value)
+            && names.iter().all(|n| WEEK.contains(&n.as_str()))
+            && let Some(now) = &s.last
+            && let Some(i) = now.index_of(r#ref)
+            && now.elements[i].role == Role::Checkbox
+            && folded(&now.elements[i]) == "repeat"
+            && !s.made.is_empty()
+        {
+            return Box::pin(self.set_boxes(s, params, &one.field, &names, false, Some(r#ref)))
+                .await?
+                .ok_or_else(|| Error::NotSet {
+                    detail: "could not find all choices in the added row".into(),
+                });
+        }
+        self.act(s, params.clone()).await
+    }
+
     /// A step of a `do`: as `act`, and a value of several names goes to the boxes of those names.
     async fn act_on(&mut self, s: &mut Session, params: ActParams) -> Result<ActionResult, Error> {
         if let Action::Set { fields, .. } = &params.action
@@ -4231,16 +4428,17 @@ impl Actor {
             && let [one] = fields.as_slice()
             && let Some(names) = names_in(&one.value)
         {
-            let boxed = Box::pin(self.set_boxes(s, &params, &one.field, &names, false)).await?;
+            let boxed =
+                Box::pin(self.set_boxes(s, &params, &one.field, &names, false, None)).await?;
             if let Some(done) = boxed {
                 return Ok(done);
             }
             let done = self.act(s, params.clone()).await;
             // A list further down the page is only opened once the `set` has scrolled to it.
             if done.as_ref().is_ok_and(|r| !r.ok)
-                && boxes(&self.fresh(s).await?, &names).is_some()
+                && boxes(&self.fresh(s).await?, &names, None).is_some()
                 && let Some(boxed) =
-                    Box::pin(self.set_boxes(s, &params, &one.field, &names, true)).await?
+                    Box::pin(self.set_boxes(s, &params, &one.field, &names, true, None)).await?
             {
                 return Ok(boxed);
             }
@@ -4283,6 +4481,7 @@ impl Actor {
                     && words(&folded(e)) == of
                     && !matches!(e.role, Role::Button | Role::Tab | Role::Image)
                     && !e.role.is_text_entry()
+                    && !flips(page, e)
             });
             rows.next().filter(|_| rows.next().is_none())
         });
@@ -4663,7 +4862,7 @@ impl Actor {
                         None => break,
                     }
                 } else if let Some((x, y)) = last {
-                    let Some(by) = moved(&here, &after, meant, further.dp) else {
+                    let Some(by) = moved(&here, &after, meant) else {
                         why = Some("the list went further than the rows in sight".into());
                         break;
                     };
@@ -4787,7 +4986,7 @@ impl Actor {
                 ));
                 break;
             }
-            let Some(by) = moved(&here, &after, 0.0, now.dp) else {
+            let Some(by) = moved(&here, &after, 0.0) else {
                 why = Some("the list moved when a row was closed".into());
                 break;
             };
@@ -5204,7 +5403,15 @@ impl Actor {
                 .chain([&ends])
                 .flat_map(|p| p.elements.iter().map(|e| (e.role, told(e), e.bounds.h)))
                 .collect();
+            let mut tallest = HashMap::new();
+            for (role, _, h) in &full {
+                let max = tallest.entry(*role).or_insert(*h);
+                *max = max.max(*h);
+            }
             let piece = |e: &Element| {
+                if tallest[&e.role] <= e.bounds.h + NUDGE {
+                    return false;
+                }
                 let said = told(e);
                 full.iter().any(|(role, all, tall)| {
                     *role == e.role
@@ -5213,6 +5420,10 @@ impl Actor {
                         && all.contains(&said)
                 })
             };
+            let mut by_row: HashMap<String, Vec<usize>> = HashMap::new();
+            for (i, (_, row, ..)) in had.iter().enumerate() {
+                by_row.entry(row.clone()).or_default().push(i);
+            }
             for (page, top) in pages.iter().zip(tops) {
                 let mut here: HashMap<String, usize> = HashMap::new();
                 for e in &page.elements {
@@ -5227,17 +5438,18 @@ impl Actor {
                     let near = |a: f32, b: f32| (a - b).abs() < nudge;
                     let nth = here.entry(row.clone()).or_default();
                     *nth += 1;
-                    let had_all = had.iter().filter(|(_, r, ..)| *r == row).count() >= *nth;
-                    let again = had.iter().any(|(was, r, b, t)| {
-                        *r == row
-                            && (*was == e.r#ref
-                                || floats.contains(r)
-                                || !sure && had_all
-                                || sure
-                                    && (near(at.y + top, b.y + t)
-                                        || near(at.y + at.h + top, b.y + b.h + t)))
+                    let matches = by_row.entry(row.clone()).or_default();
+                    let again = matches.iter().any(|&i| {
+                        let (was, _, b, t) = &had[i];
+                        *was == e.r#ref
+                            || floats.contains(&row)
+                            || !sure && matches.len() >= *nth
+                            || sure
+                                && (near(at.y + top, b.y + t)
+                                    || near(at.y + at.h + top, b.y + b.h + t))
                     });
                     if !again {
+                        matches.push(had.len());
                         below.push((e.r#ref, row.clone()));
                         had.push((e.r#ref, row, at, top));
                     }
@@ -5431,6 +5643,7 @@ impl Actor {
                     Err(e) if crate::daemon::dropped(&e) => return Err(e),
                     _ => continue,
                 },
+
                 at => at,
             };
             let tap = Action::Tap {
@@ -5515,5 +5728,48 @@ impl Actor {
             }
         }
         Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn coordinate() -> impl Strategy<Value = f32> {
+        prop_oneof![
+            5 => (-16..17i8).prop_map(|n| f32::from(n) / 2.),
+            2 => prop::sample::select(vec![-0., 2.0f32.next_down(), 2.0f32.next_up(), f32::MAX, f32::MIN]),
+            1 => any::<u32>().prop_map(f32::from_bits),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn movement_matches_one_vote_per_row_and_last_tie(
+            before in prop::collection::vec((0..3u8, coordinate()), 0..10),
+            after in prop::collection::vec((0..3u8, coordinate()), 0..10),
+            meant in coordinate(),
+            shift in prop::option::of(coordinate()),
+        ) {
+            let rows = |list: Vec<(u8, f32)>| list.into_iter().map(|(label, y)| {
+                (Ref(0), label.to_string(), Rect { x: 0., y, w: 1., h: 1. })
+            }).collect::<Vec<_>>();
+            let after = match shift {
+                Some(by) => before.iter().map(|&(n, y)| (n, y + by)).collect(),
+                None => after,
+            };
+            let (before, after) = (rows(before), rows(after));
+            let offsets = |name: &String, y: f32| after.iter()
+                .filter(|(_, n, _)| n == name)
+                .map(|(_, _, to)| to.y - y)
+                .collect::<Vec<_>>();
+            let votes: Vec<_> = before.iter().map(|(_, n, at)| offsets(n, at.y)).collect();
+            let expected = votes.iter().flatten().copied().max_by_key(|by| {
+                let count = votes.iter().filter(|row| row.iter().any(|d| (d - by).abs() < 2.)).count();
+                (count, std::cmp::Reverse((by - meant).abs().to_bits()))
+            });
+            prop_assert_eq!(moved(&before, &after, meant).map(f32::to_bits), expected.map(f32::to_bits));
+        }
     }
 }

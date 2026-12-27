@@ -31,7 +31,7 @@ use phonedriver_core::render::{
 use phonedriver_core::requests;
 use phonedriver_core::settings::{SettingOp, SettingReply};
 use phonedriver_core::settle::{Config, Detector, Input, State};
-use phonedriver_core::similar::{SUGGEST_WITHIN, normalized_distance};
+use phonedriver_core::similar::{SUGGEST_WITHIN, distance_within};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::Instant;
@@ -315,8 +315,10 @@ pub fn spawn(
         unobserved: None,
         cold_until: None,
         keyboard_seen: false,
+        keyboard_hidden: false,
         keyboard_since: None,
         aimed_on: None,
+        made_way: None,
         warm: None,
         opened: None,
         started_cold: false,
@@ -463,10 +465,14 @@ struct Actor {
     cold_until: Option<Duration>,
     /// A read of this device has listed a software keyboard.
     keyboard_seen: bool,
+    /// The keyboard was hidden by the daemon and nothing has been sent since that could bring one.
+    keyboard_hidden: bool,
     /// When the reads began to list the keyboard that is listed now.
     keyboard_since: Option<Instant>,
     /// The screen the last tap was aimed on, for what a tap on a control with a state is checked against (D379).
     aimed_on: Option<Rendered>,
+    /// The screen the agent has, while a tap it made way for is judged against the one it was aimed on.
+    made_way: Option<Rendered>,
     /// `Some` while a call with standing orders runs; a `launch` or `open` then sets it to whether the app it brought
     /// to the front already had a process, so its first screen is the page it was left on (D176).
     warm: Option<bool>,
@@ -578,8 +584,6 @@ mod jumps;
 mod layout;
 mod linked;
 mod live;
-#[cfg(test)]
-mod long_press;
 mod look;
 mod observe;
 mod ops;

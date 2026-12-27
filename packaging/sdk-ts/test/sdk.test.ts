@@ -9,12 +9,14 @@ import { fileURLToPath } from "node:url";
 import {
   AssertFailed, ERROR_CLASSES, InvalidParams, NeedsUser, NotFound, NotAsExpected, NotSettled, PhonedriverError,
   Screenshot, ServerError, VersionMismatch, connect, withPhone, socketPath, SPECS, OPTION_WIRE, type Phone, type Step,
+
 } from "../src/index.js";
-import { dial as dialSocket } from "../src/socket.js";
 import { callTimeout } from "../src/phone.js";
+import { dial as dialSocket } from "../src/socket.js";
 import { VERSION } from "../src/transport.js";
 import { Forked, Forks, Recording, ReplayReply } from "../src/results.js";
 import { replayReply } from "../src/workflows.js";
+
 
 const fake = fileURLToPath(new URL("../../../sdk/fake-phonedriver.mjs", import.meta.url));
 const shared = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../sdk/${name}`, import.meta.url)), "utf8"));
@@ -126,6 +128,7 @@ describe("what each verb sends the daemon", () => {
     assert.deepEqual([...new Set(commands.cases.map((c) => c.verb))].filter((v) => v !== "launch").sort(), uncovered);
     assert.equal(OPTION_WIRE.noSettle, "no_settle");
   });
+
 });
 
 const padded = (args: unknown[], count: number) => [...args, ...Array(Math.max(0, count - args.length)).fill(undefined)];
@@ -263,15 +266,6 @@ describe("refusals", () => {
       });
     });
   }
-
-  test("an assert that does not hold rejects with AssertFailed and what it saw", async () => {
-    await assert.rejects(phone.assertText("Receipt"), (e: unknown) => {
-      assert.ok(e instanceof AssertFailed);
-      const { kind, expected, actual, waited_ms } = e.data;
-      assert.deepEqual({ kind, expected, actual, waited_ms }, { kind: "text", expected: '"Receipt" on the screen', actual: '"Cart"', waited_ms: 5000 });
-      return true;
-    });
-  });
 });
 
 describe("secrets", () => {
@@ -304,13 +298,6 @@ describe("the session", () => {
     await new Promise((r) => setTimeout(r, 100));
     assert.ok(at.lines().some((l) => l.closed));
     await assert.rejects(phone.tap("B"), ServerError);
-  });
-
-  test("two phones of one process are two sessions", async (t) => {
-    const { phone, at } = await phoneOn(t);
-    const other = await connect({ bin, env: at.env });
-    assert.notEqual(other.session, phone.session);
-    await other.close();
   });
 
   test("withPhone takes its options or none, and always closes", async (t) => {
@@ -346,12 +333,6 @@ describe("the connection", () => {
     await assert.rejects(connect({ bin: "phonedriver-that-is-not-here", env: at.env }), (e: unknown) => e instanceof ServerError && /pass `bin`/.test(e.message));
   });
 
-  test("a binary that cannot start the daemon is a ServerError with what it said", async (t) => {
-    const at = place({ FAKE_NO_DAEMON: "1" });
-    t.after(() => at.stop());
-    await assert.rejects(connect({ bin, env: at.env }), (e: unknown) => e instanceof ServerError && /the daemon did not start/.test(e.message));
-  });
-
   const greeted = (at: Fake) => at.lines().filter((l) => l.method === "hello").map((l) => l.params.version);
 
   for (const version of [VERSION, "0.2.0", "0.2.7", "0.10.0", "1.0.0"]) {
@@ -385,7 +366,7 @@ describe("the connection", () => {
     assert.equal(at.lines().filter((l) => l.method === "shutdown").length, 1);
   });
 
-  for (const how of ["answers and stays", "refuses", "silent"]) {
+  for (const how of ["answers and stays", "silent"]) {
     test(`a daemon whose shutdown ${how} is given up on, not dialed forever`, { timeout: 20_000 }, async (t) => {
       const at = await daemon({ FAKE_VERSION: "0.2.0", FAKE_WEDGED: how });
       t.after(() => at.stop());
@@ -413,15 +394,6 @@ describe("the connection", () => {
     await assert.rejects(connect({ bin, env: at.env }), (e: unknown) => e instanceof PhonedriverError && e.kind === "refused");
   });
 
-  test("a call that times out is dropped, and its late answer is not the next call's", async (t) => {
-    const { phone } = await phoneOn(t, {}, { callTimeoutMs: 200 });
-    await assert.rejects(phone.call("slow", { ms: 300 }), (e: unknown) => e instanceof ServerError && /slow got no answer in 200 ms/.test(e.message));
-    assert.match((await phone.tap("A")).text, /^ok tap/);
-    await new Promise((r) => setTimeout(r, 200));
-    assert.match((await phone.tap("B")).text, /"B"/);
-    await assert.rejects(phone.call("hang"), /no answer/);
-  });
-
   test("calls made together run one at a time, in order", async (t) => {
     const { phone, at } = await phoneOn(t);
     await Promise.all([phone.tap("A"), phone.tap("B"), phone.tap("C")]);
@@ -436,14 +408,6 @@ describe("the connection", () => {
     assert.notEqual(phone.session, first);
     assert.equal(greeted(at).length, 2);
     assert.ok(at.lines().some((l) => l.closed));
-  });
-
-  test("while the daemon still runs the timed-out call, the next one waits for the device to be let go", async (t) => {
-    const { phone, at } = await phoneOn(t, {}, { callTimeoutMs: 500 });
-    await assert.rejects(phone.call("slow", { ms: 800 }), /no answer/);
-    assert.match((await phone.tap("A")).text, /^ok tap/);
-    assert.equal(at.lines().filter((l) => l.method === "act").length, 1);
-    assert.ok(at.lines().some((l) => l.method === "devices"), "the devices were asked who holds them");
   });
 
   test("a command waits for the timed-out call to let the device go, runs once, and the wait ends with it", async (t) => {
@@ -488,14 +452,6 @@ describe("the connection", () => {
     assert.equal(greeted(at).length, 2);
   });
 
-  test("a daemon that was stopped between calls is reconnected to without an error", async (t) => {
-    const { phone, at } = await phoneOn(t);
-    await phone.tap("A");
-    process.kill(Number(readFileSync(at.env.FAKE_PID!, "utf8")));
-    await new Promise((r) => setTimeout(r, 200));
-    assert.match((await phone.tap("B")).text, /"B"/);
-  });
-
   test("a reconnect that fails does not brick the phone", async (t) => {
     const at = await daemon({ FAKE_NO_DAEMON: "1" });
     t.after(() => at.stop());
@@ -519,11 +475,6 @@ describe("the connection", () => {
       assert.equal(at.lines().filter((l) => l.method === "shutdown").length, 0);
     });
   }
-
-  test("an answer written just before the daemon goes is still delivered", async (t) => {
-    const { phone } = await phoneOn(t);
-    assert.equal((await phone.call("answer_then_die")).text, "ok last words");
-  });
 });
 
 describe("a value held to the one an earlier check read", () => {
@@ -546,12 +497,6 @@ describe("a value held to the one an earlier check read", () => {
     }]]);
     assert.equal((reply.data as { ok: boolean }).ok, true);
     assert.deepEqual(reply.steps.map((s) => s.summary), ["check done", "tap done", "check_same done"]);
-  });
-
-  test("is refused whole by a daemon that does not say check_same in its hello", async (t) => {
-    const { phone, at } = await phoneOn(t, { FAKE_NO_CHECK_SAME: "1" });
-    await assert.rejects(phone.batch(steps), (e: unknown) => e instanceof VersionMismatch && /^step 3: .*no step ran$/.test(e.reason) && /daemon stop/.test(e.hint ?? ""));
-    assert.deepEqual(at.sent(), []);
   });
 
   test("is asked of each connection's own greeting", async (t) => {
@@ -692,6 +637,7 @@ describe("what the command line does", () => {
     ]);
   });
 
+
   test("a call that names its own device runs the binary on that one", async (t) => {
     const { phone, at } = await phoneOn(t);
     await phone.call("replay", { file: "flow.steps", device: "fake:9" });
@@ -707,6 +653,7 @@ describe("what the command line does", () => {
     assert.deepEqual(at.argv().map((a) => a.slice(a.indexOf("--"))), [["--", "--heal.steps"], ["--", "-flow.steps"], ["--", "--restart"]]);
   });
 
+
   test("a command that fails is thrown by its exit code, with what it said", async (t) => {
     const { phone } = await phoneOn(t);
     await assert.rejects(phone.replay("fail6.steps"), (e: unknown) => e instanceof AssertFailed && e.hint === "look at it" && /did not pass/.test(e.reason));
@@ -719,13 +666,4 @@ describe("the socket's path", () => {
   for (const c of vectors.cases) {
     test(`${c.platform}: ${c.name}`, () => assert.equal(socketPath(c.env, c.platform === "unix" ? "linux" : c.platform), c.path));
   }
-
-  test("is this platform's by default", () => {
-    const env = { USERNAME: "ada", HOME: "/home/ada" };
-    assert.equal(socketPath(env), socketPath(env, process.platform));
-  });
-
-  test("a lone surrogate in PHONEDRIVER_HOME folds as the replacement character the daemon reads", () => {
-    assert.equal(socketPath({ PHONEDRIVER_HOME: "C:\\\ud800" }, "win32"), socketPath({ PHONEDRIVER_HOME: "C:\\\ufffd" }, "win32"));
-  });
 });

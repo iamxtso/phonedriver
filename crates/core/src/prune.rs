@@ -190,6 +190,16 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
         }
     }
 
+    let mut holds_switch = vec![false; n];
+    for node in &tree.nodes {
+        if node.flags.contains(NodeFlags::CHECKABLE)
+            && let Some(row) =
+                std::iter::successors(node.parent, |&p| tree.nodes[p].parent).find(|&p| tappable(p))
+        {
+            holds_switch[row] = true;
+        }
+    }
+
     let in_keyboard = |i: usize| keyboard_windows.contains(&tree.nodes[i].window);
     let mut out: Vec<Node> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -322,10 +332,27 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
                 })
                 .or_else(|| wrapper_id(tree, &children, i)),
             bounds,
-            state: if role == Role::ProgressIndicator && node.shows_amount() {
+            state: if holds_switch[i] {
+                ElementState::HOLDS_SWITCH
+            } else {
+                ElementState::empty()
+            } | if role == Role::Cell
+                && children[i].is_empty()
+                && !node
+                    .flags
+                    .intersects(NodeFlags::HEADING | NodeFlags::PASSWORD)
+            {
+                state_of(node.flags) | ElementState::LEAF_CELL
+            } else if role == Role::ProgressIndicator && node.shows_amount() {
                 state_of(node.flags) | ElementState::DETERMINATE
             } else if role == Role::Slider && node.range.is_some_and(|r| r.cur < r.max) {
                 state_of(node.flags) | ElementState::BELOW_MAX
+            } else if node.class == "android.widget.CheckedTextView"
+                && let Some(p) = node.parent
+                && tree.nodes[p].class == "android.widget.Spinner"
+                && children[p].as_slice() == [i]
+            {
+                state_of(node.flags) | ElementState::SPINNER_SELECTION
             } else {
                 state_of(node.flags)
             },
@@ -335,8 +362,9 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
             absorbed: merged[i].clone(),
         });
     }
+    let bar = |i| fixed_bar(tree, &children, &clipped, &web_above, i, dp);
     web_link_names(web_forms(name_buttons(
-        fold_wrappers(drop_echoes(out), dp),
+        fold_wrappers(drop_echoes(out), bar),
         dp,
     )))
 }
@@ -400,6 +428,7 @@ fn fixed_bar(
         return false;
     };
     if node.role != Role::Other
+        || node.flags.contains(NodeFlags::WEB_LABEL)
         || node.label.is_some()
         || !node.actions.is_empty()
         || children[i].is_empty()
@@ -480,9 +509,11 @@ fn numbered<'a>(names: &mut std::collections::HashMap<&'a str, u32>, name: &'a s
 /// name, and the scroll bars are elements of their own. Chrome's labels repeat their field the same way.
 fn web_forms(mut nodes: Vec<Node>) -> Vec<Node> {
     let in_web = within_web(&nodes);
-    if !in_web.contains(&true) {
-        // A screen with no page on it holds none of these forms, so it pays for none of them: only the scroll bars a
-        // page lists as elements of their own.
+    if !nodes
+        .iter()
+        .zip(&in_web)
+        .any(|(n, &web)| web && n.role == Role::Text && n.label.is_some())
+    {
         let drop: Vec<bool> = nodes
             .iter()
             .map(|n| {
@@ -495,13 +526,6 @@ fn web_forms(mut nodes: Vec<Node>) -> Vec<Node> {
             .collect();
         return remove(nodes, &drop);
     }
-    let root = nodes.len();
-    let mut kids: Vec<Vec<usize>> = vec![Vec::new(); root + 1];
-    for (i, n) in nodes.iter().enumerate() {
-        kids[n.parent.unwrap_or(root)].push(i);
-    }
-    // Every name is normalized once, so a sibling is compared by its name instead of being normalized again for each
-    // node beside it.
     let norm: Vec<Option<String>> = nodes
         .iter()
         .map(|n| n.label.as_deref().map(normalize))
@@ -510,7 +534,27 @@ fn web_forms(mut nodes: Vec<Node>) -> Vec<Node> {
         .iter()
         .map(|n| n.hint.as_deref().map(normalize))
         .collect();
-    let group: Vec<usize> = nodes.iter().map(|n| n.parent.unwrap_or(root)).collect();
+    let mut has_child = vec![false; nodes.len()];
+    let mut texts = std::collections::HashSet::new();
+    let mut controls = std::collections::HashSet::new();
+    for (i, n) in nodes.iter().enumerate() {
+        if let Some(p) = n.parent {
+            has_child[p] = true;
+        }
+        match n.role {
+            Role::Text => {
+                if let Some(label) = norm[i].as_deref() {
+                    texts.insert((n.parent, label));
+                }
+            }
+            Role::Link | Role::Heading => {}
+            _ => {
+                if let Some(name) = norm[i].as_deref().or(hint[i].as_deref()) {
+                    controls.insert((n.parent, name));
+                }
+            }
+        }
+    }
     for i in 0..nodes.len() {
         let n = &nodes[i];
         let Some(label) = norm[i].as_deref() else {
@@ -519,9 +563,7 @@ fn web_forms(mut nodes: Vec<Node>) -> Vec<Node> {
         let radio = n.role == Role::Other
             && matches!(n.value.as_deref(), Some("0" | "1"))
             && in_web[i]
-            && kids[group[i]].iter().any(|&j| {
-                j != i && nodes[j].role == Role::Text && norm[j].as_deref() == Some(label)
-            });
+            && texts.contains(&(n.parent, label));
         if radio {
             let on = n.value.as_deref() == Some("1");
             let m = &mut nodes[i];
@@ -539,15 +581,11 @@ fn web_forms(mut nodes: Vec<Node>) -> Vec<Node> {
                 && norm[i].as_deref().is_some_and(is_scroll_bar);
             let echo = n.role == Role::Text
                 && n.actions.is_empty()
-                && kids[i].is_empty()
+                && !has_child[i]
                 && in_web[i]
                 && norm[i].as_deref().is_some_and(|label| {
                     n.parent.is_some_and(|p| norm[p].as_deref() == Some(label))
-                        || kids[group[i]].iter().any(|&j| {
-                            j != i
-                                && !matches!(nodes[j].role, Role::Text | Role::Link | Role::Heading)
-                                && norm[j].as_deref().or(hint[j].as_deref()) == Some(label)
-                        })
+                        || controls.contains(&(n.parent, label))
                 });
             scroll_bar || echo
         })
@@ -623,7 +661,7 @@ fn place(label: Option<u32>, bounds: Rect) -> (Option<u32>, [u32; 4]) {
 /// MagicOS wraps one control in unlabeled tappable layouts (three around the Settings search box) and names a card
 /// on the layout around its unlabeled button (the Light and Dark cards, "Dark,Selected"). Either way the screen holds
 /// one control, and so is a group named like its only child or an inert copy lying on a control. An unlabeled row the list has almost scrolled away shows a few points of nothing.
-fn fold_wrappers(mut nodes: Vec<Node>, dp: f32) -> Vec<Node> {
+fn fold_wrappers(mut nodes: Vec<Node>, page_bar: impl Fn(usize) -> bool) -> Vec<Node> {
     let mut kids: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
     for (i, n) in nodes.iter().enumerate() {
         if let Some(p) = n.parent {
@@ -664,7 +702,7 @@ fn fold_wrappers(mut nodes: Vec<Node>, dp: f32) -> Vec<Node> {
                 Role::Other => true,
                 _ => false,
             };
-            if wrapper {
+            if wrapper && !page_bar(n.raw) {
                 drop[i] = true;
                 continue;
             }
@@ -681,6 +719,7 @@ fn fold_wrappers(mut nodes: Vec<Node>, dp: f32) -> Vec<Node> {
             && nodes[c].label.is_some()
             && kids[c].is_empty()
             && in_page[i]
+            && !page_bar(n.raw)
         {
             drop[i] = true;
             continue;
@@ -727,11 +766,12 @@ fn fold_wrappers(mut nodes: Vec<Node>, dp: f32) -> Vec<Node> {
             continue;
         }
         if n.label.is_none()
+            && !page_bar(n.raw)
             && n.actions
                 .difference(Actions::TAP | Actions::LONG_PRESS)
                 .is_empty()
         {
-            let sliver = n.bounds.h.min(n.bounds.w) < SLIVER * dp
+            let sliver = n.bounds.h.min(n.bounds.w) < SLIVER
                 && kids[i].is_empty()
                 && n.parent
                     .is_some_and(|p| nodes[p].actions.intersects(Actions::SCROLL));
@@ -1067,7 +1107,7 @@ fn state_of(f: NodeFlags) -> ElementState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::element::Role;
+
     use crate::raw::RawTree;
 
     const FIXTURE: &str = include_str!("../tests/fixtures/android/handmade_settings.json");
@@ -1126,35 +1166,12 @@ mod tests {
         );
         let depths: Vec<usize> = nodes.iter().map(|n| n.depth).collect();
         assert_eq!(depths, [0, 0, 0, 1, 1, 1, 1, 2, 0]);
-    }
-
-    fn labels_and_roles(nodes: &[Node]) -> Vec<(Role, String)> {
-        nodes
+        // A hunt may not tap the row of a switch.
+        let holds: Vec<usize> = nodes
             .iter()
-            .map(|n| (n.role, n.label.clone().unwrap_or_default()))
-            .collect()
-    }
-
-    #[test]
-    fn an_ios_cell_and_its_same_label_button_are_one_button() {
-        let json = r#"{"app":{"bundle_id":"x","pid":1},"nodes":[
-            {"p":-1,"cls":"XCUIElementTypeOther","b":[0,0,400,800],"f":"vVe"},
-            {"p":0,"cls":"XCUIElementTypeTable","b":[0,0,400,800],"f":"vVeS","a":["scroll_down"]},
-            {"p":1,"cls":"XCUIElementTypeCell","text":"Display & Text Size","a":["tap"],"b":[0,100,400,150],"f":"vVe"},
-            {"p":2,"cls":"XCUIElementTypeButton","text":"Display & Text Size","a":["tap"],"b":[16,100,350,150],"f":"vVe"}
-        ]}"#;
-        let nodes = prune(&RawTree::from_ios_json(json).unwrap());
-        assert_eq!(
-            labels_and_roles(&nodes),
-            [
-                (Role::List, String::new()),
-                (Role::Button, "Display & Text Size".to_string())
-            ]
-        );
-        assert_eq!(nodes[1].parent, Some(0));
-        assert_eq!(
-            nodes[1].bounds.w, 334.0,
-            "the inner button is what is tapped"
-        );
+            .filter(|n| n.state.contains(ElementState::HOLDS_SWITCH))
+            .map(|n| n.raw)
+            .collect();
+        assert_eq!(holds, [13]);
     }
 }

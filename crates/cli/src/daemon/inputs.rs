@@ -220,6 +220,24 @@ impl DeviceInput for Counted {
         }
         Ok(())
     }
+    async fn fling_to_row(
+        &self,
+        g: Gesture,
+        app: &str,
+        list: &RawNode,
+        prefix: &str,
+        row: u32,
+    ) -> Result<()> {
+        if self
+            .tape
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+        {
+            return self.gesture(g).await;
+        }
+        self.inner.fling_to_row(g, app, list, prefix, row).await
+    }
     async fn long_click(&self, app: &AppId, target: &RawNode) -> Result<()> {
         self.sent();
         self.inner.long_click(app, target).await

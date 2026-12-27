@@ -37,7 +37,8 @@ final class Accessibility {
     private static final int PREFETCH = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_DEPTH_FIRST
             | AccessibilityNodeInfo.FLAG_PREFETCH_UNINTERRUPTIBLE;
     // The platform batches a limited number of nodes, so a parent's later children may still cost one IPC each; SIBLINGS
-    // pulls them into the same batch. Only getChild asks for it: a root has no siblings to read.
+    // pulls them into the same batch. Only getChild asks for it: a root has no siblings to read. A WebView's virtual
+    // nodes answer it many times slower (D1535), so they go without.
     private static final int PREFETCH_CHILD = PREFETCH | AccessibilityNodeInfo.FLAG_PREFETCH_SIBLINGS;
     // Android caps a prefetch at 50 nodes, and the app answers each request past it between two of its frames, 40 ms
     // apart while a page slides in on an Honor X8: 8 to 15 requests in a row made a read of 350 ms (D1364).
@@ -56,7 +57,7 @@ final class Accessibility {
     private static UiAutomation automation;
     private static Method sourceNodeId;
     private static boolean kicked;
-    private static boolean afterWake;
+    private static volatile boolean afterWake;
     private static volatile boolean sawWindows;
     private static final java.util.Set<String> waitedWebViews = new java.util.HashSet<>();
     private static final int WEBVIEW_WAIT_MS = 2500;
@@ -355,8 +356,8 @@ final class Accessibility {
     // Decision D1328: a node action asked of the one node a caller named by its identity, instead of a finger on the
     // glass. The tree the caller read is not what the action is asked of: the walk below is live, every check runs on
     // that node itself, and the action is asked once. A refusal is a reply, never a fallback to a touch or a second
-    // attempt. Decision D1357: `fill` asks it of each of several fields, so a form is written without focusing any of
-    // them and without a tap between.
+    // attempt. Decision D1357: `fill` asks it of each of several fields, so a form is written without a tap
+    // between.
     private static final int NAMED_NODES = 10000;
 
     /** The node a request named, or the first check it failed; one of the two is null. */
@@ -467,6 +468,54 @@ final class Accessibility {
         return new Named(null, "unsupported");
     }
 
+    /** Something else is where the list was, so a drag there would touch that instead. */
+    static final class Covered extends Exception {
+    }
+
+    /** True once the platform was asked, including when it answered false. */
+    static boolean scrollToRow(JSONObject q) throws Exception {
+        int action = AccessibilityAction.ACTION_SCROLL_TO_POSITION.getId();
+        Named named = named(q, displayWindows(), action);
+        if ("covered".equals(named.refused) || "window".equals(named.refused) || "package".equals(named.refused)) {
+            throw new Covered();
+        }
+        if (named.refused != null) {
+            return false;
+        }
+        AccessibilityNodeInfo list = named.node;
+        AccessibilityNodeInfo.CollectionInfo collection = list.getCollectionInfo();
+        int target = q.getInt("row");
+        int count = list.getChildCount();
+        if (collection == null || collection.getColumnCount() != 1 || target < 0
+                || target >= collection.getRowCount() || count < 3 || !list.isScrollable()) {
+            return false;
+        }
+        String prefix = q.getString("prefix");
+        int previous = -1;
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = list.getChild(i);
+            if (child == null || child.isPassword() || child.isScrollable()) {
+                return false;
+            }
+            AccessibilityNodeInfo.CollectionItemInfo item = child.getCollectionItemInfo();
+            if (item == null || item.getColumnIndex() != 0 || item.getColumnSpan() != 1
+                    || item.getRowSpan() != 1 || item.isHeading()) {
+                return false;
+            }
+            int row = item.getRowIndex();
+            if (row < 0 || row >= collection.getRowCount() || (i > 0 && row != previous + 1)
+                    || row == target || !(prefix + row).equals(text(child.getText()))) {
+                return false;
+            }
+            previous = row;
+        }
+        Bundle args = new Bundle();
+        args.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT, target);
+        args.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_COLUMN_INT, 0);
+        list.performAction(action, args);
+        return true;
+    }
+
     /**
      * Asks {@code ACTION_LONG_CLICK} of the one node of window {@code window} whose own identity is {@code node}, in
      * {@code package}: {@code {dispatched: bool}} once the platform was asked, and {@code {refused: why}} with nothing
@@ -482,16 +531,18 @@ final class Accessibility {
     }
 
     /**
-     * Writes each of {@code fields} with {@code ACTION_SET_TEXT}, in the order given, without focusing any of them:
-     * {@code {set: n}} when the first {@code n} were written, or {@code {set: n, refused: why}} where the field after
-     * them was gone, ambiguous, of another window or app, moved, hidden, disabled, covered, not offering a set, not
+     * Gives each of {@code fields} the input focus and writes it with {@code ACTION_SET_TEXT}, in the order given:
+     * {@code {set: n, read: k}} when the first {@code n} were written and the first {@code k} of those held their text
+     * before the next one took the focus, or {@code {set: n, read: k, refused: why}} where the field after them was gone, ambiguous, of another window or app, moved, hidden, disabled, covered, not offering a set, not
      * editable, or answered the action with false. Nothing is retried and nothing falls back to a touch.
      */
     static JSONObject fill(JSONObject q) throws Exception {
         JSONObject r = new JSONObject();
         JSONArray fields = q.getJSONArray("fields");
         List<AccessibilityWindowInfo> windows = displayWindows();
+        int read = 0;
         for (int i = 0; i < fields.length(); i++) {
+            r.put("read", read);
             JSONObject f = fields.getJSONObject(i);
             Named n = named(f, windows, AccessibilityNodeInfo.ACTION_SET_TEXT);
             // Text a person must not see: this op never writes it, so it is refused rather than set here (D16).
@@ -504,14 +555,18 @@ final class Accessibility {
             if (!n.node.isEditable()) {
                 return r.put("set", i).put("refused", "uneditable");
             }
+            String text = f.getString("text");
             Bundle args = new Bundle();
-            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                    f.getString("text"));
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            n.node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
             if (!n.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
                 return r.put("set", i).put("refused", "declined");
             }
+            if (read == i && n.node.refresh() && n.node.getText() != null && text.contentEquals(n.node.getText())) {
+                read++;
+            }
         }
-        return r.put("set", fields.length());
+        return r.put("set", fields.length()).put("read", read);
     }
 
     private static Long identity(AccessibilityNodeInfo n) {
@@ -539,7 +594,9 @@ final class Accessibility {
     }
 
     // A window drawn over the node takes the action's effect elsewhere: the shade, a dialog of another app, an overlay,
-    // the keyboard. The system's edge bars are not part of a read and are left out, as they are of `isEdgeBar`.
+    // the keyboard. The system's edge bars are not part of a read and are left out, as they are of `windowOutside`, and
+    // so are the strips a phone keeps down its sides for the back swipe (MagicOS's `GestureNavLeft`, 45 px).
+
     private static boolean covered(List<AccessibilityWindowInfo> windows, int own, Rect b) {
         int layer = 0;
         for (AccessibilityWindowInfo w : windows) {
@@ -553,7 +610,8 @@ final class Accessibility {
             }
             Rect over = new Rect();
             w.getBoundsInScreen(over);
-            if (w.getLayer() > layer && !isEdgeBar(w, over) && Rect.intersects(over, b)) {
+            if (w.getLayer() > layer && !isEdgeBar(w, over) && !sideStrip(w, over)
+                    && Rect.intersects(over, b)) {
                 return true;
             }
         }
@@ -568,6 +626,13 @@ final class Accessibility {
      */
     static final class Read {
         JSONObject tree;
+        private final int width;
+        private final int height;
+
+        Read(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
         private final Rect bounds = new Rect();
         private final Rect own = new Rect();
         private final StringBuilder flags = new StringBuilder(16);
@@ -663,8 +728,9 @@ final class Accessibility {
         Lane lane = Lane.here();
         lane.screenW = di.getSize().getWidth();
         lane.screenH = di.getSize().getHeight();
-        Read read = new Read();
+        Read read = new Read(lane.screenW, lane.screenH);
         read.edgeBars = edgeBars;
+
         read(lane, read);
         if (dark()) {
             return read;
@@ -826,12 +892,18 @@ final class Accessibility {
             if (covers) {
                 b.offsetTo(0, 0);
             }
-            window(windows, nodes, lane, read, arrived.getWindowId(), "application", null, layer + 1, b, arrived, true, true);
+            window(windows, nodes, read, arrived.getWindowId(), "application", null, layer + 1, b, arrived);
+
             Json.put(windows.optJSONObject(0), "arriving", true);
         }
         for (AccessibilityWindowInfo w : listed) {
             Rect b = new Rect();
             w.getBoundsInScreen(b);
+            // A keyboard's window is reported where it is in its slide, so while it comes up its lower part is off the
+            // display; it is taken where it will rest (decision D1545).
+            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD && b.bottom > lane.screenH) {
+                b.offset(0, lane.screenH - b.bottom);
+            }
             if (isEdgeBar(w, b)) {
                 if (b.top == 0) {
                     statusBar = b.bottom;
@@ -847,8 +919,8 @@ final class Accessibility {
             AccessibilityNodeInfo root = Build.VERSION.SDK_INT >= 33
                     ? w.getRoot(PREFETCH)
                     : w.getRoot();
-            window(windows, nodes, lane, read, w.getId(), windowType(w.getType()), w.getTitle(), w.getLayer(), b, root,
-                    w.isActive(), w.isFocused());
+            window(windows, nodes, read, w.getId(), windowType(w.getType()), w.getTitle(), w.getLayer(), b, root);
+
         }
         lane.barWindows = bars;
         JSONObject tree = Json.put(Json.put(new JSONObject(), "windows", windows), "nodes", nodes);
@@ -858,8 +930,80 @@ final class Accessibility {
         read.tree = statusBar > 0 ? Json.put(tree, "bar", statusBar) : tree;
     }
 
-    private static void window(JSONArray windows, JSONArray nodes, Lane lane, Read read, int id, String type,
-            CharSequence title, int layer, Rect bounds, AccessibilityNodeInfo root, boolean active, boolean focused) {
+    static Read ahead(Lane lane, Read read, java.util.function.BooleanSupplier current) throws Exception {
+        if (afterWake || !lane.watched()) {
+            return null;
+        }
+        int connection = (int) UiAutomation.class.getMethod("getConnectionId").invoke(automation);
+        Ahead ahead = new Ahead(connection, lane.displayId(), current);
+        if (ahead.windows == null || ahead.windows.isEmpty()) {
+            return null;
+        }
+        if (!Hidden.active()) {
+            int active = AccessibilityWindowInfo.class.getField("ACTIVE_WINDOW_ID").getInt(null);
+            AccessibilityNodeInfo focus = ahead.root(active);
+            if (focus == null || arriving(ahead.windows, focus) != null) {
+                return null;
+            }
+        }
+        JSONArray windows = new JSONArray();
+        JSONArray nodes = new JSONArray();
+        int statusBar = 0;
+        for (AccessibilityWindowInfo w : ahead.windows) {
+            Rect b = new Rect();
+            w.getBoundsInScreen(b);
+            // The size is the last full read's. A window past it means that the display has turned since, or that a
+            // keyboard is still coming up (decision D1546).
+            if (b.right > read.width || b.bottom > read.height) {
+                return null;
+            }
+            if (edgeBarShape(w, b, read.width, read.height)) {
+                if (!lane.barWindows.contains(w.getId())) {
+                    return null;
+                }
+                if (b.top == 0) {
+                    statusBar = b.bottom;
+                }
+                continue;
+            }
+            AccessibilityNodeInfo root = ahead.root(w.getId());
+            if (root == null) {
+                return null;
+            }
+            addWindow(windows, w.getId(), windowType(w.getType()), w.getTitle(), w.getLayer(), b, root);
+            int from = nodes.length();
+            if (!walkAhead(ahead, root, -1, nodes, read)) {
+                return null;
+            }
+            read.counted(w.getId(), nodes.length() - from);
+        }
+        read.tree = Json.put(Json.put(new JSONObject(), "windows", windows), "nodes", nodes);
+        if (statusBar > 0) {
+            Json.put(read.tree, "bar", statusBar);
+        }
+        return read.unannounced() || hollow(read, false) ? null : read;
+    }
+
+    private static boolean walkAhead(Ahead ahead, AccessibilityNodeInfo n, int parent, JSONArray nodes,
+            Read read) throws ReflectiveOperationException {
+        int index = nodes.length();
+        if (index >= MAX_NODES) {
+            return false;
+        }
+        nodes.put(node(n, parent, index, read));
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo child = ahead.child(n, i);
+            if (child == null || !walkAhead(ahead, child, index, nodes, read)) {
+                return false;
+            }
+            read.hasChild(index);
+        }
+        return true;
+    }
+
+    private static void addWindow(JSONArray windows, int id, String type, CharSequence title, int layer,
+            Rect bounds, AccessibilityNodeInfo root) {
+
         JSONObject wj = new JSONObject();
         Json.put(wj, "id", id);
         Json.put(wj, "type", type);
@@ -869,18 +1013,17 @@ final class Accessibility {
         if (title != null && title.length() > 0) {
             Json.put(wj, "title", title.toString());
         }
-        if (active) {
-            Json.put(wj, "active", true);
-        }
-        if (focused) {
-            Json.put(wj, "focused", true);
-        }
         Json.put(wj, "layer", layer);
         Json.put(wj, "bounds", rect(bounds));
         windows.put(wj);
+    }
+
+    private static void window(JSONArray windows, JSONArray nodes, Read read, int id, String type,
+            CharSequence title, int layer, Rect bounds, AccessibilityNodeInfo root) {
+        addWindow(windows, id, type, title, layer, bounds, root);
         int from = nodes.length();
         if (root != null) {
-            walk(Branch.of(root), -1, nodes, lane, read);
+            walk(Branch.of(root), -1, nodes, read);
         }
         read.counted(id, nodes.length() - from);
     }
@@ -894,7 +1037,10 @@ final class Accessibility {
         if (Build.VERSION.SDK_INT < 33 || Hidden.active() || listed.isEmpty()) {
             return null;
         }
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        return arriving(listed, automation.getRootInActiveWindow());
+    }
+
+    private static AccessibilityNodeInfo arriving(List<AccessibilityWindowInfo> listed, AccessibilityNodeInfo root) {
         if (root == null || root.getPackageName() == null || SYSTEM_UI.contentEquals(root.getPackageName())) {
             return null;
         }
@@ -911,10 +1057,47 @@ final class Accessibility {
     // Another app's overlay window is reported as TYPE_SYSTEM too, so only the system UI's window of that shape is a
     // bar; the host's app scope relies on seeing every other one.
     private static boolean edgeBarShape(AccessibilityWindowInfo w, Rect b) {
+        return edgeBarShape(w, b, Lane.here().screenW, Lane.here().screenH);
+    }
+
+    private static boolean edgeBarShape(AccessibilityWindowInfo w, Rect b, int width, int height) {
         return w.getType() == AccessibilityWindowInfo.TYPE_SYSTEM
-                && b.width() == Lane.here().screenW
-                && b.height() * 10 <= Math.max(Lane.here().screenW, Lane.here().screenH)
-                && (b.top == 0 || b.bottom == Lane.here().screenH);
+                && b.width() == width && b.height() * 10 <= Math.max(width, height)
+                && (b.top == 0 || b.bottom == height);
+    }
+
+    private static boolean sideStrip(AccessibilityWindowInfo w, Rect b) {
+        int width = Lane.here().screenW;
+        if (w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM
+                || b.width() * 10 > width || b.height() * 2 < Lane.here().screenH
+                || (b.left != 0 && b.right != width)) {
+            return false;
+        }
+        AccessibilityNodeInfo top = Build.VERSION.SDK_INT >= 33 ? w.getRoot(0) : w.getRoot();
+        CharSequence owner = top == null ? null : top.getPackageName();
+        // An installed app's package has a dot; MagicOS names its strips `gesture`.
+        return owner != null && (owner.toString().indexOf('.') < 0 || SYSTEM_UI.contentEquals(owner));
+    }
+
+    static boolean windowOutside(JSONArray approved) {
+        java.util.Set<Integer> ok = new java.util.HashSet<>();
+        for (int i = 0; i < approved.length(); i++) {
+            ok.add(approved.optInt(i));
+        }
+        for (AccessibilityWindowInfo w : displayWindows()) {
+            int type = w.getType();
+            if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                    || type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+                    || ok.contains(w.getId())) {
+                continue;
+            }
+            Rect b = new Rect();
+            w.getBoundsInScreen(b);
+            if (!edgeBarShape(w, b)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isEdgeBar(AccessibilityWindowInfo w, Rect b) {
@@ -948,17 +1131,17 @@ final class Accessibility {
     private static final int MAX_NODES = 10000;
     private static boolean tooLarge;
 
-    private static void walk(Branch b, int parent, JSONArray nodes, Lane lane, Read read) {
+    private static void walk(Branch b, int parent, JSONArray nodes, Read read) {
         int index = nodes.length();
         if (index >= MAX_NODES) {
             tooLarge = true;
             return;
         }
-        nodes.put(node(b.node, parent, index, lane, read));
+        nodes.put(node(b.node, parent, index, read));
         for (Branch kid : b.kids) {
             if (kid != null) {
                 int before = nodes.length();
-                walk(kid, index, nodes, lane, read);
+                walk(kid, index, nodes, read);
                 if (nodes.length() > before) {
                     read.hasChild(index);
                 }
@@ -971,14 +1154,17 @@ final class Accessibility {
     private static final class Branch {
         final AccessibilityNodeInfo node;
         final Branch[] kids;
+        private final boolean web;
 
-        private Branch(AccessibilityNodeInfo node) {
+        private Branch(AccessibilityNodeInfo node, boolean web) {
             this.node = node;
+            CharSequence cls = web ? null : node.getClassName();
+            this.web = web || cls != null && WEB_VIEW.contentEquals(cls);
             this.kids = new Branch[node.getChildCount()];
         }
 
         static Branch of(AccessibilityNodeInfo root) {
-            Branch top = new Branch(root);
+            Branch top = new Branch(root, false);
             Growth growth = new Growth();
             growth.grow(top);
             growth.join();
@@ -997,11 +1183,11 @@ final class Accessibility {
                 Branch at = last;
                 last = null;
                 for (int i = 0; i < at.kids.length && nodes.incrementAndGet() <= MAX_NODES; i++) {
-                    AccessibilityNodeInfo child = childAt(at.node, i);
+                    AccessibilityNodeInfo child = childAt(at.node, i, at.web ? PREFETCH : PREFETCH_CHILD);
                     if (child == null) {
                         continue;
                     }
-                    Branch kid = new Branch(child);
+                    Branch kid = new Branch(child, at.web);
                     at.kids[i] = kid;
                     if (kid.kids.length == 0) {
                         continue;
@@ -1042,9 +1228,9 @@ final class Accessibility {
         }
     }
 
-    private static AccessibilityNodeInfo childAt(AccessibilityNodeInfo n, int i) {
+    private static AccessibilityNodeInfo childAt(AccessibilityNodeInfo n, int i, int prefetch) {
         try {
-            return Build.VERSION.SDK_INT >= 33 ? n.getChild(i, PREFETCH_CHILD) : n.getChild(i);
+            return Build.VERSION.SDK_INT >= 33 ? n.getChild(i, prefetch) : n.getChild(i);
         } catch (NullPointerException gone) {
             // API 37: a WebView that is still building its tree makes getChild throw from the platform's own
             // integrity check (AccessibilityInteractionClient) for about a second after the app starts.
@@ -1063,7 +1249,7 @@ final class Accessibility {
         return value == null ? null : value.toString();
     }
 
-    private static JSONObject node(AccessibilityNodeInfo n, int parent, int index, Lane lane, Read read) {
+    private static JSONObject node(AccessibilityNodeInfo n, int parent, int index, Read read) {
         JSONObject o = new JSONObject();
         Json.put(o, "p", parent);
         Json.put(o, "w", n.getWindowId());
@@ -1098,7 +1284,7 @@ final class Accessibility {
         }
         StringBuilder f = read.flags;
         f.setLength(0);
-        if (b.right > 0 && b.bottom > 0 && b.left < lane.screenW && b.top < lane.screenH && b.width() > 0 && b.height() > 0) {
+        if (b.right > 0 && b.bottom > 0 && b.left < read.width && b.top < read.height && b.width() > 0 && b.height() > 0) {
             f.append('v');
         }
         if (n.isVisibleToUser()) f.append('V');
@@ -1112,7 +1298,6 @@ final class Accessibility {
         if (n.isEnabled()) f.append('e');
         if (n.isEditable()) f.append('E');
         if (n.isClickable()) f.append('k');
-        if (n.isLongClickable()) f.append('l');
         if (n.isFocusable()) f.append('f');
         if (n.isFocused()) f.append('F');
         if (n.isSelected()) f.append('s');
@@ -1120,6 +1305,10 @@ final class Accessibility {
         if (n.isScrollable()) f.append('S');
         if (Build.VERSION.SDK_INT >= 28 && n.isHeading()) f.append('H');
         if (n.isShowingHintText()) f.append('h');
+        // Chromium's name for an HTML <label>, in every WebView.
+        if (extras != null && "labelText".contentEquals(extras.getCharSequence("AccessibilityNodeInfo.chromeRole", ""))) {
+            f.append('l');
+        }
         JSONArray actions = null;
         for (AccessibilityAction a : n.getActionList()) {
             int id = a.getId();

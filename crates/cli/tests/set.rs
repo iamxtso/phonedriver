@@ -401,7 +401,9 @@ impl Form {
         if !self.thumb_node {
             volume.range = Some((self.volume, 0.0, 100.0, "percent"));
         }
-        let mut brightness = n("brightness", SLIDER, row(shift(5))).label("Brightness");
+        let mut brightness = n("brightness", SLIDER, row(shift(5)))
+            .label("Brightness")
+            .source("105");
         brightness.range = Some((self.brightness, 0.0, 10.0, "int"));
         all.push(volume);
         if self.reveals && self.dark {
@@ -500,7 +502,15 @@ impl Form {
     }
 
     fn tree(&self) -> RawTree {
-        drawn(&self.draw())
+        let mut tree = drawn(&self.draw());
+        if let Some(node) = tree
+            .nodes
+            .iter_mut()
+            .find(|n| n.source_id.as_deref() == Some("105"))
+        {
+            node.bounds.h = 47.0 / 2.625;
+        }
+        tree
     }
 
     fn tap(&mut self, key: &str) {
@@ -734,7 +744,13 @@ impl Rig {
                     _ => {}
                 }
             }
-            (Filled { set: wrote }, Some(vec![form.tree()]))
+            (
+                Filled {
+                    set: wrote,
+                    read: wrote,
+                },
+                Some(vec![form.tree()]),
+            )
         });
     }
 
@@ -766,30 +782,96 @@ fn fills(rig: &Rig) -> Vec<usize> {
         .collect()
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_set_types_a_text_field_and_turns_a_switch_and_a_checkbox_on_and_reads_each_back() {
+fn spinner(owner: &'static str, selected: &'static str, closes_at: usize) -> Rig {
     let rig = rig(Form::new());
-    let r = rig
-        .set(&[
-            ("Name", "Ada Lovelace"),
-            ("Dark theme", "on"),
-            ("Accept terms", "on"),
+    let option = |i, label: &'static str| {
+        n(label, "android.widget.CheckedTextView", row(i))
+            .label(label)
+            .on(false)
+    };
+    let closed = move |name: &'static str, value, at| {
+        drawn(&[
+            n("plan", SPINNER, row(at)).label(name),
+            option(at, value).within("plan").inert(),
         ])
-        .await
-        .unwrap();
-    assert_eq!(
-        r["fields"],
-        json!([
-            line("Name", "Ada Lovelace"),
-            line("Dark theme", "on"),
-            line("Accept terms", "on")
-        ]),
-        "{r}"
+    };
+    rig.fake.set_tree(closed("Plan", "Free", 6));
+    rig.fake.on_gesture(move |g| {
+        Some(vec![if g.fingers[0][0].at.y >= top(6) {
+            drawn(&[
+                option(1, "Free").on(true),
+                option(2, "Pro"),
+                option(3, "Team"),
+            ])
+        } else {
+            closed(owner, selected, closes_at)
+        }])
+    });
+    rig
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_full_page_editor_leaves_save_to_the_next_step() {
+    let page = |value: &str| {
+        let mut tree = drawn(&[
+            n("Name", FIELD, row(1)).value(value).flags("EF"),
+            n("Save", BUTTON, row(2)),
+        ]);
+        tree.windows[0].id = 2;
+        for node in &mut tree.nodes {
+            node.window = 2;
+        }
+        tree
+    };
+    let rig = rig(Form::new());
+    rig.fake.set_tree(drawn(&[n("Name", BUTTON, row(0))]));
+    rig.fake.on_gesture(move |_| Some(vec![page("")]));
+    rig.fake.on_text(move |_| Some(vec![page("X")]));
+    let r = rig.set(&[("Name", "X")]).await.unwrap();
+    assert_eq!(r["fields"], json!([line("Name", "X")]), "{r}");
+    assert!(
+        !rig.fake
+            .calls()
+            .iter()
+            .any(|c| { matches!(c, Call::Gesture(g) if g.fingers[0][0].at.y >= top(2)) })
     );
-    let form = rig.form.lock().unwrap();
-    assert_eq!(form.name, "Ada Lovelace");
-    assert!(form.dark && form.terms);
-    assert_eq!(rig.taps(), ["name", "dark", "terms"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_spinner_confirms_only_its_own_selected_row() {
+    for owner in ["Plan", "Account"] {
+        let rig = spinner(owner, "Pro", 6);
+        rig.daemon.call("s", "snapshot", json!({})).await.unwrap();
+        for text in ["Plan", "Pro"] {
+            let reply = rig
+                .daemon
+                .call(
+                    "s",
+                    "act",
+                    json!({"action":{"kind":"tap","target":{"text":text}}}),
+                )
+                .await
+                .unwrap();
+            if text == "Pro" {
+                assert_eq!(
+                    reply["verified"] == false,
+                    owner != "Plan",
+                    "{owner}: {reply}"
+                );
+            }
+        }
+        if owner == "Plan" {
+            let set = rig.set(&[("Plan", "Pro")]).await.unwrap();
+            assert_eq!(set["fields"][0]["already"], true, "{set}");
+        }
+    }
+    let moved = spinner("Plan", "Pro", 7);
+    let set = moved.set(&[("Plan", "Pro")]).await.unwrap();
+    assert!(set["fields"][0]["already"] != true, "{set}");
+    for (owner, selected) in [("Plan", "Team"), ("Account", "Pro")] {
+        let stop = stopped(spinner(owner, selected, 6).set(&[("Plan", "Pro")]).await);
+        assert_eq!(stop.code, -32029, "{}", stop.said);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -846,7 +928,13 @@ async fn a_field_the_one_request_refuses_or_did_not_write_is_set_the_way_it_alwa
     misread.fake.on_fill(move |fields| {
         let mut form = f.lock().unwrap();
         form.name = fields[0].text.clone();
-        (Filled { set: fields.len() }, Some(vec![form.tree()]))
+        (
+            Filled {
+                set: fields.len(),
+                read: 1,
+            },
+            Some(vec![form.tree()]),
+        )
     });
     let r = misread
         .set(&[("Name", "Ada Lovelace"), ("Email", "ada@example.com")])
@@ -861,6 +949,37 @@ async fn a_field_the_one_request_refuses_or_did_not_write_is_set_the_way_it_alwa
         "{r}"
     );
     assert_eq!(misread.taps(), ["email"], "the field that read back empty");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_do_stops_at_the_field_that_was_not_written() {
+    for written in [0, 1] {
+        let mut form = Form::new();
+        form.identities = true;
+        form.refuses_text = true;
+        let rig = rig(form);
+        rig.filling(Some(written));
+        rig.daemon.call("s", "snapshot", json!({})).await.unwrap();
+        let steps = [
+            pairs(&[("Name", "Ada Lovelace")]),
+            pairs(&[("Email", "ada@example.com")]),
+            json!({"kind":"tap","target":{"text":"Accept terms"}}),
+        ];
+        let r = rig
+            .daemon
+            .call("s", "batch", json!({"reach": true, "steps": steps}))
+            .await
+            .unwrap();
+        assert!(
+            rig.fake
+                .calls()
+                .iter()
+                .any(|c| matches!(c, Call::Fill(_, 2)))
+        );
+        assert_eq!(r["failed"]["step"], written + 1, "{r}");
+        assert_eq!(r["steps"].as_array().unwrap().len(), written, "{r}");
+        assert!(!rig.form.lock().unwrap().terms, "{r}");
+    }
 }
 
 /// D1357: a field marked secret is never in the one request, and its text is in no reply and in nothing the device was
@@ -935,6 +1054,24 @@ fn stopped(r: Result<Value, RpcError>) -> Stopped {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_known_slider_never_moves_for_an_impossible_or_already_met_goal() {
+    let rig = rig(Form::new());
+    for goal in ["11", "-1"] {
+        stopped(rig.set(&[("Brightness", goal)]).await);
+        assert_eq!(rig.form.lock().unwrap().brightness, 3.0);
+    }
+    rig.set(&[("Brightness", "3")]).await.unwrap();
+    assert!(rig.taps().is_empty());
+    for (goal, value) in [("max", 10.0), ("min", 0.0), ("6", 6.0)] {
+        rig.set(&[("Brightness", goal)]).await.unwrap();
+        assert_eq!(rig.form.lock().unwrap().brightness, value);
+        rig.taps.lock().unwrap().clear();
+        rig.set(&[("Brightness", goal)]).await.unwrap();
+        assert!(rig.taps().is_empty());
+    }
+}
+
 /// A tap the app does nothing for is not reported as a state: the call is refused with that field named and the fields
 /// after it untried, and its one tap is not sent again or followed by the next field's.
 #[tokio::test(start_paused = true)]
@@ -972,4 +1109,109 @@ async fn a_toggle_the_app_does_not_turn_is_not_reported_and_its_tap_is_sent_once
         "the tap that changed nothing was sent again, or the next field was tried on it"
     );
     assert!(!rig.form.lock().unwrap().terms);
+}
+
+#[tokio::test]
+async fn repeated_search_does_not_tap_the_focused_query() {
+    fn screen(query: &str, first: &str) -> RawTree {
+        let mut nodes = vec![
+            json!({"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}),
+            json!({"p":0,"w":1,"cls":FIELD,"text":query,"b":[0,10,360,60],"f":"vVeEF","a":["tap","set_text"]}),
+        ];
+        if query.is_empty() {
+            nodes[1]["desc"] = json!("Search");
+        } else {
+            for (i, name) in [
+                first,
+                "Yokohama, Kanagawa, Japan",
+                "Tama, Tokyo, Japan",
+                "Ota City, Tokyo, Japan",
+                "Setagaya City, Tokyo, Japan",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let y = 80 + i * 60;
+                nodes.push(json!({"p":0,"w":1,"cls":BUTTON,"text":name,"b":[0,y,360,y+50],"f":"vVe","a":["tap"]}));
+            }
+        }
+        let tree = json!({"windows":[{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}],"nodes":nodes});
+        RawTree::from_android_json(&tree.to_string(), 1.0).unwrap()
+    }
+    for (query, first, target, expected_y) in [
+        ("Tokyo", "Tokyo, Japan", json!({"text":"Tokyo"}), None),
+        ("tokyo", "Tokyo, Japan", json!({"text":"tokyo"}), None),
+        ("Tokyo", "Tokyo", json!({"text":"Tokyo"}), Some(80.0)),
+        ("Tokyo", "Tokyo, Japan", json!({"ref":"e3"}), Some(80.0)),
+        ("Oslo", "Oslo, Norway", json!({"text":"Oslo"}), Some(80.0)),
+        (
+            "Oslo",
+            "Search for Oslo in all locations",
+            json!({"text":"Oslo"}),
+            Some(10.0),
+        ),
+        ("Tokyo", "Tokyo, Japan", json!({"ref":"e2"}), Some(10.0)),
+        (
+            "Tokyo",
+            "Tokyo, Japan",
+            json!({"text":"Tokyo","role":"text_field"}),
+            Some(10.0),
+        ),
+        (
+            "Tokyo",
+            "Tokyo, Japan",
+            json!({"text":"Tokyo, Japan"}),
+            Some(80.0),
+        ),
+        ("ear", "Clear text", json!({"text":"ear"}), Some(10.0)),
+        ("text", "Clear text", json!({"text":"text"}), Some(10.0)),
+    ] {
+        let fake = Arc::new(FakeDevice::new(vec![screen("", first)]));
+        fake.on_text(move |_| Some(vec![screen(query, first)]));
+        let home = tempfile::tempdir().unwrap();
+        let daemon = Daemon::new(
+            Arc::new(OneDevice(fake.clone())),
+            Config {
+                home: phonedriver_core::home::Roots::isolated(home.path()),
+            },
+        );
+        daemon.call("s", "snapshot", json!({})).await.unwrap();
+        let steps = [
+            pairs(&[("Search", query)]),
+            json!({"kind":"tap","target":target}),
+        ];
+        let reply = daemon
+            .call("s", "batch", json!({"reach": true, "steps": steps}))
+            .await
+            .unwrap();
+        let calls = fake.calls();
+        let typed = calls
+            .iter()
+            .position(|c| matches!(c, Call::Text(_)))
+            .unwrap();
+        let taps: Vec<_> = calls[typed + 1..]
+            .iter()
+            .filter_map(|c| match c {
+                Call::Gesture(g) => Some(g.fingers[0][0].at),
+                _ => None,
+            })
+            .collect();
+        if let Some(y) = expected_y {
+            assert!(reply["failed"].is_null());
+            assert!(matches!(taps.as_slice(), [p] if (y..y+50.0).contains(&p.y)));
+            continue;
+        }
+        assert!(taps.is_empty());
+        let failure = &reply["failed"];
+        assert_eq!(failure["step"], 2);
+        assert_eq!(failure["error"]["code"], -32008);
+        let choices = failure["error"]["data"]["matches"].as_array().unwrap();
+        for city in ["Tokyo, Japan", "Tama, Tokyo, Japan"] {
+            assert!(
+                choices
+                    .iter()
+                    .any(|line| line.as_str().unwrap().ends_with(&format!("\"{city}\"")))
+            );
+        }
+    }
 }
