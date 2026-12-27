@@ -644,7 +644,6 @@ final class Accessibility {
         private int[] windowIds = new int[8];
         private int[] counts = new int[8];
         private int windows;
-        private boolean edgeBars;
 
         private void start() {
             unmade.clear();
@@ -720,16 +719,11 @@ final class Accessibility {
     // that. Opening and closing the notification shade is a window change, and it repairs the connection. It is
     // tried once per connection, because a hollow tree is also what a dark screen looks like.
     static Read tree(DisplayInfo di) throws Exception {
-        return tree(di, false);
-    }
-
-    static Read tree(DisplayInfo di, boolean edgeBars) throws Exception {
         clearCache();
         Lane lane = Lane.here();
         lane.screenW = di.getSize().getWidth();
         lane.screenH = di.getSize().getHeight();
         Read read = new Read(lane.screenW, lane.screenH);
-        read.edgeBars = edgeBars;
 
         read(lane, read);
         if (dark()) {
@@ -754,10 +748,6 @@ final class Accessibility {
         return read;
     }
 
-    static JSONObject layoutTree() throws Exception {
-        DisplayInfo di = ServiceManager.getDisplayManager().getDisplayInfo(Hidden.displayId());
-        return tree(di, true).tree;
-    }
 
     // An agent can end between the kick's two calls: a reset of the adb connection ends it, and the shade stayed over
     // the next launch, whose app drew nothing for 19 s (API 37). The mark tells the next agent to close it.
@@ -909,9 +899,6 @@ final class Accessibility {
                     statusBar = b.bottom;
                 }
                 bars.add(w.getId());
-                if (!read.edgeBars) {
-                    continue;
-                }
             }
             if (covers && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
                 continue;
@@ -964,7 +951,6 @@ final class Accessibility {
                 if (b.top == 0) {
                     statusBar = b.bottom;
                 }
-                continue;
             }
             AccessibilityNodeInfo root = ahead.root(w.getId());
             if (root == null) {

@@ -14350,3 +14350,11 @@ Choosing several days goes through the `do` helper. A saved `act` can set a chec
 **Choice.** Return one opaque receipt with the original local `act` reply when requested. Keep action metadata and the picture links in the existing event store. A read waits only for this action's writers and delayed refresh, not for a global flush. Resolve both PNGs by receipt and picture index, not by a caller-supplied path or hash. Do not expose the trace's input, summary, or screen text.
 
 The default MCP server still returns just content. With `mcp --evidence`, only `act` adds `structuredContent.evidence_id`. It does not repeat the observation or add a fifth tool. A client can use that ID in a separate local session. A missing ID says nothing about whether the device received the input.
+
+## D1807. Edge bars are part of every tree read (2026-12-27, supersedes D1692's default)
+
+**Why.** The car head unit's dock (`com.android.systemui`, full width 1920x1080 bottom strip, 88 px) holds the media controls and status the person acts on; `edgeBarShape` matched it and the agent skipped it, so `snapshot` showed none of it. A system bar the user can touch is not a reason to hide the screen.
+
+**Measured** (physical car head unit `100.94.103.68:5555`, `com.sgmw.launcher`, 10 runs each). Bars off: 11 elements, snapshot median 143 ms. Bars on: 32 elements, snapshot median 218 ms. The 21 extra elements are the dock (13), the status bar (8). Cost +75 ms per read.
+
+**Choice.** `Accessibility.tree` always walks edge bars; the `edgeBars` flag, `layoutTree()` and the `bars` request short-circuit in `Ops.java` are deleted. The cached and ahead paths now include bars, so the cache keeps answering `same` and patches. The host-side `leave_out_navigation_bar` still drops bars that hold only Back/Home/Recent (nothing to read or act on), so a standard three-button nav bar does not reach the tree; a bar with anything else is kept. The accepted regression is D9910: `wait "Home"` can match a launcher nav bar again on a device with three-button navigation.

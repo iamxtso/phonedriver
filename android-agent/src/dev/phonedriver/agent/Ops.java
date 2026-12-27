@@ -33,9 +33,7 @@ final class Ops {
                 if (idleMs > 0) {
                     Accessibility.waitForIdle(idleMs);
                 }
-                JSONObject tree = q.optBoolean("bars")
-                        ? Accessibility.layoutTree()
-                        : Lane.here().tree.read(Lane.here(), q);
+                JSONObject tree = Lane.here().tree.read(Lane.here(), q);
                 if (Lane.here().hidden == null && !tree.optBoolean("same")) {
                     tree.put("nav", DeviceState.navigation());
                 }
