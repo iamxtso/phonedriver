@@ -18,7 +18,7 @@ use crate::wire::{Action, PinchDirection, PointJson, SetField, Target};
 
 const TOOLS: &str = "snapshot, screen, act, devices";
 
-const INSTRUCTIONS: &str = "Call one tool at a time. Use fresh `@eN` refs from the latest `snapshot` or action result. Call `devices` for device ids. Pass `device` when several devices are connected. Call `screen` with `annotate`, then with `resolve`. No tool requires approval.";
+const INSTRUCTIONS: &str = "Read the screen with snapshot, then act on it. Use screen when the text is not enough. Call devices for ids. Each tool's description explains its parameters.";
 
 fn target_schema(description: &str) -> Value {
     json!({"type": "string", "description": description})
