@@ -54,6 +54,13 @@ if [ "$target" = x86_64-apple-darwin ] && [ "$(uname -m)" != x86_64 ]; then
     "--extra-cflags=-arch x86_64"
     "--extra-ldflags=-arch x86_64"
   )
+elif [ "$target" = aarch64-apple-darwin ] && [ "$(uname -m)" != arm64 ]; then
+  flags+=(
+    --arch=arm64 --target-os=darwin --enable-cross-compile
+    "--cc=clang -arch arm64"
+    "--extra-cflags=-arch arm64"
+    "--extra-ldflags=-arch arm64"
+  )
 fi
 
 run() {

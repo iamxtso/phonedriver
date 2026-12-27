@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,7 +173,7 @@ jobs:
         env: &test-debug
           # Writing the workspace's PDBs doubled the Windows build. Set on the steps, so the dependency cache's key stays.
           CARGO_PROFILE_DEV_DEBUG: ${{ runner.os == 'Windows' && '0' || 'line-tables-only' }}
-        run: cargo nextest run --locked --workspace --profile ci --test-threads ${{ runner.os == 'Windows' && '8' || '48' }} ${{ env.UNOPTIMIZED }}
+        run: cargo nextest run --locked --workspace --profile ci --test-threads ${{ runner.os == 'Linux' && '48' || '8' }} ${{ env.UNOPTIMIZED }}
       - name: Doc tests
         working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
         env: *test-debug

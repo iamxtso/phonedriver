@@ -118,7 +118,7 @@ jobs:
   # the runner built from its own commit, so `phonedriver ios setup` downloads the one its version speaks to.
   runner-ipa:
     if: ${{ !github.event.deleted }}
-    runs-on: "macos-15"
+    runs-on: "macos-15-intel"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,7 +181,7 @@ jobs:
       # - 1 "global" task that builds universal installers
       # - N "local" tasks that build each platform's binaries and platform-specific installers
       matrix: ${{ fromJson(needs.plan.outputs.val).ci.github.artifacts_matrix }}
-    runs-on: ${{ matrix.runner == 'macos-15-intel' && 'macos-15' || matrix.runner }}
+    runs-on: ${{ matrix.runner == 'macos-15-intel-intel' && 'macos-15-intel' || matrix.runner }}
     container: ${{ matrix.container && matrix.container.image || null }}
     env:
       TAG_FLAG: ${{ needs.plan.outputs.tag-flag }}
@@ -225,6 +225,9 @@ jobs:
       - name: Install dependencies
         run: |
           ${{ matrix.packages_install }}
+      - name: Add the Rust target for cross-compilation
+        if: matrix.targets[0] == 'aarch64-apple-darwin'
+        run: rustup target add aarch64-apple-darwin
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ffmpeg
