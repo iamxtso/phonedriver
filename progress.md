@@ -18124,3 +18124,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: `crates/android/build.rs` converts `android-agent/build.sh`'s path to forward slashes before handing it to `bash`, so a Windows build with Git Bash or MSYS no longer sees `C:Users...` (backslashes stripped by MSYS argument conversion).
 - Evidence: `cargo fmt --all --check` exit 0; `RUSTFLAGS="-L /opt/homebrew/lib" cargo check --locked -p phonedriver-android` → `Finished` (build script ran); `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked -p phonedriver-android --all-targets -- -D warnings` → `Finished`. Not run on Windows: `win-pc` is not reachable from this machine (`ssh: Could not resolve hostname win-pc`).
+
+## 2026-12-27 · Prepare release 0.3.1
+
+- Changed: bumped the workspace and packaging versions to 0.3.1 (`Cargo.toml`, internal crate pins, `Cargo.lock`, npm, TypeScript SDK including its `VERSION` and lockfile, Python SDK including its `VERSION`, README start sample) and moved `CHANGELOG.md` Unreleased to 0.3.1 with entries for action evidence receipts, edge bars in every Android tree read, the tidier `doctor`/`init`/`paths` output, and the forward-slash agent build script path on Windows.
+- Evidence: `cargo check --workspace --all-targets --offline` → `Finished`; `Cargo.lock` diff only the six workspace package versions 0.3.0 → 0.3.1; `cargo fmt --all --check` exit 0; `RUSTFLAGS="-L /opt/homebrew/lib" CARGO_INCREMENTAL=0 cargo build --locked -p phonedriver` → `Finished`, `./target/debug/phonedriver --version` → `phonedriver 0.3.1`. Local macOS linker warning about `QTKit.tbd` missing arm64 is from the installed Xcode SDK, not this change.

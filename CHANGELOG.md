@@ -2,9 +2,12 @@
 
 Every release of phonedriver, newest first. Binaries and checksums for each version are on [GitHub Releases](https://github.com/iamxtso/phonedriver/releases).
 
-## Unreleased
+## 0.3.1
 
-- Request a local action receipt with `phonedriver mcp --evidence` or `evidence: true` on the daemon’s `act` method. Use the TypeScript SDK to read the action and fetch its finalized pictures without repeating the input. The default MCP tool list and responses have not changed.
+- **Action receipts.** Request a local action receipt with `phonedriver mcp --evidence` or `evidence: true` on the daemon’s `act` method. Use the TypeScript SDK to read the action and fetch its finalized pictures without repeating the input. The default MCP tool list and responses have not changed.
+- **Android trees include the edge bars.** Every tree read walks the status bar and dock (D1807), so their elements appear in snapshots and diffs; on a car head unit a snapshot went from 11 to 32 elements.
+- **Cleaner diagnostic output.** `doctor` reports a missing Xcode as a warning instead of a failure; `init` prints one line per agent and lists only the doctor checks that are not ok; `paths` prints one aligned column with paths relative to the root.
+- **Windows source builds.** The Android agent build script path is passed to `bash` with forward slashes, so Git Bash on Windows no longer strips it.
 
 ## 0.3.0
 
