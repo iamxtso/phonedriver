@@ -54,8 +54,9 @@ fn main() {
         }
     }
     if stale {
+        let script = agent.join("build.sh");
         let status = Command::new("bash")
-            .arg(agent.join("build.sh"))
+            .arg(script.to_string_lossy().replace('\\', "/"))
             .status()
             .expect("run android-agent/build.sh");
         assert!(

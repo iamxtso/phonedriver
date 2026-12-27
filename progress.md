@@ -18119,3 +18119,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: `crates/core/src/store.rs` `finish_evidence` returns the query directly (`let_and_return`); `crates/cli/tests/evidence.rs` compares `d.info().id == id` instead of `to_string()` (`cmp_owned`). Both come from `709fe863`, not from the bars commit.
 - Evidence: `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → `Finished` with no errors; `cargo clippy --locked -p phonedriver --no-default-features --all-targets -- -D warnings` → `Finished`. CI run 52122329450 on 9c321428: all three `lint` jobs failed at these two lines; `test (ubuntu-latest)`, `test (windows-latest)`, `agent-jar` and `sdk` passed.
+
+## 2026-12-27 · Pass the agent build script to bash with forward slashes
+
+- Changed: `crates/android/build.rs` converts `android-agent/build.sh`'s path to forward slashes before handing it to `bash`, so a Windows build with Git Bash or MSYS no longer sees `C:Users...` (backslashes stripped by MSYS argument conversion).
+- Evidence: `cargo fmt --all --check` exit 0; `RUSTFLAGS="-L /opt/homebrew/lib" cargo check --locked -p phonedriver-android` → `Finished` (build script ran); `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked -p phonedriver-android --all-targets -- -D warnings` → `Finished`. Not run on Windows: `win-pc` is not reachable from this machine (`ssh: Could not resolve hostname win-pc`).
