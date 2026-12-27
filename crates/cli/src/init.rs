@@ -390,7 +390,7 @@ fn with_skill(skills: &Path, dry_run: bool) -> Result<String, String> {
 /// Adds the server to each agent found and prints one line for each; with `skill`, the line also says what became
 /// of the skill in that agent's folder. Unless `register_only`, the doctor checks follow. False when an agent that
 /// was found could not be given the server, or the skill it was to get. The checks probe only `device` when one is
-/// given, as `doctor --device` does.
+/// given, as `doctor --device` does. A doctor check that is `ok` prints nothing.
 pub fn run(
     home: &(impl phonedriver_core::home::Home + ?Sized),
     device: Option<&str>,
@@ -405,6 +405,9 @@ pub fn run(
     let agents = agents(&server, dry_run);
     let mut skill_failed = false;
     for (name, outcome, skills) in &agents {
+        if matches!(outcome, Outcome::NotFound) {
+            continue;
+        }
         let mut line = match outcome {
             Outcome::NotFound => "not found".to_string(),
             Outcome::Did(what) => what.clone(),
@@ -412,7 +415,7 @@ pub fn run(
             Outcome::NotChanged(why) => format!("not changed: {why}"),
             Outcome::Failed(why) => format!("failed: {why}"),
         };
-        if skill && *outcome != Outcome::NotFound {
+        if skill {
             let said = with_skill(&user.join(skills), dry_run).unwrap_or_else(|why| {
                 skill_failed = true;
                 why
@@ -420,6 +423,14 @@ pub fn run(
             line = format!("{line} · {said}");
         }
         let _ = writeln!(out, "{name:<12} {line}");
+    }
+    let missing: Vec<&str> = agents
+        .iter()
+        .filter(|(_, o, _)| matches!(o, Outcome::NotFound))
+        .map(|(name, _, _)| *name)
+        .collect();
+    if !missing.is_empty() {
+        let _ = writeln!(out, "not found: {}", missing.join(", "));
     }
     if agents.iter().all(|(_, o, _)| *o == Outcome::NotFound) {
         let _ = writeln!(
@@ -441,8 +452,34 @@ pub fn run(
         || agents
             .iter()
             .any(|(_, o, _)| matches!(o, Outcome::Failed(_)));
-    if !register_only && !dry_run && writeln!(out).is_ok() {
-        let _ = crate::doctor::run(home, device, false, false, false);
+    if !register_only && !dry_run {
+        let _ = writeln!(
+            out,
+            "\nDoctor checks (only the ones that are not ok; `phonedriver doctor` prints all):"
+        );
+        let checks = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(rt) => rt.block_on(crate::doctor::checks(home, device, false)),
+            Err(_) => return ExitCode::from(1),
+        };
+        let failed = checks
+            .iter()
+            .any(|c| c.status == crate::doctor::Status::Fail);
+        let shown: Vec<crate::doctor::Check> = checks
+            .iter()
+            .filter(|c| c.status != crate::doctor::Status::Ok)
+            .cloned()
+            .collect();
+        if shown.is_empty() {
+            let _ = writeln!(out, "everything ok");
+        } else {
+            let _ = writeln!(out, "{}", crate::doctor::render(&shown));
+        }
+        if failed {
+            return ExitCode::from(1);
+        }
     }
     if failed {
         ExitCode::from(1)

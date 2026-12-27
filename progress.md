@@ -18057,3 +18057,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: `AGENTS.md` drops the `executing-plans` skill reference (no such skill in this repo's harness), the approval guard from the safety-invariant list (the gate was removed in 5ce9f9ae), and the `blaze` mention (not installed; `cargo` is the fallback). Added the `RUSTFLAGS="-L /opt/homebrew/lib"` linking note for test builds on the MacBook.
 - Evidence: `git diff --check` clean; `wc -c AGENTS.md` 4900 to 4922 (net +22 for the linking note); `grep -n "blaze\|executing-plans\|approval guard" AGENTS.md` returns nothing. Remote state unchanged: `git rev-list --left-right --count HEAD...origin/main` was 2 0 before this edit, so the only remaining repo updates are the local commits.
+
+## 2026-12-27 · Tidy `init` output
+
+- Changed: `init` and `init --remove` print one line for each agent they found and one `not found: A, B` line for the ones they did not, instead of a `not found` line per agent. `init`'s doctor follow-up prints only the checks that are not `ok` (all under `phonedriver doctor`), or `everything ok`. `docs/reference.md` updated for all three examples and the doctor paragraph.
+- Evidence: `cargo fmt --all --check` exit 0; `cargo clippy --locked -p phonedriver --all-targets -- -D warnings` clean; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver --test all -- init::` 8 passed, 0 failed. Live in a scratch home with no claude/codex: `init --register-only` printed the two found agents, then `not found: Claude Code, Codex, VS Code`, exit 0.

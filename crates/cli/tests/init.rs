@@ -137,7 +137,7 @@ fn init_puts_the_server_into_every_agent_it_finds_and_says_where() {
         "Codex        added",
         "Cursor       added to ",
         "Gemini CLI   added to ",
-        "VS Code      not found",
+        "not found: VS Code",
     ] {
         assert!(out.contains(line), "no {line:?} in:\n{out}");
     }

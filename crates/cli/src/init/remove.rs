@@ -242,9 +242,10 @@ pub(super) fn run(_home: &(impl phonedriver_core::home::Home + ?Sized), dry_run:
         ),
     ];
     let mut failed = false;
+    let mut missing = Vec::new();
     for (name, removal, skills) in agents {
         let Some(removal) = removal else {
-            println!("{name:<12} not found");
+            missing.push(name);
             continue;
         };
         let lines: Vec<String> = std::iter::once(removal)
@@ -257,6 +258,9 @@ pub(super) fn run(_home: &(impl phonedriver_core::home::Home + ?Sized), dry_run:
             })
             .collect();
         println!("{name:<12} {}", lines.join(" · "));
+    }
+    if !missing.is_empty() {
+        println!("not found: {}", missing.join(", "));
     }
     if !dry_run {
         println!(

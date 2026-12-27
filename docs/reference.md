@@ -69,20 +69,20 @@ The Wi-Fi offer is a convenience, not a step to a phone that answers, so without
 
 `start` keeps the id of the device it ended on in the `default_device` table of `~/.phonedriver/store.db`. With several devices connected, a command that names none takes that device when it is one of them; `--device` and `PHONEDRIVER_DEVICE` always win. `devices` marks that device `(default)`, or says that the saved one is not connected. `phonedriver devices --clear-default` forgets it; the next `start` writes it again. Decisions D234, D1013.
 
-`init` looks for five agents and prints one line for each:
+`init` looks for five agents, prints one line for each it finds, and one line for the ones it does not:
 
 ```console
 $ npx -y phonedriver init
 Claude Code  added, for every project
 Codex        already there
 Cursor       added to /Users/you/.cursor/mcp.json
-VS Code      not found
-Gemini CLI   not found
+Gemini CLI   added to /Users/you/.gemini/settings.json
+not found: VS Code
 
 Restart your agent so that it loads phonedriver, then ask it: Open Settings and turn on dark mode.
 ```
 
-The doctor checks follow (`--register-only` leaves them out, `--dry-run` changes nothing). Claude Code and Codex are asked through their own `mcp add` (Claude Code with `--scope user`). Cursor (`~/.cursor/mcp.json`), VS Code (the user profile's `mcp.json`) and Gemini CLI (`~/.gemini/settings.json`) get the entry in their file; the file's other keys are kept, and its keys come back in alphabetical order. A file that is a symlink stays one and the file it names is written, and a file that was there keeps its permissions. A file that cannot be read as text is not touched. A file that is not plain JSON, or that already has another `phonedriver` entry, is not touched: the line says why and prints the entry to paste. Started through `npx`, the entry is `npx -y phonedriver mcp` (`cmd /c npx ...` on Windows); started as an installed binary, it is `phonedriver mcp`, or the binary's full path when that name is not on `PATH`.
+The doctor checks follow, and only the ones that are not `ok` are printed (`phonedriver doctor` prints every line); `--register-only` leaves them out and `--dry-run` changes nothing. Claude Code and Codex are asked through their own `mcp add` (Claude Code with `--scope user`). Cursor (`~/.cursor/mcp.json`), VS Code (the user profile's `mcp.json`) and Gemini CLI (`~/.gemini/settings.json`) get the entry in their file; the file's other keys are kept, and its keys come back in alphabetical order. A file that is a symlink stays one and the file it names is written, and a file that was there keeps its permissions. A file that cannot be read as text is not touched. A file that is not plain JSON, or that already has another `phonedriver` entry, is not touched: the line says why and prints the entry to paste. Started through `npx`, the entry is `npx -y phonedriver mcp` (`cmd /c npx ...` on Windows); started as an installed binary, it is `phonedriver mcp`, or the binary's full path when that name is not on `PATH`.
 
 `init --skill` also puts [`SKILL.md`](../SKILL.md) where each agent it found reads a person's own skills: `~/.claude/skills/phonedriver/` for Claude Code, `~/.copilot/skills/phonedriver/` for VS Code, and `~/.agents/skills/phonedriver/` for Codex, Cursor and Gemini CLI, which share that folder. Each line then ends with what became of it:
 
@@ -91,6 +91,7 @@ $ npx -y phonedriver init --skill
 Claude Code  added, for every project · skill written to /Users/you/.claude/skills/phonedriver/SKILL.md
 Codex        already there · skill written to /Users/you/.agents/skills/phonedriver/SKILL.md
 Cursor       added to /Users/you/.cursor/mcp.json · skill already at /Users/you/.agents/skills/phonedriver/SKILL.md
+not found: VS Code
 ```
 
 A `SKILL.md` that is already there with other text is left as it is, and the line says to delete it first. Plain `init` installs no skill, because the MCP server lists `snapshot`, `screen`, `act` and `devices` with their arguments and descriptions. The skill is for an agent that drives the `phonedriver` command line with no MCP server, which has no other guide, and for anyone who wants it.
@@ -135,7 +136,7 @@ phonedriver 0.2.0
 
 To use a binary you built instead of the npm package, register it with your client by its full path: `claude mcp add phonedriver -- "$PWD/target/release/phonedriver" mcp`.
 
-Run `phonedriver doctor`. It checks adb, each Android device, the agent, UiAutomation, the video stream, Xcode, the simulators, and the permissions of the daemon socket. Each line says `ok`, `warn` or `fail`, and a fix follows every line that is not `ok`. Android allows one UiAutomation client, so while phonedriver's agent runs, `adb shell uiautomator dump` and other UiAutomation tools are killed (exit 137); the `uiautomation` line says so, and `phonedriver daemon stop` frees it. Without `--device` it checks the host and lists every device, and it probes (starts the agent or the runner on) only emulators and Simulators that no live session holds; a physical phone or tablet, and any device another live session holds, is listed with one `not probed` line that says why and gives `phonedriver doctor --device <id>`. `--all-devices` probes physical devices too, still skipping devices another live session holds. `--device <id>` probes that device and nothing else, even if a session holds it. Android draws no frame while nothing on the screen changes, so the `video` line is `ok` on a still screen that is on, once the stream has drawn and is current (D978). On each Simulator it probes, the `touch` line checks that a touch arrives: from the home screen it swipes down, which opens Spotlight, then brings back the app that was in front. It presses Home first, so a Simulator with an app in front that `--device` did not name is left alone: the line says `not checked` and gives the command that does the walk (D1247). When nothing opens, the line fails with `touches are not reaching this Simulator` and says to shut the Simulator down and boot it; in a terminal `doctor` offers to do that, `[y/N]` (D246). `--device` takes what every other command takes, a Simulator's name in any case included: a name nothing has is refused with exit code 4, and a Simulator that is off is said to be off. `--json` prints `{"ok", "checks": [{"status", "name", "detail", "fix"}]}` and asks nothing; with `--install-adb` it is refused (D963). `phonedriver init` runs the default form.
+Run `phonedriver doctor`. It checks adb, each Android device, the agent, UiAutomation, the video stream, Xcode, the simulators, and the permissions of the daemon socket. Each line says `ok`, `warn` or `fail`, and a fix follows every line that is not `ok`. Android allows one UiAutomation client, so while phonedriver's agent runs, `adb shell uiautomator dump` and other UiAutomation tools are killed (exit 137); the `uiautomation` line says so, and `phonedriver daemon stop` frees it. Without `--device` it checks the host and lists every device, and it probes (starts the agent or the runner on) only emulators and Simulators that no live session holds; a physical phone or tablet, and any device another live session holds, is listed with one `not probed` line that says why and gives `phonedriver doctor --device <id>`. `--all-devices` probes physical devices too, still skipping devices another live session holds. `--device <id>` probes that device and nothing else, even if a session holds it. Android draws no frame while nothing on the screen changes, so the `video` line is `ok` on a still screen that is on, once the stream has drawn and is current (D978). On each Simulator it probes, the `touch` line checks that a touch arrives: from the home screen it swipes down, which opens Spotlight, then brings back the app that was in front. It presses Home first, so a Simulator with an app in front that `--device` did not name is left alone: the line says `not checked` and gives the command that does the walk (D1247). When nothing opens, the line fails with `touches are not reaching this Simulator` and says to shut the Simulator down and boot it; in a terminal `doctor` offers to do that, `[y/N]` (D246). `--device` takes what every other command takes, a Simulator's name in any case included: a name nothing has is refused with exit code 4, and a Simulator that is off is said to be off. `--json` prints `{"ok", "checks": [{"status", "name", "detail", "fix"}]}` and asks nothing; with `--install-adb` it is refused (D963). `phonedriver init` runs the default form and prints only the lines that are not `ok`.
 
 With no adb installed (none on the `PATH`, in the SDK `ANDROID_HOME` names or in Android Studio's), `doctor` and `init` in a terminal offer to download Google's Android Platform-Tools 37.0.3 (16.6 MB on macOS) into `~/.phonedriver/cache/platform-tools`, after you accept Google's [Android SDK License Agreement](https://developer.android.com/studio/terms). The file is checked against a pinned SHA-256, and an adb installed elsewhere always wins. An agent has no terminal to ask in: `doctor` then prints `adb  not installed`, and the agent asks you before it runs `phonedriver doctor --install-adb`. Decision D146.
 
@@ -1769,8 +1770,8 @@ $ npx -y phonedriver init --remove
 Claude Code  removed the server, for every project
 Codex        nothing to remove
 Cursor       removed `phonedriver` from /Users/you/.cursor/mcp.json · removed the skill at /Users/you/.agents/skills/phonedriver/SKILL.md
-VS Code      not found
 Gemini CLI   nothing to remove
+not found: VS Code
 ```
 
 It removes only what `init` could have written: a `phonedriver` entry that runs `phonedriver mcp` or `npx -y phonedriver mcp` (with any `env` you added to it), and a `SKILL.md` whose text is this version's. Another command under that name, a skill with other text or behind a link, and a file that is not plain JSON are left, and the line says so. In a JSON file only that entry is cut out: the other bytes, the permissions and a symlink stay, and an empty `mcpServers` or `servers` object may remain. It does not remove a plugin, the daemon's folder, the cached downloads or anything on a device. By hand, or for a skill of an older version:
