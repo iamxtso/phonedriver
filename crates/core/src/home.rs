@@ -525,6 +525,8 @@ pub fn ensure_home(home: &(impl Home + ?Sized)) -> Result<(), String> {
 }
 
 pub fn permission_violations(home: &(impl Home + ?Sized)) -> Vec<String> {
+    #[cfg(not(unix))]
+    let _ = home;
     let mut out = Vec::new();
     #[cfg(unix)]
     {

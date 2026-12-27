@@ -1415,7 +1415,7 @@ pub fn checkpoint_materialize(
                 std::fs::write(&path, data.unwrap_or_default())
                     .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
                 #[cfg(unix)]
-                home::secure_file(&path, (mode as u32) & 0o777).ok();
+                home::secure_file(&path, (_mode as u32) & 0o777).ok();
             }
             "symlink" => {
                 if let Some(parent) = path.parent() {
