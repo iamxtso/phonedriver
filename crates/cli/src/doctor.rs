@@ -199,7 +199,7 @@ impl Scope {
             ));
         }
         if physical_id(id) && !self.all {
-            return Verdict::Skip("a physical device. Doctor leaves it alone unless asked.".into());
+            return Verdict::Skip("a physical device".into());
         }
         Verdict::Probe
     }
@@ -714,7 +714,7 @@ async fn xcode_check() -> Option<Check> {
         _ => Check::bad(
             Status::Warn,
             "xcode",
-            "xcodebuild does not run. iOS needs Xcode; Android does not.",
+            "xcodebuild does not run",
             "Install Xcode, open it once, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.",
         ),
     })

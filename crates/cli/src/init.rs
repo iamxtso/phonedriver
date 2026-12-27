@@ -455,7 +455,7 @@ pub fn run(
     if !register_only && !dry_run {
         let _ = writeln!(
             out,
-            "\nDoctor checks (only the ones that are not ok; `phonedriver doctor` prints all):"
+            "\nDoctor checks that are not ok (`phonedriver doctor` prints all):"
         );
         let checks = match tokio::runtime::Builder::new_current_thread()
             .enable_all()

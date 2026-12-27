@@ -18067,3 +18067,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: `doctor.rs` `xcode_check` returns `Status::Warn` with the text "xcodebuild does not run. iOS needs Xcode; Android does not." instead of `Status::Fail`; `docs/reference.md` notes it.
 - Evidence: `cargo fmt --all --check` exit 0; `cargo test --locked -p phonedriver --test all -- doctor` 2 passed; rebuilt and installed into `~/.cargo/bin/phonedriver`; `phonedriver doctor` prints `warn  xcode  xcodebuild does not run. iOS needs Xcode; Android does not.`
+
+## 2026-12-27 · Trim the doctor warn lines
+
+- Changed: the physical-device skip reason is `a physical device` (the fix line already says how to probe it, so "Doctor leaves it alone unless asked" was redundant); the xcode detail is back to `xcodebuild does not run`; the init header is `Doctor checks that are not ok (\`phonedriver doctor\` prints all):`. `docs/reference.md` example updated.
+- Evidence: `cargo fmt --all --check` exit 0; `cargo test --locked -p phonedriver --test all -- doctor init::` 10 passed; rebuilt and installed; `phonedriver doctor` prints `warn  agent android:f64bd71d  not probed: a physical device` and `warn  xcode  xcodebuild does not run`.
