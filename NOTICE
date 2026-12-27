@@ -59,7 +59,15 @@ phonedriver-video decodes H.264 with a minimal build of FFmpeg's libavcodec,
 libavutil, and libavformat (decoder h264, parser h264, no external libraries).
 The build is LGPL 2.1 or later: its license text is in
 packaging/ffmpeg/COPYING.LGPLv2.1 and travels with every binary archive.
-The build flags are in packaging/ffmpeg/README.md.
+The FFmpeg 9.1 source is https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+(SHA-256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433).
+The build scripts are .github/scripts/build-ffmpeg.sh and
+.github/scripts/build-ffmpeg-msvc.sh, with the flags in
+packaging/ffmpeg/README.md. A written offer to provide the corresponding
+FFmpeg source is available by opening an issue in this repository.
+
+This fork is modified from https://github.com/hridaya423/phonedriver
+(2026-12-27); see the repository history for the changes.
 
 ------------------------------------------------------------------------------
 WebDriverAgent
