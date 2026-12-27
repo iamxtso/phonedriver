@@ -1,8 +1,8 @@
 # Changelog
 
-Every release of phonedriver, newest first. Binaries and checksums for each version are on [GitHub Releases](https://github.com/hridaya423/phonedriver/releases).
+Every release of phonedriver, newest first. Binaries and checksums for each version are on [GitHub Releases](https://github.com/iamxtso/phonedriver/releases).
 
-## Unreleased
+## 0.3.0
 
 ### Breaking changes
 

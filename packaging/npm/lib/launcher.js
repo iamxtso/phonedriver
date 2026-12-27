@@ -15,14 +15,14 @@ const TARGETS = {
   "win32-x64": "x86_64-pc-windows-msvc",
 };
 
-const DEFAULT_BASE = `https://github.com/hridaya423/phonedriver/releases/download/v${pkg.version}`;
+const DEFAULT_BASE = `https://github.com/iamxtso/phonedriver/releases/download/v${pkg.version}`;
 
 function targetFor(platform, arch) {
   const target = TARGETS[`${platform}-${arch}`];
   if (!target) {
     throw new Error(
       `no prebuilt binary for ${platform} ${arch}. Supported: ${Object.keys(TARGETS).join(", ")}. ` +
-        "Build from source: https://github.com/hridaya423/phonedriver/blob/main/docs/reference.md#install",
+        "Build from source: https://github.com/iamxtso/phonedriver/blob/main/docs/reference.md#install",
     );
   }
   return target;

@@ -1432,7 +1432,7 @@ fn silent_runner(log: &str, udid: &str, kept: &Path) -> Error {
 /// The unsigned runner for devices, built from this version's sources by the `runner-ipa` job of the release workflow on a macOS
 /// machine, for a person without a Mac to sign and install (architecture 7.3).
 pub const RUNNER_IPA: &str = concat!(
-    "https://github.com/hridaya423/phonedriver/releases/download/v",
+    "https://github.com/iamxtso/phonedriver/releases/download/v",
     env!("CARGO_PKG_VERSION"),
     "/PhonedriverRunner.ipa"
 );

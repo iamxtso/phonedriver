@@ -1,6 +1,6 @@
 {
   "name": "phonedriver",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Run Android and iOS app journeys with phonedriver. Inspect screens, operate controls, and report what the device actually showed.",
   "author": {
     "name": "Hridya Agrawal"

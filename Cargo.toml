@@ -3,10 +3,10 @@ resolver = "3"
 members = ["crates/*", "bench"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 license = "AGPL-3.0-only"
-repository = "https://github.com/hridaya423/phonedriver"
+repository = "https://github.com/iamxtso/phonedriver"
 homepage = "https://phonedriver.dev"
 description = "phonedriver is an open-source MCP server and CLI that lets AI agents like Claude Code see and control Android and iOS phones."
 
