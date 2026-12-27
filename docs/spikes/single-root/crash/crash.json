@@ -1,0 +1,411 @@
+{
+ "rounds": [
+  {
+   "round": 0,
+   "kind": "startup",
+   "killed_pids": [
+    97725
+   ],
+   "after_ms": 146.2,
+   "action_exit": 1
+  },
+  {
+   "round": 1,
+   "kind": "startup",
+   "killed_pids": [
+    97731
+   ],
+   "after_ms": 150.6,
+   "action_exit": 1
+  },
+  {
+   "round": 2,
+   "kind": "startup",
+   "killed_pids": [
+    97741
+   ],
+   "after_ms": 136.8,
+   "action_exit": 1
+  },
+  {
+   "round": 3,
+   "kind": "startup",
+   "killed_pids": [
+    97751
+   ],
+   "after_ms": 123.6,
+   "action_exit": 1
+  },
+  {
+   "round": 4,
+   "kind": "startup",
+   "killed_pids": [
+    97761
+   ],
+   "after_ms": 146.1,
+   "action_exit": 1
+  },
+  {
+   "round": 5,
+   "kind": "startup",
+   "killed_pids": [
+    97771
+   ],
+   "after_ms": 122.8,
+   "action_exit": 1
+  },
+  {
+   "round": 6,
+   "kind": "startup",
+   "killed_pids": [
+    97781
+   ],
+   "after_ms": 148.5,
+   "action_exit": 1
+  },
+  {
+   "round": 7,
+   "kind": "startup",
+   "killed_pids": [
+    97791
+   ],
+   "after_ms": 124.2,
+   "action_exit": 1
+  },
+  {
+   "round": 8,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 9.2,
+   "killed": [
+    97800
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 9,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 59.7,
+   "killed": [
+    97813
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 10,
+   "kind": "action",
+   "action": [
+    "batch",
+    "tap Works",
+    "tap Works"
+   ],
+   "delay_ms": 80.0,
+   "killed": [
+    97826
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 11,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 70.4,
+   "killed": [
+    97839
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 12,
+   "kind": "action",
+   "action": [
+    "batch",
+    "tap Works",
+    "tap Works"
+   ],
+   "delay_ms": 39.4,
+   "killed": [
+    97852
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 13,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Works"
+   ],
+   "delay_ms": 20.1,
+   "killed": [
+    97866
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 14,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Works"
+   ],
+   "delay_ms": 11.0,
+   "killed": [
+    97879
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 15,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Works"
+   ],
+   "delay_ms": 76.6,
+   "killed": [
+    97895
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 16,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Works"
+   ],
+   "delay_ms": 63.5,
+   "killed": [
+    97908
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 17,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 16.0,
+   "killed": [
+    97921
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 18,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Canvas"
+   ],
+   "delay_ms": 32.9,
+   "killed": [
+    97934
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 19,
+   "kind": "action",
+   "action": [
+    "batch",
+    "tap Works",
+    "tap Works"
+   ],
+   "delay_ms": 90.7,
+   "killed": [
+    97947
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 20,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 99.4,
+   "killed": [
+    97960
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 21,
+   "kind": "action",
+   "action": [
+    "batch",
+    "tap Works",
+    "tap Works"
+   ],
+   "delay_ms": 47.0,
+   "killed": [
+    97973
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 22,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Canvas"
+   ],
+   "delay_ms": 34.6,
+   "killed": [
+    97986
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 23,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Canvas"
+   ],
+   "delay_ms": 68.4,
+   "killed": [
+    97999
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 24,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 45.1,
+   "killed": [
+    98012
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  },
+  {
+   "round": 25,
+   "kind": "action",
+   "action": [
+    "tap",
+    "Dead"
+   ],
+   "delay_ms": 75.1,
+   "killed": [
+    98025
+   ],
+   "extra_killed": [],
+   "action_exit": 1
+  }
+ ],
+ "kills": 26,
+ "seed": {
+  "snapshot": 0,
+  "tap": 0,
+  "stop": 0
+ },
+ "recovery": {
+  "snapshot": 0,
+  "snapshot_attempts": 2,
+  "shell": 0,
+  "tap": 0,
+  "stop": 0
+ },
+ "sqlite_integrity": [
+  "ok"
+ ],
+ "foreign_key_violations": 0,
+ "schema": 1,
+ "counts": {
+  "devices": 1,
+  "sessions": 1,
+  "events": 94,
+  "actions": 3,
+  "blobs": 4,
+  "recordings": 0
+ },
+ "invariants_before_prune": {
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+ },
+ "prune1": {
+  "events_deleted": 0,
+  "actions_deleted": 0,
+  "blobs_deleted": 0,
+  "orphan_blobs_deleted": 0,
+  "orphan_files_deleted": 0,
+  "recordings_deleted": 0,
+  "files_deleted": 0,
+  "bytes_freed": 0
+ },
+ "invariants_after_prune": {
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+ },
+ "prune2": {
+  "events_deleted": 0,
+  "actions_deleted": 0,
+  "blobs_deleted": 0,
+  "orphan_blobs_deleted": 0,
+  "orphan_files_deleted": 0,
+  "recordings_deleted": 0,
+  "files_deleted": 0,
+  "bytes_freed": 0
+ },
+ "invariants_after_prune2": {
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+ }
+}

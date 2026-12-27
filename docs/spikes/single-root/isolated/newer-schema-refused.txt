@@ -1,0 +1,1 @@
+error: /tmp/pd-schema-test/root/store.db uses schema version 999 (phonedriver supports 1). Upgrade phonedriver or set another root with PHONEDRIVER_HOME; run `phonedriver paths` to see the layout.

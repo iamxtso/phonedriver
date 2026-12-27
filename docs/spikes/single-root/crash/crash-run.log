@@ -1,0 +1,109 @@
+seed 0 0 0 
+round 0 startup killed 1 146.3
+round 1 startup killed 1 150.6
+round 2 startup killed 1 136.8
+round 3 startup killed 1 123.6
+round 4 startup killed 1 146.1
+round 5 startup killed 1 122.8
+round 6 startup killed 1 148.5
+round 7 startup killed 1 124.2
+round 8 action ['tap', 'Dead'] delay 9.2 killed 1 extra 0
+round 9 action ['tap', 'Dead'] delay 59.7 killed 1 extra 0
+round 10 action ['batch', 'tap Works', 'tap Works'] delay 80.0 killed 1 extra 0
+round 11 action ['tap', 'Dead'] delay 70.4 killed 1 extra 0
+round 12 action ['batch', 'tap Works', 'tap Works'] delay 39.4 killed 1 extra 0
+round 13 action ['tap', 'Works'] delay 20.1 killed 1 extra 0
+round 14 action ['tap', 'Works'] delay 11.0 killed 1 extra 0
+round 15 action ['tap', 'Works'] delay 76.6 killed 1 extra 0
+round 16 action ['tap', 'Works'] delay 63.5 killed 1 extra 0
+round 17 action ['tap', 'Dead'] delay 16.0 killed 1 extra 0
+round 18 action ['tap', 'Canvas'] delay 32.9 killed 1 extra 0
+round 19 action ['batch', 'tap Works', 'tap Works'] delay 90.7 killed 1 extra 0
+round 20 action ['tap', 'Dead'] delay 99.4 killed 1 extra 0
+round 21 action ['batch', 'tap Works', 'tap Works'] delay 47.0 killed 1 extra 0
+round 22 action ['tap', 'Canvas'] delay 34.6 killed 1 extra 0
+round 23 action ['tap', 'Canvas'] delay 68.4 killed 1 extra 0
+round 24 action ['tap', 'Dead'] delay 45.1 killed 1 extra 0
+round 25 action ['tap', 'Dead'] delay 75.1 killed 1 extra 0
+recover 0 0 0 0
+{
+ "kills": 26,
+ "seed": {
+  "snapshot": 0,
+  "tap": 0,
+  "stop": 0
+ },
+ "recovery": {
+  "snapshot": 0,
+  "snapshot_attempts": 2,
+  "shell": 0,
+  "tap": 0,
+  "stop": 0
+ },
+ "sqlite_integrity": [
+  "ok"
+ ],
+ "foreign_key_violations": 0,
+ "schema": 1,
+ "counts": {
+  "devices": 1,
+  "sessions": 1,
+  "events": 94,
+  "actions": 3,
+  "blobs": 4,
+  "recordings": 0
+ },
+ "invariants_before_prune": {
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+ },
+ "prune1": {
+  "events_deleted": 0,
+  "actions_deleted": 0,
+  "blobs_deleted": 0,
+  "orphan_blobs_deleted": 0,
+  "orphan_files_deleted": 0,
+  "recordings_deleted": 0,
+  "files_deleted": 0,
+  "bytes_freed": 0
+ },
+ "invariants_after_prune": {
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+ },
+ "prune2": {
+  "events_deleted": 0,
+  "actions_deleted": 0,
+  "blobs_deleted": 0,
+  "orphan_blobs_deleted": 0,
+  "orphan_files_deleted": 0,
+  "recordings_deleted": 0,
+  "files_deleted": 0,
+  "bytes_freed": 0
+ },
+ "invariants_after_prune2": {
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+ }
+}

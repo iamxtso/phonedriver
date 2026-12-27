@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "integrity_ok": true,
+  "integrity_messages": [],
+  "foreign_key_violations": 0,
+  "missing_blob_refs": 0,
+  "missing_blob_files": 0,
+  "orphan_blobs": 0,
+  "orphan_files": 0,
+  "dangling_rows": 0
+}

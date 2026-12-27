@@ -1,0 +1,10 @@
+{
+  "events_deleted": 0,
+  "actions_deleted": 0,
+  "blobs_deleted": 0,
+  "orphan_blobs_deleted": 0,
+  "orphan_files_deleted": 0,
+  "recordings_deleted": 0,
+  "files_deleted": 0,
+  "bytes_freed": 0
+}

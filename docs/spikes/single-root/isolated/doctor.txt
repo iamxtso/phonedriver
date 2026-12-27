@@ -1,0 +1,13 @@
+ok    home root                           /tmp/pd-single-test/isolated (PHONEDRIVER_HOME) · exists · runtime /tmp/pd-single-test/runtime/phonedriver
+ok    store.db                            schema 1 (phonedriver-store-v1) at /tmp/pd-single-test/isolated/store.db
+ok    home permissions                    root /tmp/pd-single-test/isolated 700 · dirs 700 · files 600
+ok    adb server                          0029 at 127.0.0.1:5037
+ok    android:emulator-5570               connected
+ok    agent android:emulator-5570         answers hello: sdk_gphone64_arm64 on Android API 36, 0.3 s with deploy
+ok    uiautomation android:emulator-5570  connected, the screen tree reads. While phonedriver holds it, `uiautomator dump` and other UiAutomation clients are killed. `phonedriver daemon stop` frees it.
+ok    requests android:emulator-5570      a page's requests are named in replies in Chrome and in a debug build's web views. They are not named on native screens or in release web views.
+ok    crash watch android:emulator-5570   a crash or an app that stops answering is pushed as it happens
+ok    video android:emulator-5570         a frame arrived after 47 ms
+fail  xcode                               xcodebuild does not run
+      fix: Install Xcode, open it once, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
+ok    daemon socket                       /tmp/pd-single-test/runtime/phonedriver/daemon.sock mode 600 in a directory of mode 700

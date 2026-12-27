@@ -1,0 +1,1 @@
+error: no checkpoint named "no-such" on android:emulator-5570 at /tmp/pd-single-test/isolated/store.db (checkpoints table, device android:emulator-5570, name no-such). Run `phonedriver --device android:emulator-5570 checkpoint list` to see saved checkpoints.

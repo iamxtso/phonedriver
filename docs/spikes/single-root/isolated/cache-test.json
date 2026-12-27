@@ -1,0 +1,215 @@
+{
+ "before_cache_files": 1,
+ "before_cache_bytes": 76198,
+ "before_cache": [
+  [
+   "cache/tmp/android_emulator-5570/01MASVYYGCPRY8SW4AK7ENAVNF.png",
+   76198
+  ]
+ ],
+ "after_delete_has_cache": false,
+ "cache_files_after": 1,
+ "cache_bytes_after": 58795,
+ "recordings_before": [
+  [
+   "recordings/01MASVXRHAPD1ZY46WQ0JADDX8.mp4",
+   3560445
+  ],
+  [
+   "recordings/01MASVXRHAPD1ZY46WQ0JADDX8.steps.jsonl",
+   1863
+  ]
+ ],
+ "recordings_after": [
+  [
+   "recordings/01MASVXRHAPD1ZY46WQ0JADDX8.mp4",
+   3560445
+  ],
+  [
+   "recordings/01MASVXRHAPD1ZY46WQ0JADDX8.steps.jsonl",
+   1863
+  ],
+  [
+   "recordings/01MASVZHRS3X9JXRQN5YW8FE06.mp4",
+   148569
+  ],
+  [
+   "recordings/01MASVZHRS3X9JXRQN5YW8FE06.steps.jsonl",
+   78
+  ]
+ ],
+ "blobs_before": 38,
+ "blobs_after": 46,
+ "steps": [
+  {
+   "args": [
+    "checkpoint",
+    "save",
+    "cachecheck",
+    "--app",
+    "dev.phonedriver.testbed"
+   ],
+   "exit": 0,
+   "out": "ok checkpoint \"cachecheck\" \u00b7 phonedriver testbed's data, 4 KB \u00b7 0.2 s \u00b7 the app was started again\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "list"
+   ],
+   "exit": 0,
+   "out": "cachecheck  phonedriver testbed  just now  4 KB\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "daemon",
+    "stop"
+   ],
+   "exit": 0,
+   "out": "stopped the daemon (pid 97203)\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "launch",
+    "dev.phonedriver.testbed",
+    "--restart"
+   ],
+   "exit": 0,
+   "out": "ok restarted phonedriver testbed \u00b7 new screen\ndevice android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e17 switch \"Dark theme\" off\n@e18 button \"b0\"\n@e19 button \"b1\"\n@e20 button \"b2\"\n@e21 button \"b3\"\n@e22 button \"b4\"\n@e23 button \"b5\"\n@e24 button \"b6\"\n@e25 button \"b7\"\n@e26 button \"b8\"\n@e27 button \"b9\"\n@e28 button \"b10\"\n@e29 button \"b11\"\n@e30 button \"b12\"\n@e31 button \"b13\"\n@e32 button \"b14\"\n@e33 button \"b15\"\n@e34 button \"b16\"\n@e35 button \"b17\"\n@e36 button \"b18\"\n@e37 button \"b19\"\n@e38 button \"b20\"\n@e39 button \"b21\"\n@e40 button \"b22\"\n@e41 button \"b23\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab nochange"
+   ],
+   "exit": 0,
+   "out": "exit 0 \u00b7 15ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: new screen\ndevice android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e42 button \"Dead\"\n@e43 button \"Disabled\" disabled\n@e44 button \"Cookie notice\"\n@e45 button \"Covered\"\n@e46 button \"Glass\"\n@e47 button \"Canvas\"\n@e48 button \"Works\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "snapshot"
+   ],
+   "exit": 0,
+   "out": "device android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e42 button \"Dead\"\n@e43 button \"Disabled\" disabled\n@e44 button \"Cookie notice\"\n@e45 button \"Covered\"\n@e46 button \"Glass\"\n@e47 button \"Canvas\"\n@e48 button \"Works\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "out": "ok tapped @e48 \"Works\"\n~ @e48 button \"Works\" \u2192 \"Works 1\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "screen",
+    "capture",
+    "-o",
+    "/tmp/pd-single-test/cache-test-shot.png"
+   ],
+   "exit": 0,
+   "out": "Screenshot written to /tmp/pd-single-test/cache-test-shot.png\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "record",
+    "start"
+   ],
+   "exit": 0,
+   "out": "recording the screen to /tmp/pd-single-test/isolated/recordings/01MASVZHRS3X9JXRQN5YW8FE06.mp4. `phonedriver record stop` ends it\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab nochange"
+   ],
+   "exit": 0,
+   "out": "exit 0 \u00b7 14ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: no change after 283ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "out": "ok tapped @e48 \"Works 1\"\n~ @e48 button \"Works 1\" \u2192 \"Works 2\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "record",
+    "stop"
+   ],
+   "exit": 0,
+   "out": "/tmp/pd-single-test/isolated/recordings/01MASVZHRS3X9JXRQN5YW8FE06.mp4\n0.5 s, 2560x1600, 5 frames, 149 kB\nsteps: 1 with their times in /tmp/pd-single-test/isolated/recordings/01MASVZHRS3X9JXRQN5YW8FE06.steps.jsonl\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "bug",
+    "--html",
+    "-o",
+    "/tmp/pd-single-test/cache-test-bug.html"
+   ],
+   "exit": 0,
+   "out": "ok wrote /tmp/pd-single-test/cache-test-bug.html and /tmp/pd-single-test/cache-test-bug.steps (6 s, 8 calls) \u00b7 1.5 MB \u00b7 nothing was sent anywhere\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "list"
+   ],
+   "exit": 0,
+   "out": "cachecheck  phonedriver testbed  just now  4 KB\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "rewind",
+    "cachecheck"
+   ],
+   "exit": 0,
+   "out": "ok rewound phonedriver testbed's data to \"cachecheck\" (saved just now, 4 KB) \u00b7 2.3 s \u00b7 new screen\ndevice android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e17 switch \"Dark theme\" off\n@e18 button \"b0\"\n@e19 button \"b1\"\n@e20 button \"b2\"\n@e21 button \"b3\"\n@e22 button \"b4\"\n@e23 button \"b5\"\n@e24 button \"b6\"\n@e25 button \"b7\"\n@e26 button \"b8\"\n@e27 button \"b9\"\n@e28 button \"b10\"\n@e29 button \"b11\"\n@e30 button \"b12\"\n@e31 button \"b13\"\n@e32 button \"b14\"\n@e33 button \"b15\"\n@e34 button \"b16\"\n@e35 button \"b17\"\n@e36 button \"b18\"\n@e37 button \"b19\"\n@e38 button \"b20\"\n@e39 button \"b21\"\n@e40 button \"b22\"\n@e41 button \"b23\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "rm",
+    "cachecheck"
+   ],
+   "exit": 0,
+   "out": "ok removed the checkpoint \"cachecheck\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "snapshot"
+   ],
+   "exit": 0,
+   "out": "device android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e17 switch \"Dark theme\" off\n@e18 button \"b0\"\n@e19 button \"b1\"\n@e20 button \"b2\"\n@e21 button \"b3\"\n@e22 button \"b4\"\n@e23 button \"b5\"\n@e24 button \"b6\"\n@e25 button \"b7\"\n@e26 button \"b8\"\n@e27 button \"b9\"\n@e28 button \"b10\"\n@e29 button \"b11\"\n@e30 button \"b12\"\n@e31 button \"b13\"\n@e32 button \"b14\"\n@e33 button \"b15\"\n@e34 button \"b16\"\n@e35 button \"b17\"\n@e36 button \"b18\"\n@e37 button \"b19\"\n@e38 button \"b20\"\n@e39 button \"b21\"\n@e40 button \"b22\"\n@e41 button \"b23\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "daemon",
+    "stop"
+   ],
+   "exit": 0,
+   "out": "stopped the daemon (pid 97219)\n",
+   "err": ""
+  }
+ ]
+}

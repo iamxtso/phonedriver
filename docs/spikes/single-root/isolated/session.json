@@ -1,0 +1,480 @@
+{
+ "steps": [
+  {
+   "args": [
+    "launch",
+    "dev.phonedriver.testbed",
+    "--restart"
+   ],
+   "exit": 0,
+   "ms": 4537,
+   "out": "ok restarted phonedriver testbed \u00b7 new screen\ndevice android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e17 switch \"Dark theme\" off\n@e18 button \"b0\"\n@e19 button \"b1\"\n@e20 button \"b2\"\n@e21 button \"b3\"\n@e22 button \"b4\"\n@e23 button \"b5\"\n@e24 button \"b6\"\n@e25 button \"b7\"\n@e26 button \"b8\"\n@e27 button \"b9\"\n@e28 button \"b10\"\n@e29 button \"b11\"\n@e30 button \"b12\"\n@e31 button \"b13\"\n@e32 button \"b14\"\n@e33 button \"b15\"\n@e34 button \"b16\"\n@e35 button \"b17\"\n@e36 button \"b18\"\n@e37 button \"b19\"\n@e38 button \"b20\"\n@e39 button \"b21\"\n@e40 button \"b22\"\n@e41 button \"b23\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab nochange"
+   ],
+   "exit": 0,
+   "ms": 464,
+   "out": "exit 0 \u00b7 12ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: new screen\ndevice android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e42 button \"Dead\"\n@e43 button \"Disabled\" disabled\n@e44 button \"Cookie notice\"\n@e45 button \"Covered\"\n@e46 button \"Glass\"\n@e47 button \"Canvas\"\n@e48 button \"Works\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "snapshot"
+   ],
+   "exit": 0,
+   "ms": 20,
+   "out": "device android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e42 button \"Dead\"\n@e43 button \"Disabled\" disabled\n@e44 button \"Cookie notice\"\n@e45 button \"Covered\"\n@e46 button \"Glass\"\n@e47 button \"Canvas\"\n@e48 button \"Works\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "record",
+    "start"
+   ],
+   "exit": 0,
+   "ms": 142,
+   "out": "recording the screen to /tmp/pd-single-test/isolated/recordings/01MASVXRHAPD1ZY46WQ0JADDX8.mp4. `phonedriver record stop` ends it\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 307,
+   "out": "ok tapped @e48 \"Works\"\n~ @e48 button \"Works\" \u2192 \"Works 1\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 468,
+   "out": "ok tapped @e48 \"Works 1\"\n~ @e48 button \"Works 1\" \u2192 \"Works 2\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Canvas"
+   ],
+   "exit": 0,
+   "ms": 2067,
+   "out": "ok tapped @e47 \"Canvas\" \u00b7 no element changed\nhint: The screen drew a change, but no listed element changed. The app may have ignored the tap, or it may show the new state without changing an element line. Run `phonedriver snapshot` to check the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Dead"
+   ],
+   "exit": 0,
+   "ms": 2124,
+   "out": "ok tapped @e42 \"Dead\" \u00b7 no change: the app drew the press and nothing after it\nhint: Check the screen with `phonedriver snapshot` before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Dead"
+   ],
+   "exit": 0,
+   "ms": 1984,
+   "out": "ok tapped @e42 \"Dead\" \u00b7 no change: the app drew the press and nothing after it\nhint: Check the screen with `phonedriver snapshot` before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 217,
+   "out": "ok tapped @e48 \"Works 2\"\n~ @e48 button \"Works 2\" \u2192 \"Works 3\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "batch",
+    "tap Works",
+    "tap Dead"
+   ],
+   "exit": 0,
+   "ms": 1814,
+   "out": "ok 2 steps\n1. tapped @e48 \"Works 3\"\n2. tapped @e42 \"Dead\"\n~ @e48 button \"Works 3\" \u2192 \"Works 4\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 235,
+   "out": "ok tapped @e48 \"Works 4\"\n~ @e48 button \"Works 4\" \u2192 \"Works 5\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab text"
+   ],
+   "exit": 0,
+   "ms": 684,
+   "out": "exit 0 \u00b7 87ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: \n- @e42 @e43 @e44 @e45 @e46 @e47 @e48\n+ @e49 textbox hint \"plain\"\n+ @e50 textbox hint \"multiline\"\n+ @e51 password hint \"password\"\n+ @e52 button \"Send\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "type",
+    "hello world",
+    "--into",
+    "plain"
+   ],
+   "exit": 0,
+   "ms": 873,
+   "out": "ok typed into @e49 \u00b7 verified\nkeyboard shown over @e52\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "type",
+    "--secret",
+    "--into",
+    "password"
+   ],
+   "exit": 0,
+   "ms": 498,
+   "out": "ok typed into @e51 \u00b7 verified\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "type",
+    "--secret",
+    "--into",
+    "password"
+   ],
+   "exit": 0,
+   "ms": 616,
+   "out": "ok typed into @e51 \u00b7 verified \u00b7 no change after 463ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab gestures"
+   ],
+   "exit": 0,
+   "ms": 694,
+   "out": "exit 0 \u00b7 18ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: \n- @e49 @e50 @e51 @e52\n+ @e54 text \"Gesture surface\"\nkeyboard hidden\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "up"
+   ],
+   "exit": 0,
+   "ms": 2054,
+   "out": "ok swiped up \u00b7 no change after 2016ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "down"
+   ],
+   "exit": 0,
+   "ms": 2050,
+   "out": "ok swiped down \u00b7 no change after 2012ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "left"
+   ],
+   "exit": 0,
+   "ms": 2045,
+   "out": "ok swiped left \u00b7 no change after 2012ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "right"
+   ],
+   "exit": 0,
+   "ms": 2049,
+   "out": "ok swiped right \u00b7 no change after 2012ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "up"
+   ],
+   "exit": 0,
+   "ms": 2054,
+   "out": "ok swiped up \u00b7 no change after 2010ms\nhint: Nothing changed on the screen. Run `phonedriver screen capture` to see the picture.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab nochange"
+   ],
+   "exit": 0,
+   "ms": 364,
+   "out": "exit 0 \u00b7 12ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: \n- @e54\n+ @e42 button \"Dead\"\n+ @e43 button \"Disabled\" disabled\n+ @e44 button \"Cookie notice\"\n+ @e45 button \"Covered\"\n+ @e46 button \"Glass\"\n+ @e47 button \"Canvas\"\n+ @e55 button \"Works\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 265,
+   "out": "ok tapped @e55 \"Works\"\n~ @e55 button \"Works\" \u2192 \"Works 1\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Dead"
+   ],
+   "exit": 0,
+   "ms": 1296,
+   "out": "ok tapped @e42 \"Dead\" \u00b7 no element changed\nhint: The screen drew a change, but no listed element changed. The app may have ignored the tap, or it may show the new state without changing an element line. Run `phonedriver snapshot` to check the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Canvas"
+   ],
+   "exit": 0,
+   "ms": 1506,
+   "out": "ok tapped @e47 \"Canvas\" \u00b7 no text change, pixels changed in @e47 (7,552 pt\u00b2)\nhint: Run `phonedriver snapshot` to see the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 260,
+   "out": "ok tapped @e55 \"Works 1\"\n~ @e55 button \"Works 1\" \u2192 \"Works 2\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Dead"
+   ],
+   "exit": 0,
+   "ms": 1983,
+   "out": "ok tapped @e42 \"Dead\" \u00b7 no element changed\nhint: The screen drew a change, but no listed element changed. The app may have ignored the tap, or it may show the new state without changing an element line. Run `phonedriver snapshot` to check the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Canvas"
+   ],
+   "exit": 0,
+   "ms": 1467,
+   "out": "ok tapped @e47 \"Canvas\" \u00b7 no text change, pixels changed in @e47 (7,552 pt\u00b2)\nhint: Run `phonedriver snapshot` to see the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Works"
+   ],
+   "exit": 0,
+   "ms": 236,
+   "out": "ok tapped @e55 \"Works 2\"\n~ @e55 button \"Works 2\" \u2192 \"Works 3\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Dead"
+   ],
+   "exit": 0,
+   "ms": 1902,
+   "out": "ok tapped @e42 \"Dead\" \u00b7 no element changed\nhint: The screen drew a change, but no listed element changed. The app may have ignored the tap, or it may show the new state without changing an element line. Run `phonedriver snapshot` to check the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "Canvas"
+   ],
+   "exit": 0,
+   "ms": 1466,
+   "out": "ok tapped @e47 \"Canvas\" \u00b7 no text change, pixels changed in @e47 (7,552 pt\u00b2)\nhint: Run `phonedriver snapshot` to see the screen before you tap again.\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "tap",
+    "No such button"
+   ],
+   "exit": 1,
+   "ms": 1692,
+   "out": "",
+   "err": "error: no element matches \"No such button\"\nhint: The screen scrolled right to the end and back without finding the text. Run `phonedriver snapshot` to see the screen before you choose another target.\n"
+  },
+  {
+   "args": [
+    "tap",
+    "Dead",
+    "--timeout",
+    "100"
+   ],
+   "exit": 0,
+   "ms": 291,
+   "out": "ok tapped @e42 \"Dead\" \u00b7 still animating after 235ms, read as it is now\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "shell",
+    "am start -n dev.phonedriver.testbed/.MainActivity --es tab list"
+   ],
+   "exit": 0,
+   "ms": 593,
+   "out": "exit 0 \u00b7 80ms\nStarting: Intent { cmp=dev.phonedriver.testbed/.MainActivity (has extras) }\nstderr:\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nscreen: \n- @e42 @e43 @e44 @e45 @e46 @e47 @e55\n+ @e56 list 1000 rows scrollable\u2193\n+ @e57 cell \"Row 0\"\n+ @e58 cell \"Row 1\"\n+ @e59 cell \"Row 2\"\n+ @e60 cell \"Row 3\"\n+ @e61 cell \"Row 4\"\n+ @e62 cell \"Row 5\"\n+ @e63 cell \"Row 6\"\n+ @e64 cell \"Row 7\"\n+ @e65 cell \"Row 8\"\n+ @e66 cell \"Row 9\"\n+ @e67 cell \"Row 10\"\n+ @e68 cell \"Row 11\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "up"
+   ],
+   "exit": 0,
+   "ms": 777,
+   "out": "ok swiped up\n- @e57 @e58 @e59 @e60 @e61\n~ @e56 list scrollable\u2193 \u2192 scrollable\u2191\u2193\n+ @e69 cell \"Row 12\"\n+ @e70 cell \"Row 13\"\n+ @e71 cell \"Row 14\"\n+ @e72 cell \"Row 15\"\n+ @e73 cell \"Row 16\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "swipe",
+    "down"
+   ],
+   "exit": 0,
+   "ms": 818,
+   "out": "ok swiped down\n- @e69 @e70 @e71 @e72 @e73\n~ @e56 list scrollable\u2191\u2193 \u2192 scrollable\u2193\n+ @e57 cell \"Row 0\"\n+ @e58 cell \"Row 1\"\n+ @e59 cell \"Row 2\"\n+ @e60 cell \"Row 3\"\n+ @e61 cell \"Row 4\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "screen",
+    "capture",
+    "-o",
+    "/tmp/pd-single-test/shot.png"
+   ],
+   "exit": 0,
+   "ms": 28,
+   "out": "Screenshot written to /tmp/pd-single-test/shot.png\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "record",
+    "stop"
+   ],
+   "exit": 0,
+   "ms": 52,
+   "out": "/tmp/pd-single-test/isolated/recordings/01MASVXRHAPD1ZY46WQ0JADDX8.mp4\n37.8 s, 2560x1600, 450 frames, 3.6 MB\nsteps: 29 with their times in /tmp/pd-single-test/isolated/recordings/01MASVXRHAPD1ZY46WQ0JADDX8.steps.jsonl\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "bug",
+    "--html",
+    "-o",
+    "/tmp/pd-single-test/bug.html"
+   ],
+   "exit": 0,
+   "ms": 1848,
+   "out": "ok wrote /tmp/pd-single-test/bug.html and /tmp/pd-single-test/bug.steps (42 s, 38 calls) \u00b7 14.9 MB \u00b7 nothing was sent anywhere\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "save",
+    "verify-check",
+    "--app",
+    "dev.phonedriver.testbed"
+   ],
+   "exit": 0,
+   "ms": 283,
+   "out": "ok checkpoint \"verify-check\" \u00b7 phonedriver testbed's data, 4 KB \u00b7 0.3 s \u00b7 the app was started again\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "list"
+   ],
+   "exit": 0,
+   "ms": 30,
+   "out": "verify-check  phonedriver testbed  just now  4 KB\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "snapshot"
+   ],
+   "exit": 0,
+   "ms": 2070,
+   "out": "device android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed) \u00b7 not settled after 2002ms\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e17 switch \"Dark theme\" off\n@e18 button \"b0\"\n@e19 button \"b1\"\n@e20 button \"b2\"\n@e21 button \"b3\"\n@e22 button \"b4\"\n@e23 button \"b5\"\n@e24 button \"b6\"\n@e25 button \"b7\"\n@e26 button \"b8\"\n@e27 button \"b9\"\n@e28 button \"b10\"\n@e29 button \"b11\"\n@e30 button \"b12\"\n@e31 button \"b13\"\n@e32 button \"b14\"\n@e33 button \"b15\"\n@e34 button \"b16\"\n@e35 button \"b17\"\n@e36 button \"b18\"\n@e37 button \"b19\"\n@e38 button \"b20\"\n@e39 button \"b21\"\n@e40 button \"b22\"\n@e41 button \"b23\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "checkpoint",
+    "rm",
+    "verify-check"
+   ],
+   "exit": 0,
+   "ms": 22,
+   "out": "ok removed the checkpoint \"verify-check\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "snapshot"
+   ],
+   "exit": 0,
+   "ms": 93,
+   "out": "device android:emulator-5570 \u00b7 sdk_gphone64_arm64 \u00b7 Android API 36 \u00b7 2560x1600px \u00b7 landscape\napp dev.phonedriver.testbed (phonedriver testbed)\n@e1 group scrollable\u2192\n  @e2 button \"Taps\"\n  @e3 button \"Text\"\n  @e4 button \"List\"\n  @e5 button \"Gestures\"\n  @e6 button \"Busy\"\n  @e7 button \"Secure\"\n  @e8 button \"Dialogs\"\n  @e9 button \"Web\"\n  @e10 button \"Settle\"\n  @e11 button \"Wait\"\n  @e12 button \"Compose\"\n  @e13 button \"Checkout\"\n  @e14 button \"Form\"\n  @e15 button \"Signup\"\n  @e16 button \"Shop\"\n@e17 switch \"Dark theme\" off\n@e18 button \"b0\"\n@e19 button \"b1\"\n@e20 button \"b2\"\n@e21 button \"b3\"\n@e22 button \"b4\"\n@e23 button \"b5\"\n@e24 button \"b6\"\n@e25 button \"b7\"\n@e26 button \"b8\"\n@e27 button \"b9\"\n@e28 button \"b10\"\n@e29 button \"b11\"\n@e30 button \"b12\"\n@e31 button \"b13\"\n@e32 button \"b14\"\n@e33 button \"b15\"\n@e34 button \"b16\"\n@e35 button \"b17\"\n@e36 button \"b18\"\n@e37 button \"b19\"\n@e38 button \"b20\"\n@e39 button \"b21\"\n@e40 button \"b22\"\n@e41 button \"b23\"\n",
+   "err": ""
+  },
+  {
+   "args": [
+    "daemon",
+    "stop"
+   ],
+   "exit": 0,
+   "ms": 88,
+   "out": "stopped the daemon (pid 97100)\n",
+   "err": ""
+  }
+ ],
+ "putb_lines": 139
+}

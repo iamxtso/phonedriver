@@ -1,0 +1,21 @@
+root     /tmp/pd-single-paths/home/.phonedriver  (default, exists)
+layout   phonedriver-store-v1 schema 1
+store    /tmp/pd-single-paths/home/.phonedriver/store.db
+         schema 1 (phonedriver-store-v1)
+config          /tmp/pd-single-paths/home/.phonedriver/config.toml  exists — you lose farm host settings in config.toml; a new empty config.toml is created on the next command
+daemon_log      /tmp/pd-single-paths/home/.phonedriver/daemon.log  missing — past daemon log lines are lost; the next daemon creates a new log
+store           /tmp/pd-single-paths/home/.phonedriver/store.db  exists — all traces, actions, blob references, recordings metadata, checkpoints, settings/demo/env records, tokens, forks, default device and wifi state are lost
+blobs           /tmp/pd-single-paths/home/.phonedriver/blobs/sha256  exists — saved action pictures are lost; unreferenced blobs are pruned by reachability
+recordings      /tmp/pd-single-paths/home/.phonedriver/recordings  exists — recorded videos and their .steps files are lost; files older than 24 h are pruned
+cache           /tmp/pd-single-paths/home/.phonedriver/cache  exists — safe to delete; regenerable cache (tmp screenshots/staging, platform-tools, ddi, simio, cmio, runner builds)
+cache_tmp       /tmp/pd-single-paths/home/.phonedriver/cache/tmp  exists — temporary screenshots and staging are lost; rebuilt on demand and pruned after 24 h
+platform_tools  /tmp/pd-single-paths/home/.phonedriver/cache/platform-tools  exists — the downloaded Android platform-tools are lost; doctor can download them again
+ddi             /tmp/pd-single-paths/home/.phonedriver/cache/ddi  exists — downloaded iOS Developer Disk Image files are lost; ios setup --download-ddi can fetch them again
+simio           /tmp/pd-single-paths/home/.phonedriver/cache/simio  exists — the compiled SimIO helper is lost; it is rebuilt on the next iOS Simulator use
+cmio            /tmp/pd-single-paths/home/.phonedriver/cache/cmio  exists — the compiled CMIO helper is lost; it is rebuilt on the next iOS Simulator use
+runner          /tmp/pd-single-paths/home/.phonedriver/cache/runner  exists — iOS runner builds, derived data and logs are lost; the next use rebuilds them
+camera          /tmp/pd-single-paths/home/.phonedriver/cache/camera  missing — camera injection images are lost; the next camera command rewrites them
+sims            /tmp/pd-single-paths/home/.phonedriver/cache/sims  missing — iOS Simulator forks made by fork are lost; fork list forgets the missing copies
+runtime         /tmp/pd-single-paths/tmp/phonedriver-501  exists — socket, lock and live keys are removed; a running daemon's clients lose their connection and the next daemon recreates them; no durable data is lost
+socket          /tmp/pd-single-paths/tmp/phonedriver-501/daemon.sock  missing — clients lose their connection; the daemon recreates the socket on the next start
+note     XDG_RUNTIME_DIR is unset; using the per-user runtime fallback /tmp/pd-single-paths/tmp/phonedriver-501

@@ -1,0 +1,29 @@
+{
+ "device": "android:emulator-5570",
+ "range": [
+  1798311960629,
+  1798311992722
+ ],
+ "span_ms": 64186,
+ "slice_count": 30,
+ "device_total": 55,
+ "all_events": 137,
+ "plan": [
+  "SEARCH events USING INDEX events_device_t (device=? AND t_ms>? AND t_ms<?)"
+ ],
+ "sqlite": {
+  "iterations": 300,
+  "median_ms": 0.042,
+  "p95_ms": 0.045,
+  "min_ms": 0.0371
+ },
+ "old_jsonl_scan": {
+  "iterations": 200,
+  "median_ms": 0.1398,
+  "p95_ms": 0.1506,
+  "min_ms": 0.1381
+ },
+ "old_jsonl_bytes": 26648,
+ "old_jsonl_lines": 30,
+ "ratio_sqlite_vs_jsonl": 3.33
+}
