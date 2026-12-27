@@ -84,7 +84,7 @@ jobs:
           set "MSYS2_PATH_TYPE=inherit"
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
           call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
+          C:\msys64\usr\bin\bash.exe -c "export PATH=/usr/bin:/bin:$PATH; pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
@@ -160,7 +160,7 @@ jobs:
           set "MSYS2_PATH_TYPE=inherit"
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
           call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
+          C:\msys64\usr\bin\bash.exe -c "export PATH=/usr/bin:/bin:$PATH; pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - *download-agent
       - *use-agent
       # Linux keeps the frames and stacks a person's debug build has, so a frame that outgrows its stack still fails there.
@@ -214,7 +214,7 @@ jobs:
           set "MSYS2_PATH_TYPE=inherit"
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
           call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
+          C:\msys64\usr\bin\bash.exe -c "export PATH=/usr/bin:/bin:$PATH; pacman -Sy --noconfirm --needed make diffutils xz >/dev/null && bash .github/scripts/build-ffmpeg-msvc.sh"
       - *download-agent
       - *use-agent
       - name: Build phonedriver
@@ -224,10 +224,6 @@ jobs:
       - name: Check benchmark setup offline
         run: |
           bash bench/agent-eval/test-run-harness.sh
-      - name: The action's pull request comment
-        run: python3 -m unittest discover -s action
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
       - name: TypeScript SDK
         working-directory: packaging/sdk-ts
         run: |

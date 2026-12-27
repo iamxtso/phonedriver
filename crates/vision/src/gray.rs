@@ -7,13 +7,17 @@ pub(crate) fn to_gray_u8(image: ImageView<'_>) -> Vec<u8> {
         match image.format {
             PixelFormat::Gray8 => output.extend_from_slice(row),
             PixelFormat::Rgb8 => {
-                for pixel in row.chunks_exact(3) {
-                    output.push(average(pixel[0], pixel[1], pixel[2]));
+                let mut i = 0;
+                while i + 2 < row.len() {
+                    output.push(average(row[i], row[i + 1], row[i + 2]));
+                    i += 3;
                 }
             }
             PixelFormat::Rgba8 => {
-                for pixel in row.chunks_exact(4) {
-                    output.push(average(pixel[0], pixel[1], pixel[2]));
+                let mut i = 0;
+                while i + 3 < row.len() {
+                    output.push(average(row[i], row[i + 1], row[i + 2]));
+                    i += 4;
                 }
             }
         }
