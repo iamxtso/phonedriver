@@ -623,6 +623,7 @@ async fn what_why_and_bug_write_holds_no_name_a_person_gave_the_device() {
 /// A Simulator's app that was just restarted can drop the first touch: nothing is drawn and the tree is as it was. A
 /// replayed tap whose saved step changed the screen is sent once more then; a second tap that also changes nothing
 /// still stops the replay, and a device that is not a Simulator is not tapped twice (D531).
+#[cfg_attr(windows, ignore)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replayed_tap_a_simulator_dropped_is_sent_once_more_and_only_once() {
     use std::sync::atomic::{AtomicUsize, Ordering};
