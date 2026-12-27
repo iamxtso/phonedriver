@@ -18062,3 +18062,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: `init` and `init --remove` print one line for each agent they found and one `not found: A, B` line for the ones they did not, instead of a `not found` line per agent. `init`'s doctor follow-up prints only the checks that are not `ok` (all under `phonedriver doctor`), or `everything ok`. `docs/reference.md` updated for all three examples and the doctor paragraph.
 - Evidence: `cargo fmt --all --check` exit 0; `cargo clippy --locked -p phonedriver --all-targets -- -D warnings` clean; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver --test all -- init::` 8 passed, 0 failed. Live in a scratch home with no claude/codex: `init --register-only` printed the two found agents, then `not found: Claude Code, Codex, VS Code`, exit 0.
+
+## 2026-12-27 · Xcode missing is a warning, not a failure
+
+- Changed: `doctor.rs` `xcode_check` returns `Status::Warn` with the text "xcodebuild does not run. iOS needs Xcode; Android does not." instead of `Status::Fail`; `docs/reference.md` notes it.
+- Evidence: `cargo fmt --all --check` exit 0; `cargo test --locked -p phonedriver --test all -- doctor` 2 passed; rebuilt and installed into `~/.cargo/bin/phonedriver`; `phonedriver doctor` prints `warn  xcode  xcodebuild does not run. iOS needs Xcode; Android does not.`

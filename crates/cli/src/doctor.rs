@@ -712,9 +712,9 @@ async fn xcode_check() -> Option<Check> {
             Check::ok("xcode", v.lines().collect::<Vec<_>>().join(", "))
         }
         _ => Check::bad(
-            Status::Fail,
+            Status::Warn,
             "xcode",
-            "xcodebuild does not run",
+            "xcodebuild does not run. iOS needs Xcode; Android does not.",
             "Install Xcode, open it once, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.",
         ),
     })
