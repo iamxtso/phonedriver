@@ -18114,3 +18114,8 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 
 - Changed: `android-agent/.../Accessibility.java` always walks edge bars (removed `Read.edgeBars`, `tree(di, boolean)` and `layoutTree()`; the `ahead()` path no longer skips bar windows). `Ops.java` routes every `tree` through the cached path. `docs/decisions.md` D1807.
 - Evidence: `bash android-agent/build.sh` exit 0; `RUSTFLAGS="-L /opt/homebrew/lib" cargo build --locked -p phonedriver` finished; `cargo test --locked -p phonedriver-android` → 4 passed, 11 ignored; on the car head unit `100.94.103.68:5555`, new binary `snapshot` → 32 elements including `@e5 button "放开你的假温柔 (Live)"`, `@e8 button "- -"` and `@e22 text "10:22"` in the dock and status bar, where the 0.3.0 binary showed 11 elements and no dock; median of 10 snapshots 218 ms vs 143 ms; `find "本地电台"` still resolves `@e11`.
+
+## 2026-12-27 · Fix the clippy errors that failed CI on 9c321428
+
+- Changed: `crates/core/src/store.rs` `finish_evidence` returns the query directly (`let_and_return`); `crates/cli/tests/evidence.rs` compares `d.info().id == id` instead of `to_string()` (`cmp_owned`). Both come from `709fe863`, not from the bars commit.
+- Evidence: `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → `Finished` with no errors; `cargo clippy --locked -p phonedriver --no-default-features --all-targets -- -D warnings` → `Finished`. CI run 52122329450 on 9c321428: all three `lint` jobs failed at these two lines; `test (ubuntu-latest)`, `test (windows-latest)`, `agent-jar` and `sdk` passed.

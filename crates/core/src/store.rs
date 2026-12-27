@@ -723,12 +723,10 @@ pub fn finish_evidence(
             let mut stmt = tx.prepare(
                 r#"SELECT id, extra FROM events WHERE method = 'act' AND extra LIKE '%"evidence"%'"#,
             )?;
-            let rows = stmt
-                .query_map([], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            rows
+            stmt.query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
         };
         for (id, raw) in rows {
             let Some(mut extra) = raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else {

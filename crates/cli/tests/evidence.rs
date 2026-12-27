@@ -60,7 +60,7 @@ impl DeviceSource for FakeSource {
             .lock()
             .unwrap()
             .iter()
-            .find(|d| d.info().id.to_string() == id)
+            .find(|d| d.info().id == id)
             .map(|d| d.clone() as Arc<dyn Device>)
             .ok_or(Error::NoDevice {
                 requested: None,
