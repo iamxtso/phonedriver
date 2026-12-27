@@ -254,6 +254,8 @@ Wi-Fi from Windows uses a small addition to idevice, the library phonedriver tal
 
 ## Source and license
 
+Run `cargo build --locked -p phonedriver --bins` to build both `phonedriver` and its short form, `pd`. For example, `pd mcp --evidence` starts the same MCP server as `phonedriver mcp --evidence`.
+
 phonedriver sends no telemetry. After the first download from GitHub, it connects only to your device; to Apple for a real iPhone (Xcode signs the runner, and Apple signs its developer disk image when that is mounted); once to GitHub for that image when you ask with `ios setup --download-ddi`; once to Google for adb when none is installed and you say yes; and over `ssh` to farm hosts you list in `phonedriver.toml`. A macOS test runs `devices`, `snapshot`, `apps`, `doctor`, `version` and the MCP server's `snapshot` call against a stand-in adb server, in a sandbox that blocks remote connections. Design notes: [architecture](docs/architecture.md), [protocol](docs/protocol.md), [decisions](docs/decisions.md).
 
 AGPL-3.0-only. See [LICENSE](LICENSE). The Android helper includes files from scrcpy under Apache-2.0; see [NOTICE](NOTICE).

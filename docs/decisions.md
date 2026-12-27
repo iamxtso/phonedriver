@@ -14358,3 +14358,9 @@ The default MCP server still returns just content. With `mcp --evidence`, only `
 **Measured** (physical car head unit `100.94.103.68:5555`, `com.sgmw.launcher`, 10 runs each). Bars off: 11 elements, snapshot median 143 ms. Bars on: 32 elements, snapshot median 218 ms. The 21 extra elements are the dock (13), the status bar (8). Cost +75 ms per read.
 
 **Choice.** `Accessibility.tree` always walks edge bars; the `edgeBars` flag, `layoutTree()` and the `bars` request short-circuit in `Ops.java` are deleted. The cached and ahead paths now include bars, so the cache keeps answering `same` and patches. The host-side `leave_out_navigation_bar` still drops bars that hold only Back/Home/Recent (nothing to read or act on), so a standard three-button nav bar does not reach the tree; a bar with anything else is kept. The accepted regression is D9910: `wait "Home"` can match a launcher nav bar again on a device with three-button navigation.
+
+## D1808. `pd` is a second binary name for the same CLI (2026-12-28)
+
+**Why.** A native `pd` command gives callers a short executable name without requiring a shell alias or a second copy of the CLI source.
+
+**Choice.** The `phonedriver` package gains a second `[[bin]]` target, `pd`, whose source `crates/cli/src/pd.rs` is `include!("main.rs");` with `test = false`. Both binaries are one CLI implementation: same main, allocator, MCP server, flags and behavior. `default-run = "phonedriver"` keeps `cargo run -p phonedriver` unchanged. No second process, no code copy, no target-path warning. Release workflows and published assets are unchanged by this decision; whether `pd` appears in release downloads is a separate release decision.

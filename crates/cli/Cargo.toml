@@ -1,6 +1,7 @@
 [package]
 autotests = false
 name = "phonedriver"
+default-run = "phonedriver"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +12,11 @@ description.workspace = true
 name = "phonedriver"
 path = "src/main.rs"
 # No unit tests here, so no second link for an empty harness. Remove this line before adding one, or it never runs.
+test = false
+
+[[bin]]
+name = "pd"
+path = "src/pd.rs"
 test = false
 
 [features]
