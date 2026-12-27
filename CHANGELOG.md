@@ -4,22 +4,17 @@ Every release of phonedriver, newest first. Binaries and checksums for each vers
 
 ## Unreleased
 
-### `do`: a whole job in one call
+### Breaking changes
 
-- **`do` takes a job as the lines a person would write** (D1394): `Add city`, `Search = Tokyo`, `Repeat = weekdays`, `select *.pdf`, `back`. phonedriver finds each control, does the step, reads the value back and goes on. At the first step it cannot do it stops and shows that screen. MCP only; the CLI keeps `batch`.
-- **It looks for what is not in sight** (D1395, D1418, D1421): the same thing in other words, further down or up the page, in the page's search, behind its menus and tabs, and in Settings by the page's title. The reply says which way it went. Nothing that spends, sends or deletes is opened on the way, and every tap still goes through the approval guard.
-- **It gets past what comes in the way** (D1396, D1408): welcome pages, tips and notices are closed and quoted. A permission an app asks for is declined and the reply says how to allow it, except notifications that an alarm or a reminder needs.
-- **It keeps to what the job named** (D1414, D1415, D1417): in a list, a bare name means the row the job just added, `Edit in Anna Lee` is that row's own button, and a step stops where the row has none instead of taking the nearest.
-- **It reads** (D1403, D1409, D1419): `read` gives a whole page to its end, a web page with its fields and buttons, and a list shown a page at a time. `read each Fuel*` opens every row that fits and tells what is in it.
-- **It works on pages that are only drawn** (D1402, D1406, D1411): the reply carries the picture, points on it are steps, and `look around` puts a map larger than the screen together in one picture.
-- **It drags, reorders and draws** (D1408, D1409, D1416): `move X before Y`, `drag Gallery to Remove`, `draw x,y x,y …`.
-- **QR codes and barcodes in a picture are read on your computer** (D1410), and their text is in the reply.
-- `secret Password = …` marks a line of a job as secret, masked as `secret` on `type` is (D1413).
+- **`layout` is removed.** Use `snapshot --json` for machine screen data and `snapshot --json --full` for every raw tree node. `layout` is gone from the CLI, daemon, MCP, SDKs and `verbs.json`. `snapshot` prints compact text by default; `snapshot --full` without `--json` is refused. `snapshot --json` returns one canonical `Observation`: `windows` metadata and flat `elements` with `class`, `window`, `ref`, `id`, `bounds`, `state`, `actions`, `children` and the existing snapshot fields. `--full` adds raw nodes with `hidden`, `off_screen` and `disabled`. The snapshot settle read is the only canonical read path; `--no-settle` is the explicit immediate read. See D1440.
+- **MCP exposes four tools.** The server lists `snapshot`, `screen`, `act` and `devices`, with no `layout`, `wait`, `batch` or other previous MCP tools. Clients that call removed tools must use these four or the CLI/SDK. `snapshot` takes `device?` and `json?`. `screen` takes `device?`, `annotate?` and `resolve?`. `act` takes `device?` and one action object. `devices` takes no arguments. See D1443.
+- **The local home is one SQLite-backed root.** phonedriver stores state in `~/.phonedriver/store.db`, content-addressed PNG blobs, recordings, `config.toml`, `daemon.log` and one `cache/` directory. The old layout is refused with no migration; move old entries aside or set another absolute `PHONEDRIVER_HOME`. `phonedriver paths` prints the root and each path. See D1444.
 
-### Changed
+### Snapshot and MCP
 
-- **The tool list is 10 tools instead of 21** (D1397). `launch`, `set`, `type`, `press`, `swipe`, `wait`, `batch`, `clipboard`, `network`, `checkpoint`, `replay` and `setting` are run through `more`. A call by the old name still works.
-- **`launch` by a plain name opens this phone's app of that kind** (D1407): `Photos` opens Gallery where that is the only one, and the reply says so. With two of a kind it fails and names both.
+- **`act` exposes eight actions**: `tap`, `type`, `press`, `swipe`, `drag`, `scroll`, `set` and `pinch`. `tap` accepts `count` (1 to 10 taps, 80 ms apart) and `long` (hold time 1 to 10000 ms). `type` with empty `text` and `into` clears a field. `open`, `launch`, `clear`, `wheel`, `motion` and `roll` stay CLI/SDK operations or internal actions and are not MCP actions. The server queues calls one at a time, cancels the active call on `notifications/cancelled`, never replays an in-flight action after reconnect and masks secrets in replies and logs. No tool has a default approval gate; the four boundary operations (network off, factory reset, system reset or reflash, reboot or power off) are not exposed. See D1443.
+- **Tool metadata follows MCP 2025-06-18.** `initialize` returns `instructions` and `serverInfo.title`. Each tool has a `title` and annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). `snapshot`, `screen` and `devices` are read-only and idempotent. `act` is not read-only, can be destructive and is not idempotent. Results use text and image blocks. No tool returns `outputSchema` or `structuredContent`.
+- **MCP instructions and tool definitions are 18% smaller.** `tools/list` drops from 7,419 to 6,373 bytes (-14.1%) and from 1,811 to 1,589 o200k tokens (-12.3%). `instructions` drops from 661 to 250 characters (-62.2%). Together they drop from 8,080 to 6,623 bytes (-18.0%) and from 1,961 to 1,651 o200k tokens (-15.8%). All 46 descriptions stay present and the schema structure is unchanged. In 60 real Pi and Android testbed runs, first-turn API input fell by 220 tokens per request and matched-turn total tokens by 633, with 15/15 C outcomes achieved. A further 108-run action and tool order experiment found no success, token or latency gain from reordering, so the current action and tool order stays. See D1445, `docs/spikes/mcp-copy.md` and `docs/spikes/mcp-order.md`.
 
 ### Speed
 
@@ -48,7 +43,6 @@ Every release of phonedriver, newest first. Binaries and checksums for each vers
 
 ### Fixes
 
-- **A tap that only put the keyboard away on a web page no longer counts as a press** (D1413): in a job the keyboard is closed first.
 - **`Location = off` no longer answers `already off` with location on** (D1401). It did so when the switch was cut by the edge of the screen.
 - **A dialog that is the only window lists all its controls at their real places** (D1399). Time pickers were missing their header.
 - **Controls without a name get one from what is drawn on or beside them** (D1398): the cells of a habit tracker, the icons of a bar.
