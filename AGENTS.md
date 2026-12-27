@@ -6,7 +6,7 @@ phonedriver lets AI agents see and operate Android and iOS devices. The design i
 
 1. Read `progress.md`. It says where the last session stopped.
 2. Read `docs/architecture.md` sections the current task names. Read `docs/decisions.md` before changing any design choice.
-3. Execute with the `executing-plans` skill, task by task.
+3. Execute task by task, one commit each.
 
 ## Rules
 
@@ -15,11 +15,11 @@ phonedriver lets AI agents see and operate Android and iOS devices. The design i
   1. Can you name a plausible bug it catches, and what a user or an agent would lose by that bug? A slightly worse reply on one odd screen is not enough.
   2. Would every test that already exists still pass with that bug in place? If one would fail, you are done.
   3. Would the test survive a refactor that keeps the behavior?
-  4. Is it one of these: a property over a hard algorithm, a safety invariant (secrets, the approval guard, never clobbering user files, input never sent twice), one contract per reply shape, a recorded device format, a regression in a hard path (diff, refs, settle, races, device protocol), or the only live proof of a capability?
+  4. Is it one of these: a property over a hard algorithm, a safety invariant (secrets, never clobbering user files, input never sent twice), one contract per reply shape, a recorded device format, a regression in a hard path (diff, refs, settle, races, device protocol), or the only live proof of a capability?
 
   If all four hold, add a row to an existing table before a new function, and put the test's name and the bug it catches in the commit message. A test nobody can say that about gets deleted, whoever wrote it: when you touch a file and meet one, remove it. No tests of wording, constants, call counts, derives, defaults, argument parsing or private helpers, no tests of our own fakes, and no twins per platform, layer or entry point. Prove a change by running it (see Evidence), not by leaving a test behind. Device behavior is proven against the testbed apps' event logs, not against our own replies.
 - **Evidence.** After each task, append to `progress.md`: what changed, the command you ran, and the output that proved it. Look at every screenshot and rendered snapshot you claim is right.
-- **Build with cargo** (`blaze` where it is installed). While you work, run what your change can affect: `cargo test --locked -p <crate> -- <module>::`. CI runs the whole suite on three OSes, so test on a second machine only for platform code.
+- **Build with cargo.** While you work, run what your change can affect: `cargo test --locked -p <crate> -- <module>::`. CI runs the whole suite on three OSes, so test on a second machine only for platform code. Linking tests needs `RUSTFLAGS="-L /opt/homebrew/lib"` on the MacBook (see `progress.md`).
 - **Keep `target/` small.** When you finish and no other build is using the folder, `rm -rf target/debug/incremental`: it is most of the folder, and the dependency builds that `cargo clean` would also drop stay. For a build you will not edit after, set `CARGO_INCREMENTAL=0`; never in an edit loop, where one edit then costs 3 to 30 times the CPU.
 - **No comments** except license headers, public API docs, and external constraints the code cannot express (for example "dtuhidd drops HID events unless a media stream is active").
 - **No speculative code.** No traits with one implementation (the `Device` trait has two plus a fake), no retries or fallbacks without an observed failure written next to them.
