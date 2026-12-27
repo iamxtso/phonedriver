@@ -182,8 +182,10 @@ fn dense_texture_is_deterministic_across_formats() {
         pixels.extend_from_slice(&[r, g, b]);
     }
     let mut rgba = Vec::with_capacity(width * height * 4);
-    for px in pixels.chunks_exact(3) {
-        rgba.extend_from_slice(&[px[0], px[1], px[2], 17]);
+    let mut i = 0;
+    while i + 2 < pixels.len() {
+        rgba.extend_from_slice(&[pixels[i], pixels[i + 1], pixels[i + 2], 17]);
+        i += 3;
     }
     let config = DetectionConfig::default();
     let rgb_view = view(width, height, &pixels, PixelFormat::Rgb8);

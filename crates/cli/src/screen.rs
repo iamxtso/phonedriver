@@ -247,12 +247,15 @@ fn encode_rgba(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
     let mut stream = writer.stream_writer().map_err(|e| e.to_string())?;
     let mut row = vec![0u8; w * 4];
     for line in rgb.chunks_exact(w * 3) {
-        for (i, px) in line.chunks_exact(3).enumerate() {
-            let o = i * 4;
-            row[o] = px[0];
-            row[o + 1] = px[1];
-            row[o + 2] = px[2];
+        let mut i = 0;
+        let mut o = 0;
+        while i + 2 < line.len() {
+            row[o] = line[i];
+            row[o + 1] = line[i + 1];
+            row[o + 2] = line[i + 2];
             row[o + 3] = 255;
+            i += 3;
+            o += 4;
         }
         std::io::Write::write_all(&mut stream, &row).map_err(|e| e.to_string())?;
     }

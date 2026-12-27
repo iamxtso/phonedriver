@@ -525,10 +525,10 @@ pub fn ensure_home(home: &(impl Home + ?Sized)) -> Result<(), String> {
 }
 
 pub fn permission_violations(home: &(impl Home + ?Sized)) -> Vec<String> {
-    let roots = home.roots();
     let mut out = Vec::new();
     #[cfg(unix)]
     {
+        let roots = home.roots();
         use std::os::unix::fs::PermissionsExt;
         fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
             let Ok(entries) = std::fs::read_dir(dir) else {

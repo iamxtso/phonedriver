@@ -1398,14 +1398,14 @@ pub fn checkpoint_materialize(
     std::fs::create_dir_all(dest).map_err(|e| format!("cannot create {}: {e}", dest.display()))?;
     let mut count = 0;
     for row in rows {
-        let (rel, kind, mode, data) = row.map_err(|e| db_error(home, e))?;
+        let (rel, kind, _mode, data) = row.map_err(|e| db_error(home, e))?;
         let path = dest.join(safe_relative(&rel)?);
         match kind.as_str() {
             "dir" => {
                 std::fs::create_dir_all(&path)
                     .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
                 #[cfg(unix)]
-                home::secure_file(&path, (mode as u32) & 0o777).ok();
+                home::secure_file(&path, (_mode as u32) & 0o777).ok();
             }
             "file" => {
                 if let Some(parent) = path.parent() {
