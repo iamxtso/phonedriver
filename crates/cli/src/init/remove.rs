@@ -9,9 +9,8 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use super::{
-    CLAUDE_SKILLS, COPILOT_SKILLS, NAME, SHARED_SKILLS, SKILL, claude_config_file,
-    claude_plugin_scope, codex_home, cursor_has_plugin, first_line, on_path, outside_scratch,
-    replace, said, vs_code_user,
+    CLAUDE_SKILLS, COPILOT_SKILLS, NAME, SHARED_SKILLS, SKILL, claude_config_file, codex_home,
+    first_line, on_path, outside_scratch, replace, said, vs_code_user,
 };
 
 const NOTHING: &str = "nothing to remove";
@@ -144,7 +143,7 @@ fn claude(dry_run: bool) -> Option<Removal> {
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .unwrap_or_default();
     let entry = &root["mcpServers"][NAME];
-    let mut removal = if entry.is_null() {
+    let removal = if entry.is_null() {
         Ok(NOTHING.into())
     } else if ours(entry) {
         run_removal(
@@ -156,9 +155,6 @@ fn claude(dry_run: bool) -> Option<Removal> {
     } else {
         Ok(runs_something_else(entry))
     };
-    if claude_plugin_scope(&program).is_some() {
-        removal = removal.map(|line| format!("{line}. The plugin stays."));
-    }
     Some(removal)
 }
 
@@ -195,13 +191,7 @@ fn codex(dry_run: bool) -> Option<Removal> {
 }
 
 fn cursor(dir: PathBuf, dry_run: bool) -> Option<Removal> {
-    let plugin = cursor_has_plugin(&dir);
-    let removal = from_file(dir, "mcp.json", "mcpServers", dry_run)?;
-    Some(if plugin {
-        removal.map(|line| format!("{line}. The plugin stays."))
-    } else {
-        removal
-    })
+    from_file(dir, "mcp.json", "mcpServers", dry_run)
 }
 
 fn without_skill(skills: &Path, dry_run: bool) -> Option<Removal> {

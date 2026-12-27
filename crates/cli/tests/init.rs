@@ -8,11 +8,6 @@ use assert_cmd::Command;
 use serde_json::Value;
 
 const FAKE_CLAUDE: &str = r#"#!/bin/sh
-if [ "$1" = plugin ]; then
-  echo "$@" >> "$HOME/claude.plugin.log"
-  if read -r listed < "$HOME/claude.plugins" 2>/dev/null || [ -n "$listed" ]; then echo "$listed"; else echo "[]"; fi
-  exit 0
-fi
 echo "$@" >> "$HOME/claude.log"
 if [ "$2" = remove ]; then
   /bin/rm -f "$HOME/claude.has"

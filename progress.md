@@ -18037,3 +18037,13 @@ Wired the missing FFmpeg build for CI and release (D1804): `.github/scripts/buil
 Checks: CI run 52068209832 on `aac643b9` finished success on all eight jobs (Linux/macOS-intel/Windows lint and test, SDK, agent jar). `cargo build --locked --profile dist -p phonedriver` with the minimal FFmpeg produced 25,220,048 bytes, under the 36,000,000-byte budget. `dist build --artifacts=local --target aarch64-apple-darwin` produced an archive containing `phonedriver`, `README.md`, `NOTICE`, `COPYING.LGPLv2.1`, `CHANGELOG.md` and `LICENSE`. The release tag `v0.3.0` was moved to the final commit to run the release workflow.
 
 Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform archives, `PhonedriverRunner.ipa`, installer scripts, checksums and `source.tar.gz` were built, and GitHub Release `https://github.com/iamxtso/phonedriver/releases/tag/v0.3.0` was published (Homebrew job skipped). Downloaded assets were checked: the macOS archive carries `LICENSE`, `NOTICE` and `COPYING.LGPLv2.1`, the Windows zip carries the same four text files beside `phonedriver.exe`, the source archive carries the license files, every download URL and the generated formula point at `iamxtso/phonedriver`, `phonedriver --version` prints `0.3.0`, and the archive checksum matches `sha256.sum`.
+
+## 2026-12-27 · Remove the plugin folder (D1805)
+
+- Changed: deleted `packaging/plugin/` (10 files), the README "Plugins" section (kept the `init --skill` sentence), architecture 10.3's plugin sentence, and added D1805. `crates/cli/src/init.rs` plugin detection is unchanged for existing installs.
+- Proof: `grep -rn "packaging/plugin" . --exclude-dir=target --exclude-dir=.git --exclude-dir=node_modules --exclude=progress.md --exclude=decisions.md` returned no matches after the edit; `ls packaging/` shows `ffmpeg npm sdk sdk-py sdk-ts test`.
+
+## 2026-12-27 · Clear the plugin detection too (D1805 amended)
+
+- Changed: removed `Outcome::Plugin`/`Outcome::Both`, `claude_plugin_scope`, `cursor_has_plugin` and `json_has_server` from `crates/cli/src/init.rs`; removed the plugin checks and "The plugin stays." notes from `crates/cli/src/init/remove.rs`; removed the plugin arms from `crates/cli/src/start.rs`; dropped the fake `claude plugin` branch in `crates/cli/tests/init.rs`; removed the plugin paragraph from `docs/reference.md`; updated D1805 to supersede D1211 and D1214.
+- Evidence: `cargo fmt --all --check` exit 0; `cargo check --locked -p phonedriver --all-targets` clean; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver --test all -- init::` 8 passed, 0 failed (the `-L` is needed on this MacBook because `libmp3lame` is only under `/opt/homebrew/lib`).

@@ -71,30 +71,7 @@ To use a phone instead, plug in an Android phone with USB debugging on, or an iP
 
 The second one is the demo above. phonedriver stops at Buy with GPay and asks you.
 
-The first run downloads one binary for your machine (macOS, Linux or Windows) and caches it. `phonedriver doctor` checks the setup again at any time, and `phonedriver init` adds phonedriver to your agents alone (`--dry-run` shows what it would change).
-
-### Plugins
-
-The [plugin](packaging/plugin/README.md) runs `phonedriver mcp` from the agent's `PATH`. Install a compatible local binary first. Check `phonedriver snapshot --help` and `phonedriver screen resolve --help` in the environment that starts your agent. The npm build labeled 0.2.1 may not have these commands. The plugin does not download a binary. Run `phonedriver init --skill` to put the [skill](SKILL.md) where each agent reads a person's own skills from.
-
-Use the plugin or a manual MCP registration, not both. If you previously added the server, remove the duplicate registration from your client before loading the plugin.
-
-To use this checkout rather than a different release, start Claude Code from the repository root:
-
-```sh
-claude --plugin-dir "$PWD/packaging/plugin"
-```
-
-For Codex, point a local marketplace entry at `packaging/plugin`. The directory includes the Codex manifest, MCP configuration and skill.
-
-**Cursor**
-
-The [Cursor plugin](packaging/plugin) bundles the same server and skill. From a clone of this repository, install it locally and restart Cursor ([Cursor's local plugin guide](https://cursor.com/docs/plugins#test-plugins-locally)):
-
-```sh
-mkdir -p ~/.cursor/plugins/local
-cp -R packaging/plugin ~/.cursor/plugins/local/phonedriver
-```
+The first run downloads one binary for your machine (macOS, Linux or Windows) and caches it. `phonedriver doctor` checks the setup again at any time, and `phonedriver init` adds phonedriver to your agents alone (`--dry-run` shows what it would change). `phonedriver init --skill` puts the [skill](SKILL.md) where each agent reads a person's own skills from.
 
 <details>
 <summary>Manual MCP setup, Homebrew and other clients</summary>

@@ -661,7 +661,7 @@ The server keeps one active call at a time: later calls queue. `notifications/ca
 
 `phonedriver skill` prints the repository's `SKILL.md`. `init --skill` installs that file alone. It covers device selection, screen evidence, targeted input (CLI verbs and MCP `act`), recovery and XML journeys. Use `snapshot` for references and compact text, `snapshot --json` for machine data, `screen` for pixels, `act` for its 8 action kinds and `devices` for device selection. A read-only expectation must not change the screen. Secrets go through `type`/`set` with `secret: true`; no action has a default approval prompt outside the four fixed boundary operations.
 
-The Claude Code, Codex and Cursor plugin (`packaging/plugin/`, D1437) carries a byte-identical copy. Both MCP configuration files start `phonedriver mcp` from the client's PATH. The CLI used for actions must expose the same screen commands as the server.
+The CLI used for actions must expose the same screen commands as the server. Clients get the server from `phonedriver init` or manual MCP registration; the plugin folder was removed (D1805).
 
 ## 11. Development environment
 

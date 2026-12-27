@@ -2,8 +2,6 @@
 //!
 //! Claude Code and Codex own files that they rewrite themselves, so their own commands add the server. Cursor,
 //! VS Code and Gemini CLI read a JSON file, which is edited here when it is plain JSON and left alone otherwise.
-//! Claude Code and Cursor that have the phonedriver plugin are left without the server, which the plugin carries
-//! (decision D1211).
 //!
 //! With `--skill` each agent found also gets `SKILL.md` in the folder it reads a person's own skills from
 //! (decision D137). Plain `init` writes none: beside the MCP server the skill cost tokens and saved no turn (D136).
@@ -123,8 +121,6 @@ pub enum Outcome {
     Did(String),
     Already,
     NotChanged(String),
-    Plugin(String),
-    Both(String),
     Failed(String),
 }
 
@@ -275,41 +271,10 @@ fn first_line(text: &str) -> &str {
         .unwrap_or("it gave no reason")
 }
 
-/// The scope of the first enabled `phonedriver` plugin `claude plugin list --json` shows from here: `user` is in every
-/// project; `project` and `local` are in this one only.
-fn claude_plugin_scope(program: &Path) -> Option<String> {
-    let out = Command::new(program)
-        .args(["plugin", "list", "--json"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    let plugins: Value = serde_json::from_slice(&out.stdout).ok()?;
-    let mut scopes: Vec<&str> = plugins
-        .as_array()?
-        .iter()
-        .filter(|p| {
-            p["enabled"] == true
-                && p["id"]
-                    .as_str()
-                    .is_some_and(|id| id.split('@').next() == Some(NAME))
-        })
-        .map(|p| p["scope"].as_str().unwrap_or("user"))
-        .collect();
-    scopes.sort_by_key(|scope| *scope != "user");
-    scopes.first().map(|scope| (*scope).to_string())
-}
-
 fn claude_config_file() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map_or_else(|| std::env::home_dir().unwrap_or_default(), PathBuf::from)
         .join(".claude.json")
-}
-
-fn json_has_server(file: &Path, key: &str) -> bool {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .is_some_and(|root| root[key][NAME].is_object())
 }
 
 fn claude(server: &Server, dry_run: bool) -> Outcome {
@@ -321,32 +286,14 @@ fn claude(server: &Server, dry_run: bool) -> Outcome {
     if let Some(why) = outside_scratch(&claude_config_file()) {
         return Outcome::Failed(why);
     }
-    let scope = claude_plugin_scope(&program);
-    if scope.as_deref() == Some("user") {
-        return if json_has_server(&claude_config_file(), "mcpServers") {
-            Outcome::Both("claude mcp remove --scope user phonedriver".into())
-        } else {
-            Outcome::Plugin(format!("claude {}", args.join(" ")))
-        };
-    }
-    let here = scope.map(|scope| {
-        format!("the plugin in this project, scope {scope}, lists the tools twice here")
-    });
     if dry_run {
         return Outcome::Did(format!("would run: claude {}", args.join(" ")));
     }
-    let added = match Command::new(program).args(&args).output() {
+    match Command::new(program).args(&args).output() {
         Ok(out) if out.status.success() => Outcome::Did("added, for every project".into()),
         Ok(out) if said(&out).contains("already exists") => Outcome::Already,
         Ok(out) => Outcome::Failed(first_line(&said(&out)).to_string()),
         Err(e) => Outcome::Failed(format!("cannot run claude: {e}")),
-    };
-    match (added, here) {
-        (Outcome::Did(what), Some(here)) => Outcome::Did(format!("{what}. {here}")),
-        (Outcome::Already, Some(here)) => Outcome::NotChanged(format!(
-            "the server is there for every project, and {here}. To have one, disable the plugin here or run `claude mcp remove --scope user phonedriver`."
-        )),
-        (added, _) => added,
     }
 }
 
@@ -396,35 +343,7 @@ fn vs_code_user(home: &Path) -> PathBuf {
     }
 }
 
-fn cursor_has_plugin(dir: &Path) -> bool {
-    std::fs::read_dir(dir.join("plugins").join("local"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|entry| {
-            std::fs::read_to_string(entry.path().join(".cursor-plugin").join("plugin.json"))
-                .ok()
-                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-                .is_some_and(|manifest| manifest["name"] == NAME)
-        })
-}
-
 fn cursor(dir: PathBuf, server: &Server, dry_run: bool) -> Outcome {
-    if cursor_has_plugin(&dir) {
-        let file = dir.join("mcp.json");
-        return if json_has_server(&file, "mcpServers") {
-            Outcome::Both(format!(
-                "delete the `{NAME}` entry under `mcpServers` in {}",
-                file.display()
-            ))
-        } else {
-            Outcome::Plugin(format!(
-                "add `\"{NAME}\": {}` under `mcpServers` in {}",
-                server.entry("mcpServers"),
-                file.display()
-            ))
-        };
-    }
     file_agent(dir, "mcp.json", "mcpServers", server, dry_run)
 }
 
@@ -491,19 +410,9 @@ pub fn run(
             Outcome::Did(what) => what.clone(),
             Outcome::Already => "already there".to_string(),
             Outcome::NotChanged(why) => format!("not changed: {why}"),
-            Outcome::Plugin(how) => format!(
-                "has the plugin, which carries the server. It was not added, or the tools would be listed twice. To have both: {how}"
-            ),
-            Outcome::Both(how) => format!(
-                "has the plugin and the server, so the tools are listed twice. To keep one: {how}"
-            ),
             Outcome::Failed(why) => format!("failed: {why}"),
         };
-        if matches!(outcome, Outcome::Plugin(_) | Outcome::Both(_)) {
-            if skill {
-                line = format!("{line} · skill not written: the plugin carries it");
-            }
-        } else if skill && *outcome != Outcome::NotFound {
+        if skill && *outcome != Outcome::NotFound {
             let said = with_skill(&user.join(skills), dry_run).unwrap_or_else(|why| {
                 skill_failed = true;
                 why
@@ -519,12 +428,9 @@ pub fn run(
             server.to_paste("mcpServers")
         );
     } else if !dry_run
-        && agents.iter().any(|(_, o, _)| {
-            matches!(
-                o,
-                Outcome::Did(_) | Outcome::Already | Outcome::Plugin(_) | Outcome::Both(_)
-            )
-        })
+        && agents
+            .iter()
+            .any(|(_, o, _)| matches!(o, Outcome::Did(_) | Outcome::Already))
     {
         let _ = writeln!(
             out,
