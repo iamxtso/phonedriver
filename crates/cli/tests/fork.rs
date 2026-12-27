@@ -271,7 +271,8 @@ async fn a_corrupt_forks_file_is_named_and_never_written_over() {
     phonedriver_core::store::open(home.path()).unwrap();
     let conn = phonedriver_core::store::rusqlite::Connection::open(&file).unwrap();
     conn.pragma_update(None, "user_version", 999).unwrap();
-    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+        .unwrap();
     drop(conn);
     for (method, params) in [
         ("fork", json!({"device": "fake:1"})),
