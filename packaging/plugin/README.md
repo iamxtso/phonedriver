@@ -1,6 +1,6 @@
 # phonedriver plugin
 
-Give an agent a connected Android or iOS device and a task. The [skill](skills/phonedriver/SKILL.md) explains how to operate the app and verify the result. The MCP server provides `snapshot`, `layout` and `screen`. The agent needs shell access to the CLI for input.
+Give an agent a connected Android or iOS device and a task. The [skill](skills/phonedriver/SKILL.md) explains how to operate the app and verify the result. The MCP server provides `snapshot`, `screen`, `act` and `devices`. The agent needs shell access to the CLI for input.
 
 ## Prepare the executable
 
