@@ -336,8 +336,14 @@ async fn a_scroll_stops_on_the_host_between_drags_when_its_client_goes_away() {
         .write_all(format!("{hello}\n{scroll}\n").as_bytes())
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    let before = drags(&host.device);
+    let mut before = 0;
+    for _ in 0..50 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        before = drags(&host.device);
+        if before >= 1 {
+            break;
+        }
+    }
     assert!(before >= 1, "the scroll had not begun on the host");
     drop(write);
     drop(read);

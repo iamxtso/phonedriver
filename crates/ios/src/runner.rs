@@ -1202,7 +1202,10 @@ fn test_without_building(
 fn runners_of(listing: &str, home: &(impl phonedriver_core::home::Home + ?Sized)) -> Vec<u32> {
     let under = format!(
         "{}/",
-        phonedriver_core::home::runner_cache_dir(home).display()
+        phonedriver_core::home::runner_cache_dir(home)
+            .display()
+            .to_string()
+            .replace('\\', "/")
     );
     listing
         .lines()

@@ -14327,3 +14327,12 @@ Only a unique Repeat checkbox in the uniquely matched row qualifies. If days are
 
 Choosing several days goes through the `do` helper. A saved `act` can set a checkbox on or off, but it cannot reconstruct the row that `do` added and pick its days. Save one manual Repeat step after a successful choice. Replay must stop there and name the schedule. Recording the individual taps could toggle days on the wrong alarm.
 
+
+
+## D1804. CI builds the minimal FFmpeg 9.1 for every build and release target (2026-12-27, amends D1425)
+
+**Root cause.** D1425 added `ffmpeg-next` to `phonedriver-video` and pointed `FFMPEG_DIR` at a local minimal build, but no workflow built FFmpeg. Every Linux, macOS and Windows build failed in `ffmpeg-sys-next` with `FFmpeg not found`, and the release workflow could not create a release. The Windows snapshot used mingw-w64 shared libraries and four DLLs that no workflow produced.
+
+**Choice.** `.github/scripts/build-ffmpeg.sh` builds the minimal static FFmpeg 9.1 (tarball SHA-256 `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`) from the ffmpeg.org release tarball for aarch64 and x86_64 macOS and Linux, cross-compiling x86_64 macOS on an arm64 runner. `.github/scripts/build-ffmpeg-msvc.sh` builds the same libraries with `--toolchain=msvc` in MSYS2 on Windows. The CI lint, test and SDK jobs, the size workflow and the release build job build or restore the libraries from the `actions/cache` before cargo. `crates/video/build.rs` links `bcrypt` on Windows. Windows now links FFmpeg statically, so no mingw-w64 DLLs ship and `packaging/ffmpeg/COPYING.winpthread` is deleted. `dist-workspace.toml` includes `packaging/ffmpeg/COPYING.LGPLv2.1` in every binary archive. The agent-jar workflow checks only `classes.dex` because the Compose reader was removed in 71d9417a; the SDK job no longer runs the deleted `action/` tests.
+
+**Measured.** Linux, macOS and Windows lint jobs and the SDK and Ubuntu test jobs pass with the built libraries. Windows static FFmpeg links `phonedriver-video` with `bcrypt` and no extra DLLs. A local `cargo build --locked --profile dist -p phonedriver` with the minimal FFmpeg is 25,220,048 bytes, under the 36,000,000-byte budget of D1210.
