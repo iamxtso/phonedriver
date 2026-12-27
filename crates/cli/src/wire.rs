@@ -1132,6 +1132,20 @@ fn yes() -> bool {
     true
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct EvidenceParams {
+    pub evidence_id: String,
+    #[serde(default)]
+    pub wait_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EvidenceImageParams {
+    pub evidence_id: String,
+    pub index: i64,
+    pub side: String,
+}
+
 pub const MAX_TIME_LIMIT_S: u64 = 600;
 
 /// Run a command in the device's shell (`docs/protocol.md`, `shell`). The command may be a secret, so `Debug` omits it.

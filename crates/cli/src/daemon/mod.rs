@@ -12,6 +12,7 @@ mod checkpoints;
 pub mod collect;
 pub mod dressing;
 pub mod envlock;
+pub mod evidence;
 pub mod farm;
 pub mod files;
 mod forks;
@@ -627,8 +628,30 @@ impl Daemon {
         &self,
         session: &str,
         method: &str,
-        params: Value,
+        mut params: Value,
     ) -> Result<Value, RpcError> {
+        let mut want_evidence = false;
+        let mut nonce = String::new();
+        if method == "act"
+            && let Some(ev) = params.get("evidence").cloned()
+        {
+            match ev {
+                Value::Bool(true) => {
+                    let mut raw = [0u8; 16];
+                    if getrandom::fill(&mut raw).is_ok() {
+                        nonce = raw.iter().map(|b| format!("{b:02x}")).collect();
+                        want_evidence = true;
+                    }
+                }
+                Value::Bool(false) => {}
+                _ => {
+                    return Err(RpcError::invalid_params("`evidence` must be a boolean"));
+                }
+            }
+            if let Some(obj) = params.as_object_mut() {
+                obj.remove("evidence");
+            }
+        }
         self.touch();
         let started = Instant::now();
         let carried = secrets::carried(method, &params);
@@ -686,18 +709,96 @@ impl Daemon {
         if let Some(seen) = seen {
             self.finish(session, method, &params, &result, seen, &secrets, &pictures);
         }
-        self.traces.record(
-            session,
-            method,
-            &params,
-            device.as_deref(),
-            &result,
-            started.elapsed(),
-            &phases,
-            &settles,
-            &secrets,
-            &pictures,
-        );
+        let evidence_mark = if want_evidence && method == "act" {
+            pictures.last().and_then(|pic| {
+                let picture_session = pic["session"].as_str()?.to_string();
+                let n = pic["n"].as_i64()?;
+                let kind = pic["action"].as_str().unwrap_or("action").to_string();
+                let mut action = json!({"kind": kind});
+                match &result {
+                    Ok(v) => {
+                        action["ok"] = json!(v["ok"].as_bool().unwrap_or(true));
+                        if let Some(changed) = v["changed"].as_bool() {
+                            action["changed"] = json!(changed);
+                        }
+                        if let Some(settled) = v["settled"].as_bool() {
+                            action["settled"] = json!(settled);
+                        }
+                        if let Some(at) = v.get("at").filter(|a| !a.is_null()) {
+                            action["at"] = at.clone();
+                        }
+                        if let Some(path) = v
+                            .get("path")
+                            .filter(|p| p.is_array() && !p.as_array().is_some_and(Vec::is_empty))
+                        {
+                            action["path"] = path.clone();
+                        }
+                    }
+                    Err(_) => {
+                        action["ok"] = json!(false);
+                    }
+                }
+                Some(trace::EvidenceMark {
+                    nonce: nonce.clone(),
+                    picture_session,
+                    n,
+                    action,
+                })
+            })
+        } else {
+            None
+        };
+        let event_id = if let Some(mark) = &evidence_mark {
+            self.pictures
+                .record_evidence(&mark.picture_session, mark.n, |state| {
+                    self.traces.record(
+                        session,
+                        method,
+                        &params,
+                        device.as_deref(),
+                        &result,
+                        started.elapsed(),
+                        &phases,
+                        &settles,
+                        &secrets,
+                        &pictures,
+                        Some(mark),
+                        state,
+                    )
+                })
+        } else {
+            self.traces.record(
+                session,
+                method,
+                &params,
+                device.as_deref(),
+                &result,
+                started.elapsed(),
+                &phases,
+                &settles,
+                &secrets,
+                &pictures,
+                None,
+                "",
+            )
+        };
+        if let (Some(id), true) = (event_id, want_evidence && evidence_mark.is_some()) {
+            let evidence_id = format!("{id}.{nonce}");
+            match &mut result {
+                Ok(reply) => {
+                    if let Some(obj) = reply.as_object_mut() {
+                        obj.insert("evidence_id".into(), json!(evidence_id));
+                    }
+                }
+                Err(e) => {
+                    if e.data.is_object() {
+                        e.data["evidence_id"] = json!(evidence_id);
+                    } else {
+                        e.data = json!({"evidence_id": evidence_id});
+                    }
+                }
+            }
+        }
         self.touch();
         result
     }
@@ -770,6 +871,8 @@ impl Daemon {
                           "inline_shot": true}),
                 )
             }
+            "evidence" => self.evidence(rpc::params(params)?).await,
+            "evidence_image" => self.evidence_image(rpc::params(params)?).await,
             "mask" => Ok(json!({"text": params["text"]})),
             "expect" => {
                 let p: crate::wire::ExpectParams = rpc::params(params)?;

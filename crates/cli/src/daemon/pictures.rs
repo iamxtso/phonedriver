@@ -80,41 +80,81 @@ enum Job {
     },
 }
 
+struct Pending {
+    jobs: usize,
+    failed: bool,
+    claimed: bool,
+}
+
+type Key = (String, i64);
+
 pub struct Pictures {
     home: phonedriver_core::home::Roots,
     enabled: bool,
     tx: Option<Sender<Job>>,
     pending: Arc<(Mutex<usize>, Condvar)>,
+    in_flight: Arc<Mutex<HashMap<Key, Pending>>>,
     sessions: Mutex<HashMap<String, SessionState>>,
+}
+
+fn finish_job(
+    home: &phonedriver_core::home::Roots,
+    in_flight: &Mutex<HashMap<Key, Pending>>,
+    key: &Key,
+    ok: bool,
+) {
+    let mut map = in_flight.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(entry) = map.get_mut(key) else {
+        return;
+    };
+    entry.jobs = entry.jobs.saturating_sub(1);
+    entry.failed |= !ok;
+    if entry.jobs == 0 && entry.claimed {
+        let state = if entry.failed {
+            "write_failed"
+        } else {
+            "sealed"
+        };
+        if let Err(e) = store::finish_evidence(home, &key.0, key.1, state) {
+            eprintln!("evidence: {e}");
+        }
+        map.remove(key);
+    }
 }
 
 impl Pictures {
     pub fn new(home: phonedriver_core::home::Roots, enabled: bool) -> Pictures {
         let _ = store::prune_pictures(&home);
         let pending = Arc::new((Mutex::new(0usize), Condvar::new()));
+        let in_flight: Arc<Mutex<HashMap<Key, Pending>>> = Arc::new(Mutex::new(HashMap::new()));
         let tx = enabled.then(|| {
             let (tx, rx) = mpsc::channel::<Job>();
             let home2 = home.clone();
             let pending2 = pending.clone();
+            let in_flight2 = in_flight.clone();
             std::thread::Builder::new()
                 .name("pictures".into())
                 .spawn(move || {
                     for job in rx {
-                        match job {
+                        let (key, ok) = match job {
                             Job::Submit {
                                 picture_session,
                                 action_session,
                                 n,
                                 files,
                             } => {
+                                let mut ok = true;
                                 for file in files {
-                                    let Ok(bytes) = encode_png(&file.frame, 1.0) else {
+                                    let Some(bytes) = encode_png(&file.frame, 1.0).ok() else {
+                                        ok = false;
                                         continue;
                                     };
-                                    let Ok(sha) = store::put_blob(&home2, "picture", &bytes) else {
+                                    let Some(sha) = store::put_blob(&home2, "picture", &bytes).ok()
+                                    else {
+                                        ok = false;
                                         continue;
                                     };
-                                    let _ = store::update_action_side(
+                                    if store::update_action_side(
                                         &home2,
                                         &picture_session,
                                         n,
@@ -124,10 +164,15 @@ impl Pictures {
                                         bytes.len() as i64,
                                         Some(file.seq as i64),
                                         file.pts_us.map(|v| v as i64),
-                                    );
+                                    )
+                                    .is_err()
+                                    {
+                                        ok = false;
+                                    }
                                 }
                                 let _ = action_session;
                                 let _ = store::prune_pictures(&home2);
+                                ((picture_session, n), ok)
                             }
                             Job::ReplaceAfter {
                                 picture_session,
@@ -137,24 +182,41 @@ impl Pictures {
                                 seq,
                                 pts_us,
                             } => {
-                                if let Ok(bytes) = encode_png(&frame, 1.0)
-                                    && let Ok(sha) = store::put_blob(&home2, "picture", &bytes)
-                                {
-                                    let _ = store::update_action_side(
+                                let replaced = encode_png(&frame, 1.0)
+                                    .ok()
+                                    .and_then(|bytes| {
+                                        store::put_blob(&home2, "picture", &bytes)
+                                            .ok()
+                                            .map(|sha| (bytes, sha))
+                                    })
+                                    .and_then(|(bytes, sha)| {
+                                        store::update_action_side(
+                                            &home2,
+                                            &picture_session,
+                                            n,
+                                            "after",
+                                            &sha,
+                                            &file,
+                                            bytes.len() as i64,
+                                            Some(seq as i64),
+                                            pts_us.map(|v| v as i64),
+                                        )
+                                        .ok()
+                                    })
+                                    .is_some();
+                                if !replaced {
+                                    let _ = store::clear_action_side(
                                         &home2,
                                         &picture_session,
                                         n,
                                         "after",
-                                        &sha,
-                                        &file,
-                                        bytes.len() as i64,
-                                        Some(seq as i64),
-                                        pts_us.map(|v| v as i64),
                                     );
                                 }
                                 let _ = store::prune_pictures(&home2);
+                                ((picture_session, n), replaced)
                             }
-                        }
+                        };
+                        finish_job(&home2, &in_flight2, &key, ok);
                         let (lock, cv) = &*pending2;
                         let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
                         *count = count.saturating_sub(1);
@@ -169,8 +231,65 @@ impl Pictures {
             enabled,
             tx,
             pending,
+            in_flight,
             sessions: Mutex::new(HashMap::new()),
         }
+    }
+
+    fn begin_job(&self, picture_session: &str, n: i64) {
+        let mut map = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        map.entry((picture_session.to_string(), n))
+            .or_insert(Pending {
+                jobs: 0,
+                failed: false,
+                claimed: false,
+            })
+            .jobs += 1;
+    }
+
+    pub fn begin_refresh(&self, picture_session: &str, n: i64) {
+        self.begin_job(picture_session, n);
+    }
+
+    pub fn end_refresh(&self, picture_session: &str, n: i64) {
+        let key = (picture_session.to_string(), n);
+        finish_job(&self.home, &self.in_flight, &key, true);
+    }
+
+    pub fn is_active(&self, picture_session: &str, n: i64) -> bool {
+        self.in_flight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(picture_session.to_string(), n))
+            .is_some_and(|entry| entry.jobs > 0)
+    }
+
+    pub fn record_evidence(
+        &self,
+        picture_session: &str,
+        n: i64,
+        record: impl FnOnce(&'static str) -> Option<i64>,
+    ) -> Option<i64> {
+        let key = (picture_session.to_string(), n);
+        let mut map = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        let state = match map.get_mut(&key) {
+            Some(entry) => {
+                entry.claimed = true;
+                if entry.jobs > 0 {
+                    "pending"
+                } else if entry.failed {
+                    "write_failed"
+                } else {
+                    "sealed"
+                }
+            }
+            None => "sealed",
+        };
+        let id = record(state);
+        if state != "pending" || id.is_none() {
+            map.remove(&key);
+        }
+        id
     }
 
     pub fn enabled(&self) -> bool {
@@ -226,9 +345,7 @@ impl Pictures {
         let mut files = Vec::new();
         let mut before_meta = Value::Null;
         let mut after_meta = Value::Null;
-        if req.withheld.is_none()
-            && matches!(req.status, "stored" | "timeout" | "failed" | "missing")
-        {
+        if req.withheld.is_none() && matches!(req.status, "stored" | "timeout" | "failed") {
             if let Some(before) = &req.before {
                 let (file, _fresh) = match &st.last {
                     Some((thumb, file)) if same_view(thumb, &before.thumb) => (file.clone(), false),
@@ -313,6 +430,7 @@ impl Pictures {
             },
         ) {
             eprintln!("pictures: {e}");
+            return None;
         }
         if let Some(tx) = &self.tx {
             let (lock, _) = &*self.pending;
@@ -320,15 +438,18 @@ impl Pictures {
                 let mut n = lock.lock().unwrap_or_else(|e| e.into_inner());
                 *n += 1;
             }
+            self.begin_job(&dir, n as i64);
             if tx
                 .send(Job::Submit {
-                    picture_session: dir,
+                    picture_session: dir.clone(),
                     action_session: req.session,
                     n: n as i64,
                     files,
                 })
                 .is_err()
             {
+                let key = (dir.clone(), n as i64);
+                finish_job(&self.home, &self.in_flight, &key, false);
                 let (lock, cv) = &*self.pending;
                 let mut n = lock.lock().unwrap_or_else(|e| e.into_inner());
                 *n = n.saturating_sub(1);
@@ -365,6 +486,7 @@ impl Pictures {
             let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
             *count += 1;
         }
+        self.begin_job(dir, n as i64);
         if tx
             .send(Job::ReplaceAfter {
                 picture_session: dir.to_string(),
@@ -376,6 +498,8 @@ impl Pictures {
             })
             .is_err()
         {
+            let key = (dir.to_string(), n as i64);
+            finish_job(&self.home, &self.in_flight, &key, false);
             let (lock, cv) = &*self.pending;
             let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
             *count = count.saturating_sub(1);

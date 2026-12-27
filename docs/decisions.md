@@ -14342,3 +14342,11 @@ Choosing several days goes through the `do` helper. A saved `act` can set a chec
 **Why.** `packaging/plugin/` no longer carried the skill copy (removed earlier in 22a13fa3), and the root marketplace files it pointed at were already gone. What remained was a manifest set that only restated an MCP registration `phonedriver init` already writes for Claude Code, Codex and Cursor, while its own README still claimed the folder bundles the skill. Nothing builds, tests or ships it. The plugin detection in `init`/`start`/`init --remove` outlived the plugin: it guards an install route the repository no longer offers, has no test, and already drifted (`--skill` skipped the skill saying the plugin carries it after the plugin dropped its copy).
 
 **Choice.** Delete `packaging/plugin/`, its section in `README.md`, its sentence in architecture 10.3, and the plugin detection in `init.rs`, `init/remove.rs` and `start.rs` (`Outcome::Plugin`, `Outcome::Both`, `claude_plugin_scope`, `cursor_has_plugin`). `phonedriver init --skill` remains the only skill install. A user with an old plugin installed sees both servers; the duplicate is visible in the agent and `phonedriver init --remove` or removing the plugin clears it.
+
+## D1806. An opt-in receipt identifies an action independently of its pictures (amends D1443 and D1444)
+
+**Why.** Two identical taps in one session can match the same trace query. The picture writer also stores the two hashes separately and can replace an initially stale after frame. Neither a time range, a watch sequence number, nor two populated hashes identify a finished pair.
+
+**Choice.** Return one opaque receipt with the original local `act` reply when requested. Keep action metadata and the picture links in the existing event store. A read waits only for this action's writers and delayed refresh, not for a global flush. Resolve both PNGs by receipt and picture index, not by a caller-supplied path or hash. Do not expose the trace's input, summary, or screen text.
+
+The default MCP server still returns just content. With `mcp --evidence`, only `act` adds `structuredContent.evidence_id`. It does not repeat the observation or add a fifth tool. A client can use that ID in a separate local session. A missing ID says nothing about whether the device received the input.

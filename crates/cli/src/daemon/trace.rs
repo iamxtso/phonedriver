@@ -56,7 +56,9 @@ impl Traces {
         settles: &[Value],
         secrets: &[String],
         pictures: &[Value],
-    ) {
+        evidence: Option<&EvidenceMark>,
+        state: &str,
+    ) -> Option<i64> {
         let (ok, reply, settle_ms) = match result {
             Ok(v) if method == "shell" => (
                 true,
@@ -99,6 +101,12 @@ impl Traces {
         let mut params = sanitize(method, params, self.options.full);
         super::secrets::hide_value(&mut params, secrets);
         let mut extra = serde_json::Map::new();
+        if let Some(ev) = evidence {
+            extra.insert(
+                "evidence".into(),
+                json!({"nonce": ev.nonce, "picture_session": ev.picture_session, "n": ev.n, "action": ev.action, "state": state}),
+            );
+        }
         if !pictures.is_empty() {
             extra.insert("pictures".into(), json!(pictures));
         }
@@ -194,10 +202,21 @@ impl Traces {
             extra: extra_value.as_ref(),
             screen_sha256: screen_sha256.as_deref(),
         };
-        if let Err(e) = store::insert_event(&self.home, &event) {
-            eprintln!("trace: {e}");
+        match store::insert_event(&self.home, &event) {
+            Ok(id) => Some(id),
+            Err(e) => {
+                eprintln!("trace: {e}");
+                None
+            }
         }
     }
+}
+
+pub struct EvidenceMark {
+    pub nonce: String,
+    pub picture_session: String,
+    pub n: i64,
+    pub action: Value,
 }
 
 /// The request as the trace keeps it. Typed text and the clipboard text become their lengths whatever the flags say,

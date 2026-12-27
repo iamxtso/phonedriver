@@ -636,6 +636,145 @@ pub fn update_action_side(
     })
 }
 
+pub struct EvidenceEvent {
+    pub session: Option<String>,
+    pub device: Option<String>,
+    pub extra: Option<Value>,
+}
+
+pub fn event_by_id(home: &(impl Home + ?Sized), id: i64) -> Option<EvidenceEvent> {
+    let conn = open(home).ok()?;
+    conn.query_row(
+        "SELECT session, device, extra FROM events WHERE id = ?1",
+        params![id],
+        |r| {
+            Ok(EvidenceEvent {
+                session: r.get(0)?,
+                device: r.get(1)?,
+                extra: r
+                    .get::<_, Option<String>>(2)?
+                    .and_then(|s| serde_json::from_str(&s).ok()),
+            })
+        },
+    )
+    .optional()
+    .ok()
+    .flatten()
+}
+
+pub struct ActionRow {
+    pub session: Option<String>,
+    pub device: String,
+    pub status: String,
+    pub ok: bool,
+    pub changed: Option<bool>,
+    pub settled: Option<bool>,
+    pub withheld: Option<String>,
+    pub missing_before: Option<String>,
+    pub missing_after: Option<String>,
+    pub before_sha256: Option<String>,
+    pub after_sha256: Option<String>,
+    pub before_name: Option<String>,
+    pub after_name: Option<String>,
+}
+
+pub fn action_by_picture(
+    home: &(impl Home + ?Sized),
+    picture_session: &str,
+    n: i64,
+    session: &str,
+    device: &str,
+) -> Option<ActionRow> {
+    let conn = open(home).ok()?;
+    conn.query_row(
+        "SELECT session, device, status, ok, changed, settled, withheld, missing_before, missing_after, before_sha256, after_sha256, before_name, after_name FROM actions WHERE picture_session = ?1 AND n = ?2 AND session = ?3 AND device = ?4 ORDER BY id DESC LIMIT 1",
+        params![picture_session, n, session, device],
+        |r| {
+            Ok(ActionRow {
+                session: r.get(0)?,
+                device: r.get(1)?,
+                status: r.get(2)?,
+                ok: r.get::<_, i64>(3)? != 0,
+                changed: r.get::<_, Option<i64>>(4)?.map(|v| v != 0),
+                settled: r.get::<_, Option<i64>>(5)?.map(|v| v != 0),
+                withheld: r.get(6)?,
+                missing_before: r.get(7)?,
+                missing_after: r.get(8)?,
+                before_sha256: r.get(9)?,
+                after_sha256: r.get(10)?,
+                before_name: r.get(11)?,
+                after_name: r.get(12)?,
+            })
+        },
+    )
+    .optional()
+    .ok()
+    .flatten()
+}
+
+pub fn finish_evidence(
+    home: &(impl Home + ?Sized),
+    picture_session: &str,
+    n: i64,
+    state: &str,
+) -> Result<(), String> {
+    write(home, |tx| {
+        let rows = {
+            let mut stmt = tx.prepare(
+                r#"SELECT id, extra FROM events WHERE method = 'act' AND extra LIKE '%"evidence"%'"#,
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        for (id, raw) in rows {
+            let Some(mut extra) = raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else {
+                continue;
+            };
+            let Some(ev) = extra.get_mut("evidence").and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if ev.get("picture_session").and_then(Value::as_str) != Some(picture_session)
+                || ev.get("n").and_then(Value::as_i64) != Some(n)
+            {
+                continue;
+            }
+            ev.insert("state".into(), Value::String(state.to_string()));
+            tx.execute(
+                "UPDATE events SET extra = ?1 WHERE id = ?2",
+                params![extra.to_string(), id],
+            )?;
+        }
+        Ok(())
+    })
+}
+
+pub fn clear_action_side(
+    home: &(impl Home + ?Sized),
+    picture_session: &str,
+    n: i64,
+    side: &str,
+) -> Result<(), String> {
+    write(home, |tx| {
+        let updated = match side {
+            "before" => tx.execute(
+                "UPDATE actions SET before_sha256 = NULL, before_name = NULL, before_bytes = NULL WHERE picture_session = ?1 AND n = ?2",
+                params![picture_session, n],
+            )?,
+            "after" => tx.execute(
+                "UPDATE actions SET after_sha256 = NULL, after_name = NULL, after_bytes = NULL WHERE picture_session = ?1 AND n = ?2",
+                params![picture_session, n],
+            )?,
+            other => return Err(rusqlite::Error::InvalidParameterName(other.to_string())),
+        };
+        let _ = updated;
+        Ok(())
+    })
+}
+
 pub fn action_sha(
     home: &(impl Home + ?Sized),
     picture_session: &str,

@@ -47,7 +47,7 @@ pub(super) fn stays_here(verb: &Verb) -> Option<&'static str> {
         | Verb::Batch(..)
         | Verb::Release
         | Verb::Bug(..)
-        | Verb::Mcp
+        | Verb::Mcp(..)
         | Verb::Perf => None,
     }
 }
@@ -127,7 +127,7 @@ pub fn run(cli: Cli) -> ExitCode {
                 }
             }
         },
-        Verb::Mcp => crate::mcp::run(cli.device),
+        Verb::Mcp(McpVerb { evidence }) => crate::mcp::run(cli.device, evidence),
         Verb::Live(LiveVerb { port, notify_link }) => crate::live::run(port, notify_link),
         Verb::Screen(ScreenVerb {
             command: ScreenCommand::Resolve(resolve),

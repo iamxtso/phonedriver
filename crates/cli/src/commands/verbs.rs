@@ -231,7 +231,7 @@ pub(crate) enum Verb {
     /// Serve phonedriver tools over MCP on stdio
     ///
     /// Serve the phonedriver tools over MCP on stdio.
-    Mcp,
+    Mcp(McpVerb),
     /// Print the agent instructions for phonedriver
     ///
     /// Print `SKILL.md`, the instructions that an agent reads before it uses phonedriver.

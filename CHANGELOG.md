@@ -2,6 +2,10 @@
 
 Every release of phonedriver, newest first. Binaries and checksums for each version are on [GitHub Releases](https://github.com/iamxtso/phonedriver/releases).
 
+## Unreleased
+
+- Request a local action receipt with `phonedriver mcp --evidence` or `evidence: true` on the daemon’s `act` method. Use the TypeScript SDK to read the action and fetch its finalized pictures without repeating the input. The default MCP tool list and responses have not changed.
+
 ## 0.3.0
 
 ### Breaking changes

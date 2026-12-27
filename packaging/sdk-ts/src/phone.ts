@@ -1,10 +1,11 @@
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { failure, type Binary, type Ran } from "./cli.js";
+import { ServerError } from "./errors.js";
 import { defaultBinary } from "./launcher.js";
 import { OPTION_WIRE, SPECS, Verbs } from "./generated.js";
 import { orders, plan, refuse, type Args } from "./plan.js";
-import { appsOf, BatchReply, devicesOf, Forked, Forks, logsOf, matching, Reading, Recording, Reply, Screenshot, screenshotOf, shellOf, snapshotOf, textOf } from "./results.js";
+import { appsOf, BatchReply, devicesOf, Evidence, evidenceOf, Forked, Forks, logsOf, matching, Reading, Recording, Reply, Screenshot, screenshotOf, shellOf, snapshotOf, textOf } from "./results.js";
 import type { Env } from "./socket.js";
 import { refusal, Session } from "./transport.js";
 import { bugCommand, bugReply, flag, pairs, replayCommand, replayReply, type Command } from "./workflows.js";
@@ -202,6 +203,27 @@ export class Phone extends Verbs {
     }
     texts.push(`Screenshot written to ${path}`);
     return new Screenshot(texts.join("\n"), data, png, Number(data?.width ?? 0), Number(data?.height ?? 0));
+  }
+
+  /**
+   * The durable receipt of one action, by the id its call answered with: what the action did and the state of its
+   * before/after captures. `waitMs` (0 to 30000, default 0) is how long to wait for captures still being written.
+   * A lookup is local: it takes no lease on the device and works from another session of the daemon.
+   */
+  async evidence(id: string, options: { waitMs?: number } = {}): Promise<Evidence> {
+    const waitMs = options.waitMs ?? 0;
+    if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 30_000) throw refuse("`waitMs` is an integer of 0 to 30000");
+    return evidenceOf(id, await this.send("evidence", { evidence_id: id, wait_ms: waitMs }));
+  }
+
+  /** The PNG bytes of one capture of an action's evidence: `index` names the picture, `side` the frame. Only a ready reference answers. */
+  async evidenceImage(id: string, index: number, side: "before" | "after"): Promise<Buffer> {
+    if (!Number.isInteger(index) || index < 0) throw refuse("`index` is a non-negative integer");
+    if (side !== "before" && side !== "after") throw refuse("`side` is `before` or `after`");
+    const data = await this.send("evidence_image", { evidence_id: id, index, side });
+    const bytes = typeof data?.data_b64 === "string" ? Buffer.from(data.data_b64, "base64") : undefined;
+    if (!bytes?.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) throw new ServerError("Invalid evidence PNG from the daemon");
+    return bytes;
   }
 
   /** End the session: its lease on the device goes with it. */

@@ -82,7 +82,7 @@ pub(super) async fn execute_verb(
         | Verb::Start(..)
         | Verb::Ios(..)
         | Verb::Live(..)
-        | Verb::Mcp
+        | Verb::Mcp(..)
         | Verb::Skill
         | Verb::Paths
         | Verb::Version => Ok(String::new()),

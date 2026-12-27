@@ -79,6 +79,9 @@ impl DeviceScreen for Pixels {
     fn frames_after(&self, seq: u64) -> Vec<FrameRef> {
         self.0.frames_after(seq)
     }
+    fn latest_frame(&self) -> Option<phonedriver_core::frame::CapturedFrame> {
+        self.0.latest_frame()
+    }
     async fn screenshot(&self, _q: Quality) -> Result<Image, Error> {
         Ok(Image {
             width: 360,

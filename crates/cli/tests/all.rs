@@ -22,6 +22,8 @@ mod e2e;
 mod e2e_ios;
 #[path = "env.rs"]
 mod env;
+#[path = "evidence.rs"]
+mod evidence;
 #[path = "expect.rs"]
 mod expect;
 #[path = "support/fakes.rs"]

@@ -104,6 +104,7 @@ fn spawn_after_refresh(
     before: Arc<phonedriver_core::motion::Picture>,
     after_seq: u64,
 ) {
+    pictures.begin_refresh(&dir, n as i64);
     tokio::spawn(async move {
         let deadline = Instant::now() + Duration::from_secs(2);
         let mut rx = device.frames();
@@ -113,7 +114,7 @@ fn spawn_after_refresh(
                 && !same_view(&before, &frame.thumb)
             {
                 pictures.replace_after(&session, &dir, n, &file, frame);
-                return;
+                break;
             }
             if Instant::now() >= deadline {
                 if let Some(frame) = device.latest_frame()
@@ -121,7 +122,7 @@ fn spawn_after_refresh(
                 {
                     pictures.replace_after(&session, &dir, n, &file, frame);
                 }
-                return;
+                break;
             }
             match rx.as_mut() {
                 Some(rx) => {
@@ -133,6 +134,7 @@ fn spawn_after_refresh(
                 None => tokio::time::sleep(Duration::from_millis(50)).await,
             }
         }
+        pictures.end_refresh(&dir, n as i64);
     });
 }
 

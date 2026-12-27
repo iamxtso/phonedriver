@@ -98,6 +98,7 @@ pub enum FakeSight {
 type OpenHook = Box<dyn Fn(&str) -> Option<String> + Send>;
 
 pub struct FakeDevice {
+    captured: Mutex<Option<crate::frame::CapturedFrame>>,
     info: DeviceInfo,
     back_via: Option<&'static str>,
     selects_to_erase: bool,
@@ -235,6 +236,7 @@ impl FakeDevice {
     /// `tree()` returns these in order, then keeps returning the last one.
     pub fn new(trees: Vec<RawTree>) -> FakeDevice {
         FakeDevice {
+            captured: Mutex::new(None),
             back_via: None,
             selects_to_erase: false,
             bars: Vec::new(),
@@ -902,6 +904,11 @@ impl FakeDevice {
         self.motion.clone()
     }
 
+    /// The frame `latest_frame` answers, for action pictures.
+    pub fn set_captured(&self, captured: crate::frame::CapturedFrame) {
+        *lock(&self.captured) = Some(captured);
+    }
+
     fn record(&self, call: Call) -> Result<()> {
         lock(&self.calls).push(call);
         Ok(())
@@ -1046,6 +1053,9 @@ impl DeviceScreen for FakeDevice {
     }
     fn frames(&self) -> Option<watch::Receiver<FrameRef>> {
         Some(self.frames.tx.subscribe())
+    }
+    fn latest_frame(&self) -> Option<crate::frame::CapturedFrame> {
+        lock(&self.captured).clone()
     }
     fn frames_after(&self, seq: u64) -> Vec<FrameRef> {
         let sent = lock(&self.frames.sent);

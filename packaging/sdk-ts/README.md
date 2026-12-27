@@ -58,6 +58,8 @@ A daemon of another version is shut down and replaced only when it reports no ot
 | `where`, `perf`, `storage`, `drain`, `routes`, `expect` | what the daemon measured or holds; `reply.data` is its object |
 | `screen({command, annotate, output, edgeThreshWeak, edgeThreshStrong, minArea, minRect, minRound, minNestedArea, distance, features, threshold, debug, screenshot, string})` | capture the screen PNG (optionally annotated) or resolve `#N` labels from an annotated screenshot |
 | `call(name, args)` | a verb by name with the server's argument names, or any method of the daemon |
+| `evidence(id, {waitMs})` | the recorded receipt of one action: `.action` (what it did) and `.pictures[]` (the state of its before/after captures: `ready`, `pending`, `unchanged`, `withheld` or `unavailable`). `waitMs` (0 to 30000, default 0) waits for captures still being written. A lookup is local: no lease, and it works from another session |
+| `evidenceImage(id, index, side)` | the PNG `Buffer` of one capture of that evidence; `side` is `"before"` or `"after"`. Only a `ready` reference answers |
 | `assertText(text, {timeoutMs})`, `assertNoText(text)`, `assertValue(target, expected, {timeoutMs})`, `assertScreen(landmark, {timeoutMs})` | hold the screen to a condition; one that does not hold throws `AssertFailed` |
 | `assertAudit()`, `assertNetClean()`, `assertNetSeen(request, {timeoutMs})` | no unnamed or faulty controls; no failed request; a request seen |
 | `assertPerf({jank, slowUi, worstMs, memMb, cpu, threads})`, `assertStorage({clean, maxAdded, noSecrets})` | frame, memory and storage budgets |
@@ -65,7 +67,20 @@ A daemon of another version is shut down and replaced only when it reports no ot
 
 `shell` does not hand back raw bytes. ANSI codes, carriage returns and trailing blank lines are removed, a line is cut at 300 characters, and `head` (40 by default) caps the lines of `stdout` and `stderr` together, standard output first, one of them spent on the `stderr:` mark between them. `omitted` counts the lines `head` left out; `head: 0` keeps every line.
 
-Calls that act also take `timeoutMs` and `noSettle`. Every result has `.text`, a short rendering for people and logs, and `.data`, the daemon's object. `AssertFailed` carries `data.kind`, `data.expected`, `data.actual` and `data.waited_ms`.
+Calls that act also take `timeoutMs` and `noSettle`. Every `Reply` has `.text`, a short rendering for people and logs, and `.data`, the daemon's object. `AssertFailed` carries `data.kind`, `data.expected`, `data.actual` and `data.waited_ms`.
+
+Pass `evidence: true` on a raw `act` call or start the MCP server with `phonedriver mcp --evidence`. A recorded action returns `data.evidence_id` (MCP: `structuredContent.evidence_id`). A failed call throws a `PhonedriverError`; its `data` can also carry the ID. Typed verbs such as `tap` do not request an ID. A missing ID does not mean the input failed.
+
+```ts
+const receipt = await phone.evidence(id, { waitMs: 3000 });
+const pair = receipt.pictures[0];
+if (pair?.state === "ready") {
+  const before = await phone.evidenceImage(id, 0, "before");
+  const after = await phone.evidenceImage(id, 0, "after");
+}
+```
+
+If a picture is still `pending`, query the same ID again. Do not repeat the input. A ready pair does not imply that the action succeeded. Check `receipt.action.ok` separately.
 
 `replay`, `bug`, `launch` with `path` or `vars`, and `screen` with `command: "resolve"` run the binary in the same session; a failure is typed by its exit code. Unless the phone was given `callTimeoutMs`, `replay` and `bug` may take an hour; each takes a `callTimeoutMs` of its own too. A command past its time, or one in flight when `close()` runs, is stopped with every process it started. `replay` with `as` names its devices itself, so the phone's device is not passed.
 

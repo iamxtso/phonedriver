@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { ServerError } from "./errors.js";
 
 export interface Bounds {
   x: number;
@@ -244,6 +245,46 @@ export class Recording extends Reply {
   }
 }
 
+/** One captured frame of an action: its hash and its PNG pixel size. */
+export interface ImageRef {
+  sha256: string;
+  width: number;
+  height: number;
+}
+
+/** What the before/after captures of one action hold: both frames ready, or why they are not. */
+export type PictureEvidence =
+  | { state: "ready"; before: ImageRef; after: ImageRef }
+  | { state: "pending" }
+  | { state: "unchanged" }
+  | { state: "withheld" }
+  | { state: "unavailable"; reason: string };
+
+/** What the daemon recorded about the action an evidence id names. */
+export interface ActionEvidence {
+  kind: string;
+  ok: boolean;
+  changed?: boolean;
+  settled?: boolean;
+  at?: { x: number; y: number };
+  path?: Array<{ x: number; y: number }>;
+}
+
+/** The action and its captures, which may still be pending when the action has finished. */
+export class Evidence extends Reply {
+  constructor(
+    data: unknown,
+    readonly id: string,
+    readonly session: string,
+    readonly device: string | null,
+    readonly action: ActionEvidence,
+    readonly pictures: PictureEvidence[],
+  ) {
+    const states = pictures.map(p => p.state).join(", ");
+    super([action.kind, action.ok ? "ok" : "not ok", states].filter(Boolean).join(" · "), data);
+  }
+}
+
 /** An assertion step of a replay, held or not. */
 export interface Assertion {
   step: number;
@@ -413,6 +454,38 @@ export function logsOf(data: Json): Logs {
 export function shellOf(data: Json): ShellReply {
   const text = [data.output, `exit ${data.exit}${data.timed_out ? " (timed out)" : ""}`].filter(Boolean).join("\n");
   return new ShellReply(text, data, data.exit, data.stdout ?? "", data.stderr ?? "", data.timed_out, data.ms, data.omitted);
+}
+
+function validImage(ref: Json): boolean {
+  return typeof ref?.sha256 === "string" && /^[0-9a-f]{64}$/.test(ref.sha256)
+    && Number.isInteger(ref.width) && ref.width > 0 && Number.isInteger(ref.height) && ref.height > 0;
+}
+
+function validPicture(p: Json): boolean {
+  switch (p?.state) {
+    case "ready": return validImage(p.before) && validImage(p.after);
+    case "pending":
+    case "unchanged":
+    case "withheld": return true;
+    case "unavailable": return typeof p.reason === "string";
+    default: return false;
+  }
+}
+
+const point = (p: Json) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+
+export function evidenceOf(id: string, data: Json): Evidence {
+  const a = data?.action;
+  if (data?.id !== id || typeof data.session !== "string" || !(data.device === null || typeof data.device === "string")
+    || typeof a?.kind !== "string" || typeof a.ok !== "boolean"
+    || (a.changed !== undefined && typeof a.changed !== "boolean")
+    || (a.settled !== undefined && typeof a.settled !== "boolean")
+    || (a.at !== undefined && !point(a.at))
+    || (a.path !== undefined && !(Array.isArray(a.path) && a.path.every(point)))
+    || !Array.isArray(data.pictures) || !data.pictures.every(validPicture)) {
+    throw new ServerError("Invalid action evidence from the daemon");
+  }
+  return new Evidence(data, id, data.session, data.device, a, data.pictures);
 }
 
 export function screenshotOf(data: Json, text?: string): Screenshot {

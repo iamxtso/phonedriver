@@ -561,6 +561,14 @@ pub(crate) struct StartVerb {
 
 #[derive(Args, Clone)]
 #[group(skip)]
+pub(crate) struct McpVerb {
+    /// Ask the daemon for a durable evidence receipt for each `act`, returned as `structuredContent`.
+    #[arg(long)]
+    pub(crate) evidence: bool,
+}
+
+#[derive(Args, Clone)]
+#[group(skip)]
 pub(crate) struct LiveVerb {
     /// The port to listen on at 127.0.0.1. By default, the system picks a port.
     #[arg(long, default_value_t = 0)]

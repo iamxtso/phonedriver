@@ -674,6 +674,7 @@ struct ToolCtx {
     session: String,
     default_device: Option<String>,
     cancel: watch::Receiver<bool>,
+    evidence: bool,
 }
 
 impl ToolCtx {
@@ -692,14 +693,12 @@ impl ToolCtx {
         Ok(device)
     }
 
-    async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    async fn call_result(&mut self, method: &str, params: Value) -> Result<Value, Failure> {
         if self.client.is_none() {
             if *self.cancel.borrow() {
-                return Err("The tool call was cancelled.".into());
+                return Err(Failure::Local("The tool call was cancelled.".into()));
             }
-            let client = Client::connect_as(self.session.clone(), "mcp")
-                .await
-                .map_err(|e| failure_text(&e))?;
+            let client = Client::connect_as(self.session.clone(), "mcp").await?;
             self.client = Some(client);
         }
         let result = self
@@ -714,9 +713,15 @@ impl ToolCtx {
                 if e.daemon_gone() {
                     self.client = None;
                 }
-                Err(failure_text(&e))
+                Err(e)
             }
         }
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.call_result(method, params)
+            .await
+            .map_err(|e| failure_text(&e))
     }
 
     async fn call_daemon(
@@ -842,9 +847,48 @@ impl ToolCtx {
         let (action, kind) = parse_action(action)?;
         let wire = serde_json::to_value(&action)
             .map_err(|e| format!("Could not encode the action: {e}."))?;
-        let reply = self
-            .call_daemon("act", json!({ "action": wire }), device.as_deref())
-            .await?;
+        let mut params = json!({ "action": wire });
+        if self.evidence {
+            params["evidence"] = json!(true);
+        }
+        if let Some(device) = &device {
+            params["device"] = json!(device);
+        }
+        display_param(&mut params);
+        let (reply, evidence_id) = match self.call_result("act", params).await {
+            Ok(reply) => {
+                let id = reply
+                    .get("evidence_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                (reply, id)
+            }
+            Err(e) => {
+                let id = match &e {
+                    Failure::Rpc(r) => r
+                        .data
+                        .get("evidence_id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    _ => None,
+                };
+                if let Some(id) = id {
+                    let mut outcome = ToolOutcome {
+                        reply: error_reply(failure_text(&e)),
+                        annotated: None,
+                    };
+                    outcome.reply["structuredContent"] = json!({"evidence_id": id});
+                    return Ok(outcome);
+                }
+                return Err(failure_text(&e));
+            }
+        };
+        let done = |mut outcome: ToolOutcome| -> ToolOutcome {
+            if let Some(id) = &evidence_id {
+                outcome.reply["structuredContent"] = json!({"evidence_id": id});
+            }
+            outcome
+        };
         let ok = reply.get("ok").and_then(Value::as_bool) != Some(false);
         if ok && matches!(kind, "type" | "set") {
             match self
@@ -859,7 +903,7 @@ impl ToolCtx {
                         .filter(|t| !t.is_empty())
                         .unwrap_or("no change");
                     lines.push(text.to_string());
-                    return Ok(ToolOutcome::text(lines.join("\n")));
+                    return Ok(done(ToolOutcome::text(lines.join("\n"))));
                 }
                 Err(e) => {
                     let mut lines = action_head_lines(&reply);
@@ -868,7 +912,7 @@ impl ToolCtx {
                     if lines.is_empty() {
                         lines.push("done".into());
                     }
-                    return Ok(ToolOutcome::text(lines.join("\n")));
+                    return Ok(done(ToolOutcome::text(lines.join("\n"))));
                 }
             }
         }
@@ -894,10 +938,10 @@ impl ToolCtx {
                 } else {
                     lines.join("\n")
                 };
-                return Ok(ToolOutcome {
+                return Ok(done(ToolOutcome {
                     reply: image_text_reply(text, png),
                     annotated: None,
-                });
+                }));
             }
             if !lines.iter().any(|l| l == commands::EMPTY_SCREEN) {
                 lines.push(commands::EMPTY_SCREEN.to_string());
@@ -906,7 +950,7 @@ impl ToolCtx {
         if lines.is_empty() {
             lines.push("done".into());
         }
-        Ok(ToolOutcome::text(lines.join("\n")))
+        Ok(done(ToolOutcome::text(lines.join("\n"))))
     }
 
     async fn devices(&mut self, args: &Value) -> Result<ToolOutcome, String> {
@@ -1044,6 +1088,7 @@ struct Pending {
 
 struct Server {
     device: Option<String>,
+    evidence: bool,
     session: String,
     client: Option<Client>,
     last_annotated: Option<PathBuf>,
@@ -1052,9 +1097,10 @@ struct Server {
 }
 
 impl Server {
-    fn new(device: Option<String>) -> Self {
+    fn new(device: Option<String>, evidence: bool) -> Self {
         Server {
             device,
+            evidence,
             session: format!("mcp-{}", std::process::id()),
             client: None,
             last_annotated: None,
@@ -1072,6 +1118,7 @@ impl Server {
         let client = self.client.take();
         let session = self.session.clone();
         let default_device = self.device.clone();
+        let evidence = self.evidence;
         let last_annotated = self.last_annotated.clone();
         let (cancel_tx, cancel_rx) = watch::channel(false);
         self.active = Some(Active {
@@ -1085,6 +1132,7 @@ impl Server {
                 session,
                 default_device,
                 cancel: cancel_rx.clone(),
+                evidence,
             };
             let (doing_tx, _doing_rx) = watch::channel(String::new());
             let cancel_scope = cancel_rx.clone();
@@ -1131,7 +1179,7 @@ async fn write_json(stdout: &mut tokio::io::Stdout, value: &Value) -> Result<(),
     Ok(())
 }
 
-async fn serve(device: Option<String>) -> Result<(), String> {
+async fn serve(device: Option<String>, evidence: bool) -> Result<(), String> {
     let (in_tx, mut in_rx) = mpsc::unbounded_channel::<Option<String>>();
     tokio::spawn(async move {
         let mut lines = BufReader::new(tokio::io::stdin()).lines();
@@ -1150,7 +1198,7 @@ async fn serve(device: Option<String>) -> Result<(), String> {
         }
     });
     let (done_tx, mut done_rx) = mpsc::unbounded_channel::<Completion>();
-    let mut server = Server::new(device);
+    let mut server = Server::new(device, evidence);
     let mut stdout = tokio::io::stdout();
     loop {
         tokio::select! {
@@ -1271,7 +1319,7 @@ async fn serve(device: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(device: Option<String>) -> ExitCode {
+pub fn run(device: Option<String>, evidence: bool) -> ExitCode {
     let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1279,7 +1327,7 @@ pub fn run(device: Option<String>) -> ExitCode {
         eprintln!("error: cannot start the async runtime");
         return ExitCode::from(1);
     };
-    match rt.block_on(serve(device)) {
+    match rt.block_on(serve(device, evidence)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: cannot run the MCP server: {e}");
