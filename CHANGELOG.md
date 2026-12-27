@@ -2,6 +2,10 @@
 
 Every release of phonedriver, newest first. Binaries and checksums for each version are on [GitHub Releases](https://github.com/iamxtso/phonedriver/releases).
 
+## Unreleased
+
+- **`pd` is a second binary name for the same CLI (D1808).** Build both with `cargo build --locked -p phonedriver --bins`; `pd mcp --evidence` starts the same MCP server as `phonedriver mcp --evidence`. Release archives include both binaries.
+
 ## 0.3.1
 
 - **Action receipts.** Request a local action receipt with `phonedriver mcp --evidence` or `evidence: true` on the daemon’s `act` method. Use the TypeScript SDK to read the action and fetch its finalized pictures without repeating the input. The default MCP tool list and responses have not changed.

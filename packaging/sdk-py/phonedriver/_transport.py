@@ -14,7 +14,7 @@ from ._generated import ERROR_CLASSES, ERROR_CODES, VersionMismatch
 from ._plan import check_same_plan, refuse
 from ._socket import Stream, socket_path
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 
 _START_TIMEOUT = 30.0
 _READY_WAIT = 3.0

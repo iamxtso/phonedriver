@@ -39,7 +39,7 @@ npx -y phonedriver start
 ```
 
 ```console
-phonedriver 0.3.1
+phonedriver 0.3.2
   ✓ Xcode 27.0
   · no phone connected, starting iPhone 17 (Simulator)… 22 s
   ✓ Claude Code knows phonedriver; restart it (added, for every project)
