@@ -380,3 +380,33 @@ async fn evidence_without_a_frame_has_no_pictures_and_no_pending_state() {
         .expect_err("there is no picture");
     assert_eq!(err.code, phonedriver::daemon::rpc::INVALID_PARAMS);
 }
+
+#[test]
+fn sealing_evidence_waits_for_a_concurrent_writer_instead_of_failing_on_the_lock() {
+    let home = tempfile::tempdir().unwrap();
+    phonedriver_core::store::open(home.path()).unwrap();
+    let writer = phonedriver_core::store::open(home.path()).unwrap();
+    writer
+        .execute(
+            "INSERT INTO events(t_ms, method, params, ok, summary, ms, extra) VALUES (1, 'act', '{}', 1, '', 0, ?1)",
+            [r#"{"evidence":{"picture_session":"ps","n":1,"state":"pending"}}"#],
+        )
+        .unwrap();
+    let row: i64 = writer
+        .query_row("SELECT id FROM events LIMIT 1", [], |r| r.get(0))
+        .unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    writer
+        .execute("UPDATE events SET summary = 'held'", [])
+        .unwrap();
+    let path = home.path().to_path_buf();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        writer.execute_batch("COMMIT").unwrap();
+    });
+    let result = phonedriver_core::store::finish_evidence(&path, "ps", 1, "sealed");
+    release.join().unwrap();
+    result.unwrap();
+    let event = phonedriver_core::store::event_by_id(&path, row).unwrap();
+    assert_eq!(event.extra.unwrap()["evidence"]["state"], "sealed");
+}

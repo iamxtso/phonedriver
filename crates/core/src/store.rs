@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use rusqlite;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -447,7 +447,11 @@ fn write<T>(
     f: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
 ) -> Result<T, String> {
     let mut conn = open(home)?;
-    let tx = conn.transaction().map_err(|e| db_error(home, e))?;
+    // Immediate: SQLite retries a busy write lock until busy_timeout, but fails a
+    // deferred read-then-write upgrade in WAL at once when a writer has committed since.
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| db_error(home, e))?;
     let out = f(&tx).map_err(|e| db_error(home, e))?;
     tx.commit().map_err(|e| db_error(home, e))?;
     home::secure_db_files(home);
@@ -962,7 +966,9 @@ pub fn prune_pictures(home: &(impl Home + ?Sized)) -> Result<u64, String> {
     let mut removed: Vec<(String, u64)> = Vec::new();
     {
         let mut conn = open(home)?;
-        let tx = conn.transaction().map_err(|e| db_error(home, e))?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| db_error(home, e))?;
         let total: i64 = tx
             .query_row(
                 "SELECT COALESCE(SUM(size), 0) FROM blobs WHERE kind = 'picture'",
@@ -1037,7 +1043,9 @@ pub fn prune(home: &(impl Home + ?Sized)) -> Result<PruneReport, String> {
 
     {
         let mut conn = open(home)?;
-        let tx = conn.transaction().map_err(|e| db_error(home, e))?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| db_error(home, e))?;
         report.actions_deleted = tx
             .execute("DELETE FROM actions WHERE t_ms < ?1", params![trace_cutoff])
             .map_err(|e| db_error(home, e))? as u64;

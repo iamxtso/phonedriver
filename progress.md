@@ -18217,3 +18217,10 @@ Checks run:
 - Kept upstream's deleted-file decisions for `guard_property.rs`, `scope.rs`, `bench/speed/*`, `.claude/skills/*`, `action/emulator.sh` and `packaging/plugin/*`; removed the newly added replay-ios workflow.
 - Fixed compile adaptations: `Counted::click` counts through `sent()` without the removed gate, `Counted::aim` forwards, `AndroidDevice::click` sends the named click without the removed aim field, and `under_a_banner` no longer names `AIM_CHANGED`.
 - Checks: `cargo fmt --all --check` passed; `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` passed; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked --workspace` passed (all test binaries and doc tests, 0 failed; ignored device tests unchanged); `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` passed; TypeScript SDK 242 passed; Python SDK 150 passed; `./target/debug/phonedriver --version` and `./target/debug/pd --version` both print `phonedriver 0.3.2`.
+
+## 2026-12-30 · Evidence seal lock failure
+
+- `finish_evidence` left 17 action evidence marks in `pending` because its SQLite read-then-write transaction ran as `DEFERRED`; a concurrent journal writer committing between the SELECT and UPDATE made SQLite return `database is locked` without honoring `busy_timeout`. Readers then report `unavailable` / `interrupted`.
+- Switched `write()` and the `prune_pictures` / `prune` transactions to `TransactionBehavior::Immediate` so the write lock is acquired before the read.
+- Added `evidence::sealing_evidence_waits_for_a_concurrent_writer_instead_of_failing_on_the_lock`. Before the change it failed with `store.db: database is locked`; after it passes.
+- Checks: `cargo fmt --all --check` exit 0; `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` finished; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver --test all` → 179 passed, 7 ignored; `cargo test --locked -p phonedriver-core` → 2 passed.
