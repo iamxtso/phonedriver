@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use tokio::sync::mpsc;
 
 use super::{
-    AppId, Button, ClipboardOp, DeviceCore, FieldWindow, Gesture, Key, Result, TextInput, Touch,
+    AppId, Button, Click, ClipboardOp, DeviceCore, FieldWindow, Gesture, Key, Result, TextInput,
+    Touch,
 };
 use crate::element::Element;
 use crate::error::{Error, Op};
@@ -60,6 +61,21 @@ pub trait DeviceInput: DeviceCore {
             reason: "this device cannot perform the platform's own long click on a node",
         })
     }
+    /// Presses `target`, a node of `app`'s screen, with the platform's own click, which goes to that node whatever is
+    /// drawn over its point (decision D1830). `false` when the node was no longer as it was read, or the device has no
+    /// such click: nothing was sent then. The caller keeps the guards above this, and the platform is asked once.
+    async fn click(&self, _app: &AppId, _target: &RawNode) -> Result<bool> {
+        Ok(false)
+    }
+    /// The views the platform said took a click since this was last asked, oldest first. A device that is not told
+    /// says none, which proves nothing about a tap.
+    fn take_clicks(&self) -> Vec<Click> {
+        Vec::new()
+    }
+    /// Tells the device which windows, by id, the next touch was checked against. A device that can list its own
+    /// windows just before it touches sends nothing and refuses with `AIM_CHANGED` when a window outside them (not the
+    /// keyboard, a bar or an overlay of the accessibility service) has appeared since. `None` forgets it.
+    fn aim(&self, _windows: Option<Vec<i32>>) {}
     /// Names the app the next `text` or Enter key is meant for, and the window of the field when it is aimed at one.
     /// A device that can ask which app and window would get the keys right before it sends them sends nothing, and
     /// refuses with `KEYS_ELSEWHERE` for another app and with `KEYS_IN_WINDOW` for a window that was beside the

@@ -5,6 +5,8 @@ Every release of phonedriver, newest first. Binaries and checksums for each vers
 ## Unreleased
 
 - **`pd` is a second binary name for the same CLI (D1808).** Build both with `cargo build --locked -p phonedriver --bins`; `pd mcp --evidence` starts the same MCP server as `phonedriver mcp --evidence`. Release archives include both binaries.
+- **A tap on a named Android web button or link goes directly to the control** (D1830). A floating card hidden from screen readers can no longer intercept it; if Android refuses the direct click, phonedriver stops without falling back to the old coordinates.
+- **A tap taken by another app fails and names it** (D1830). Android click reports are checked by window and node after settling, and a banner that took the tap is reported instead of shown as success.
 
 ## 0.3.1
 
@@ -29,6 +31,12 @@ Every release of phonedriver, newest first. Binaries and checksums for each vers
 
 ### Speed
 
+- **A tap that reports what changed takes about half as long as in 0.2.1**: 588 to 302 ms on Android 14 in a Linux container, the mean of two machines' medians ([data](https://github.com/hridaya423/phonedriver/blob/main/docs/bench/speed.md#the-run-of-2026-12-26-025-against-021)). Reading Settings went from 25 to 14 ms. A tap alone, a screenshot, a cold start and typing 100 letters did not clearly change.
+- **Scrolling to a far row of a numbered list is one jump on Android** (D1424, D1700): `Row 150` of 1,000 went from 8.1 to 0.64 s on an Honor X8, `Row 999` from 37.3 to 1.1 s on Android 14.
+- **Long web pages are read up to ten times sooner on Android** (D1535): a list of 616 nodes went from 404 to 41 ms.
+- **No waiting for what will not come** on Android (D1505, D1506, D1525, D1510): a keyboard that was just closed, text off the screen, and the end of a list right after a launch. A calendar search went from 12.6 to 9.6 s.
+- **Opening Settings no longer stalls behind the window that closed** on Android 13 and later (#119).
+- **Setting a form to the values it already has sends nothing to its dropdowns** on Android (#116).
 - **Android replies come as soon as the screen's content is there** (D1356), where they waited for a quarter of a second without a moving pixel. On an API 37 emulator a tap that changes the page in place went from 353 to 184 ms, and back from 831 to 439 ms. A new screen or a launch gains less, since most of that time is the app's own.
 - **Faster on real Android phones** (D1360 to D1365). On an Honor X8 with Android 13, against 0.2.1, medians over three rounds: back 824 to 323 ms, a tap that changes the page in place 617 to 360, a scroll 1,135 to 599, a warm launch 970 to 532, a tap that opens a new screen 1,144 to 834. The agent on the phone reads a tree's branches at once, reads a new window before Android lists it, and reads a quiet screen ahead of the next request; a page that is sliding in is answered for where it will rest; the crash log is followed instead of read after every action.
 - **An Android session starts sooner** (D1366): the first launch on an Honor X8 went from 1,696 to 1,350 ms and a launch of an app already running from 543 to 454 (medians, 3 and 6 each), against the build before this change.

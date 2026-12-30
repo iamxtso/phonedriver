@@ -7833,7 +7833,7 @@ Not reproduced; what sent it home is not established, and no code changed for it
 
 ## 2026-12-02 v5/ci2: whole runs on the merged tree (c7eb905c plus this file)
 
-- **Mac mini**, in the build lock, `cargo test --locked --no-fail-fast -p phonedriver -p phonedriver-core -p phonedriver-android -p phonedriver-video -p phonedriver-ios`: 2748 passed, 0 failed, 148 ignored; clippy `--workspace --all-targets -- -D warnings` clean.
+- **Mac mini**, in the build lock, `cargo test --locked --no-fail-fast -p phonedriver -p phonedriver-core -p phonedriver-android -p phonedriver-video -p phonedriver-ios`: 2748 passed, 0 failed, 135 ignored; clippy `--workspace --all-targets -- -D warnings` clean.
 - **win-pc**, the same without `-p phonedriver-ios`: 2386 passed, 0 failed, 100 ignored; clippy clean; `cargo fmt --all --check` clean.
 - **One test needed a hand on win-pc**: `dx::within_is_one_name_and_in_still_works` hung from 13:56 to 14:34, its `scroll down --in @e1 --device nope` waiting on a daemon with two connections to the shared adb server open. It passed once that daemon (mine) was stopped, and alone three times later in seconds. `emulator-5566` was dropping its connection around then. The likely reading, not proven: naming an unknown device lists every attached Android device with no limit, so one stuck emulator holds the call. Not changed here.
 - **iPad Simulator again on the merged build** (v0.2.0's D574 and D575 touched the same file): baseline right after a launch 20 of 20, saved restart and `pixels` 10 of 10.
@@ -7964,7 +7964,7 @@ Not counted, and why: four sittings on emulator-5570 straight after I restarted 
 
 On emulator-5570 `android.hardware.bluetooth-service.default` held 90 % of a CPU. I restarted that guest at about 16:52 UTC under my lock (first try did not boot in 320 s, the second took 192 s).
 
-**Whole runs on the final tree** (7aed677b: v0.2.0 at 418f25c1 merged). Mac mini `-p phonedriver -p phonedriver-core -p phonedriver-android -p phonedriver-video -p phonedriver-ios` after `cargo clean -p` of the five crates: 2,802 passed, 0 failed, 148 ignored; clippy `--workspace --all-targets -D warnings` clean; `cargo fmt --all --check` clean. win-pc without `-p phonedriver-ios`: 2,430 passed, 0 failed, 100 ignored; clippy clean. `breaks.py B1-replies-are-not-masked` on win-pc made three `secret_property` tests fail, and `daemon/mod.rs` had the same sha256 (d12e3a097d37c3ec) before and after, on a CRLF-capable machine.
+**Whole runs on the final tree** (7aed677b: v0.2.0 at 418f25c1 merged). Mac mini `-p phonedriver -p phonedriver-core -p phonedriver-android -p phonedriver-video -p phonedriver-ios` after `cargo clean -p` of the five crates: 2,802 passed, 0 failed, 135 ignored; clippy `--workspace --all-targets -D warnings` clean; `cargo fmt --all --check` clean. win-pc without `-p phonedriver-ios`: 2,430 passed, 0 failed, 100 ignored; clippy clean. `breaks.py B1-replies-are-not-masked` on win-pc made three `secret_property` tests fail, and `daemon/mod.rs` had the same sha256 (d12e3a097d37c3ec) before and after, on a CRLF-capable machine.
 
 **iOS Simulator gate again** (`diff-builds` changed this round), same tree, `testbed.py diff-builds`: old-old no difference (54 s), new-new no difference (44 s), old-new 5 differences (45 s) with `step 3 tap "Load total": last drew 43 → 215 ms after the action (median of 3)`.
 - 2026-12-02: sight3 merged (D605, D607 to D614, D660 to D662). A crash is named in the tap's own reply on a Simulator; `diff-builds` compares two builds on Android and iOS (label, pixels, contrast, and on Android the UI-thread stall from gfxinfo framestats: the planted 150 ms caught 5 of 5, 0 false slowdowns in 10 identical-build sittings); a force-quit is not a crash (`why` 0.2 s, was 36.9 s). Whole suite on the merged tree: win-pc 379, 1369, 177, 17, 421, 7, 29, 33 passed, mini 385, 1392, 332, 6 passed, 0 failed, clippy clean on both, SDK tools 4, TS 48, Python 49.
@@ -18141,3 +18141,79 @@ Release workflow 52069252707 on tag `v0.3.0` finished success: all five platform
 - Failure pinned first: `cargo run --locked -p phonedriver --bin pd -- --version` before the edit → `error: no bin target named 'pd' in 'phonedriver' package`.
 - Evidence: `RUSTFLAGS="-L /opt/homebrew/lib" CARGO_INCREMENTAL=0 cargo build --locked -p phonedriver --bins` → `Finished` (the QTKit arm64 linker warning is the known Xcode SDK issue recorded in the 0.3.1 entry); `cargo fmt --all -- --check` → clean; `./target/debug/pd --version` → `phonedriver 0.3.1`; `./target/debug/phonedriver --version` → `phonedriver 0.3.1`; `./target/debug/pd mcp --help` → `Usage: pd mcp [OPTIONS]` with the `--evidence` option; `cargo run --locked -p phonedriver --bin pd -- --version` → `phonedriver 0.3.1`; `cargo run --locked -p phonedriver -- --version` → `phonedriver 0.3.1` (default-run intact).
 - Standalone check: copied only `target/debug/pd` to an empty directory, set `PATH` to that directory, and sent `initialize` and `tools/list` to `pd mcp --evidence` over stdio. The server identity (`phonedriver` 0.3.1) and all four tool definitions (`snapshot`, `screen`, `act`, `devices`) matched `target/debug/phonedriver mcp --evidence` exactly.
+## Release 0.2.5 (2026-12-26)
+
+Every version string moved from 0.2.1 to 0.2.5, except the site's, which says what npm serves and follows the npm publish. `CHANGELOG.md` gained the changes merged on 25 and 26 December. The two problems it listed as known at first are fixed, see D1830 below.
+
+Speed against 0.2.1 is in `docs/bench/speed.md`, raw samples in `docs/bench/data/speed-2026-12-26`. The Honor X8 and the iOS Simulator were not timed on this build.
+
+### D1830, the two false successes
+
+Android 14, release build. `Alarm`, `Add alarm`, `Time`, `OK`, `Repeat = weekdays`, `Label` was checked in Clock's database after every run. Before: 6 of 6 alarms due in 20 minutes were wrong and reported ok. After: 29 of 29 finished jobs were right and reported ok (8 with `OK` and 13 without it due soon, 8 three hours ahead). One earlier batch hit the runner's time limit and gave no result.
+
+The first fix passed 10 of 10 runs on each of ten Chromium WebView fixtures. The page logged the click on a button under a card in either document order, above a card, inside a card, under a label, far down the page, in plain view, at an edge and under a moving card. The payment case held for approval without a click. A separate fixture hid its banner with `aria-hidden` and still caught the tap.
+
+An ordinary visible tap took as long as before: medians of five were 1402, 1396 and 1409 ms on the build before, 1448, 1387 and 1381 ms on this one, alternating.
+
+Linux: `cargo clippy --all-targets -- -D warnings` was clean and every test suite passed. `guard_property::` and `secret_property::` passed. Guard breaks B1 and B11 and secrets break B1 failed them as they should. Break B1 of the guard had stopped matching its line and was repaired.
+
+On resuming the release, checked the saved source and Android jar against the Linux build box with SHA-256. The repaired B1 mutation caused three guard failures. With the original code restored, `cargo test --locked -p phonedriver --test all -- guard_property:: guard::two_guarded_taps secret_property::` passed all 11 tests. Rechecked the Clock database records from the archived run. The earlier build returned ok with the alarm disabled. The last three jobs without OK all saved the requested time, weekdays, enabled flag and label.
+
+`webrun.py land12 hiddenax,cover,visible,pay 1` reproduced a false success on the hidden banner. The page logged `covered` for Newsletter. The other three cases passed. Changed named web taps to use the control even when Android reports no overlap. A refused direct click on a web control now stops the tap. Click reports match node IDs within their window.
+
+On the final Android 14 build, `webrun.py land13 hiddenax,cover,visible,pay 1` passed all four cases and the three rounds of eleven fixtures passed all 33. The page logged the correct button in all four hidden-banner trials and no click in all four payment trials, which asked for approval. The direct click does not apply to coordinate taps, text fields, menus or elements without a click action.
+
+Nine distinct Clock jobs passed on the same binary. Ran `alarm.sh land13` with OK at 20 and 180 minutes and without OK at 20 minutes. Checked the raw database rows immediately and after three seconds against each requested time, weekday mask 31, enabled flag 1 and label Run. The second archive included one duplicate from the first run, excluded from the count. The runner restored the original database.
+
+`cargo test --locked --workspace` on Linux passed 491 tests with 34 ignored. `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` and `git diff --check` passed. The npm launcher passed four tests and `mcp-publisher validate` accepted server.json. Release pending the updated checks on #145, merge, v0.2.5 tag and installation check. npm still serves 0.2.1.
+
+## 2026-12-29 · Release build time and size ([#161](https://github.com/hridaya423/phonedriver/pull/161))
+
+D1386 now uses ThinLTO and four codegen units for distribution builds. Video and image codecs retain speed optimisations. On four Linux CPUs and Rust 1.100.0, two clean `cargo build --locked --profile dist -p phonedriver` builds at dd5f09512 took 355.15s with the old profile and 143.40s with the new one. Changing every crate to size optimisation made full-frame PNG encoding take 71.37ms instead of 21.54ms, so the final profile keeps those exceptions.
+
+With #150 and #152 applied, the same comparison took 350.74s and 139.05s. The executable grew from 30,062,768 to 31,228,432 bytes, gzip fell from 13,522,161 to 12,778,147 bytes and peak compiler RSS rose from 3,256,748 to 4,298,836 KiB. `node packaging/sdk/generate.mjs --check --bin target/dist/phonedriver` passed for both. `cargo test --locked -p phonedriver-video --profile dist` passed 6 unit and 10 integration tests. A thousand local MCP tool pairs took 156ms and 173ms of CPU. Native archive builds and real-device latency still need checking before release.
+
+The [hosted Mac check](https://github.com/hridaya423/phonedriver/actions/runs/52602366861/job/162771453027) passed. The compile step took 408s. Full LTO took a median 572s over 75 successful size checks in the previous 30 days. This binary was 30,462,192 bytes (12,491,915 gzipped), against 24,636,144 bytes (12,135,433 gzipped) in the [unchanged-profile check](https://github.com/hridaya423/phonedriver/actions/runs/52605961807/job/162784043892). The 36,000,000-byte limit is unchanged.
+
+### Dec 29 · Windows builds on a busy disk
+
+A junction in a previous Windows run put files on the hard drive instead of the SSD. Added a PowerShell example that checks the actual volume and keeps a private Cargo target. On the same checkout with Rust 1.100.0 and four workers, `cargo check --offline --locked --lib -p phonedriver-core --target-dir $target` took 26.69s, 30.74s, 55.82s and 8.48s on fresh SSD, HDD, HDD and SSD targets. Each built or checked 20 crates. The disk was busy during the comparison. With the example as printed and Cargo offline, the first check took 9.81s and the second 0.22s. `Get-Volume -FilePath $target` confirmed the SSD and `cargo clean --target-dir $target` removed 92.4 MiB.
+
+### Dec 29 · CI and compute measurements
+
+- #146 and #167. On Linux, `cargo nextest run --locked --workspace --profile ci` passed 491 tests. The CLI it built returned the same 8,791-byte tool list as a separate build. `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` rejected a stale binding and passed after restoration. The SDK job passed 78 harness checks, 4 action tests, 269 TypeScript tests and 168 Python tests. Moving the generator to Linux and running the independent suites together took the SDK job from a 198s median to 54s and then 37s on hosted runners.
+- #147. Compared the Markdown and JSON from `python3 bench/speed/stats.py` before and after reusing the confidence intervals. Both outputs matched on all five datasets. One report took 2.17 CPU seconds against 3.95s.
+- #148, #159, #160 and #162. The APK key changed with either the testbed tree or the runner image. The CI-only emulator uses a smaller AOSP image and 720×1600 pixels, and OCR installation overlaps compilation. `shellcheck action/emulator.sh` and `actionlint` passed. The [hosted job](https://github.com/hridaya423/phonedriver/actions/runs/52603854055/job/162776429043) took 153s. The two replays verified text and three screens and reported the deliberate miss. The list showed 12 rows instead of 15.
+- #149, #154, #158, #163 and #166. The replay builds apply the workspace overrides, and iOS can leave out Android. `cargo tree --edges normal,build` confirmed the iOS-only dependency graph. The cached Simulator swap worked on the hosted Mac and the [retry](https://github.com/hridaya423/phonedriver/actions/runs/52599048571/job/162775303503) passed five steps. The ten-minute cap would have stopped two stalled boots and none of 193 successful cached boots. Checked both workflows with `actionlint` and 566 paths per platform. The split iOS job keeps the timeout and saves XCTest products only on main.
+- #150, #153 and #169. Under `ulimit -n 256` the five guard tests passed. Deliberately breaking the approval, retry and secret protections made the properties fail. Restored each rule. With `PROPTEST_RNG_SEED=1` the exposed-secret test used 34 threads instead of 546. The 28-worker nextest profile ran all 491 selected Linux tests. Median peak proportional memory on four cores fell from 757 to 612 MiB. One hosted Mac test phase took 20.92s against 17.76s with 48 workers.
+- #151 and #152. All 16 video tests passed. Eight recorded screens gave identical crop coordinates, dimensions and bytes after the single-decode change. PNGs matched in all 32 comparisons across four scales. Four full-screen detail crops took 19.80ms instead of 53.08ms.
+- #156. In a fresh target, `cargo test --locked -p phonedriver --test all --no-run` took 168s and the one-off configuration took 94s. Both builds passed all five secret properties.
+- #157, #164 and #168. `actionlint` passed. The CI path filters matched all 1,467 checked files and boundary cases, including a guide change mixed with source code. Checked cancellation groups for 15 event and ref combinations. A new main run can cancel its predecessor. Manual replay and release tags keep separate groups.
+- #165. After a clean build, `cargo build --release --locked -p phonedriver` took 0.11s on Linux against 90.23s when the benchmark rebuilt the Android jar. On Windows, installing the first NDK left the cached jar with no native readers. Passing the discovered directory as `ANDROID_NDK_HOME` rebuilt all four libraries. The next build stayed fresh and took 0.03s.
+- #161. On Windows with Rust 1.100.0 and four workers, `cargo build --locked --profile dist -p phonedriver` took 1,069s and 516s in two clean targets. The executable shrank from 38.72 to 36.10 MB. Both versions passed the SDK generator check and had identical help output. Disk traffic varied between runs.
+
+## 2026-12-30 · Merge upstream/main while keeping the fork's surfaces (60 commits, 25 PRs)
+
+Merged `upstream/main` (60 commits, 25 PRs, base `e846dad1`) into `merge-upstream`. Kept the fork's outward surfaces: version 0.3.2 and fork URLs/package metadata, the removed plugin/skill/action/replay/bench-speed files, the CLI command set and `pd` binary, the four MCP tools and SQLite store, and the physical-pixel coordinate space. Reverted upstream's automatic version changes in `gemini-extension.json` and `.github/ISSUE_TEMPLATE/bug.yml`; left the fork's existing `server.json` values.
+
+Ported upstream `3bbb3d9b` (D1830) onto the fork shapes: `click` on `DeviceInput`, click events and `take_clicks` on Android, `actor/landed.rs`, direct named web taps, banner retry and clock checkbox handling, plus `keys` kept beside `click` in the agent. The fork removed `Device::aim`, so click sends no aim and `under_a_banner` has no `AIM_CHANGED` arm. Took upstream's single-decode detail crops in `video::marks` while keeping the fork's `dp` scaling in `unexplained_crops`. Took upstream's CI path filters, SDK job shape, nextest scheduling, `OUT_DIR` agent jar and build script fixes.
+
+Checks run:
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo check --locked --workspace --all-targets` → `Finished`
+- `cargo fmt --all --check` and `git diff --check` → exit 0
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → `Finished`
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked --workspace` → all suites ok, 0 failed (178 + 56 + 47 + 36 + 36 + 11 + 10 + 9 + 7 + 4 + 2 + 2 passed; 35 ignored)
+- `bash android-agent/build.sh` → exit 0
+- `CARGO_INCREMENTAL=0 cargo build --locked -p phonedriver --bins` → `Finished`; `./target/debug/phonedriver --version` and `./target/debug/pd --version` → `phonedriver 0.3.2`
+- `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` → exit 0
+- `(cd packaging/sdk-ts && npm test)` → 242 passed; `python3 -m pytest packaging/sdk-py/tests` → 150 passed
+- `bash bench/agent-eval/test-run-harness.sh` → exit 0; `node --test packaging/npm/test/launcher.test.js` → 4 passed
+
+## 2026-12-30 · Merge upstream/main (60 commits, 32 non-merge)
+
+- Merged `upstream/main` at `4b0846df` (25 PRs, release 0.2.5 and post-release CI/perf work) into a local `merge-upstream` branch from `main` at `8d981fe9`.
+- Kept the fork's outward contract: version 0.3.2 and `pd`, the four MCP tools, the reduced CLI command set, the SQLite root, physical-pixel coordinates, FFmpeg, removed approval/app-scope gates, removed plugin folder and skills, removed action and replay workflows, and fork release/package URLs. Left `server.json` at its existing 0.2.1 values.
+- Ported the functional upstream fix D1830 (`click` op, click events, `landed.rs`, reach dismissal limits, banner retry) onto the fork's actor without restoring the removed aim/approval mechanisms. Ported the single-decode screenshot crops to the fork's dp-aware `marks` API and took the upstream video image optimisations. Took upstream nextest scheduling, CI path filters, sdk job and release profile changes where they fit the fork's tree.
+- Kept upstream's deleted-file decisions for `guard_property.rs`, `scope.rs`, `bench/speed/*`, `.claude/skills/*`, `action/emulator.sh` and `packaging/plugin/*`; removed the newly added replay-ios workflow.
+- Fixed compile adaptations: `Counted::click` counts through `sent()` without the removed gate, `Counted::aim` forwards, `AndroidDevice::click` sends the named click without the removed aim field, and `under_a_banner` no longer names `AIM_CHANGED`.
+- Checks: `cargo fmt --all --check` passed; `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` passed; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked --workspace` passed (all test binaries and doc tests, 0 failed; ignored device tests unchanged); `node packaging/sdk/generate.mjs --check --bin target/debug/phonedriver` passed; TypeScript SDK 242 passed; Python SDK 150 passed; `./target/debug/phonedriver --version` and `./target/debug/pd --version` both print `phonedriver 0.3.2`.

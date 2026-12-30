@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::shards::in_shards;
+use crate::shards::{in_shards, run_paused};
 use async_trait::async_trait;
 use phonedriver::daemon::progress;
 use phonedriver::daemon::trace::TraceOptions;
@@ -1050,15 +1050,6 @@ async fn session(
     seen
 }
 
-fn run<F: std::future::Future>(f: F) -> F::Output {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .start_paused(true)
-        .build()
-        .unwrap()
-        .block_on(f)
-}
-
 static COVERAGE: Mutex<(usize, usize, usize, usize, usize, usize)> = Mutex::new((0, 0, 0, 0, 0, 0));
 
 #[test]
@@ -1080,7 +1071,7 @@ fn a_secret_reaches_no_reply_error_or_file() {
     };
     in_shards(8, config, drawn, |(steps, full, ears, fails, keys, sim)| {
         let home = tempfile::tempdir().unwrap();
-        let seen = run(session(&steps, full, ears, fails, keys, sim, home.path()));
+        let seen = run_paused(session(&steps, full, ears, fails, keys, sim, home.path()));
         {
             let mut c = COVERAGE.lock().unwrap();
             c.0 += seen.typed_ok;
@@ -1289,7 +1280,7 @@ fn the_sessions_that_leaked_before_the_fixes_stay_closed() {
     for (name, steps, fails) in found {
         for sim in [false, true] {
             let home = tempfile::tempdir().unwrap();
-            let seen = run(session(
+            let seen = run_paused(session(
                 &steps,
                 true,
                 Ears::All,
@@ -1382,7 +1373,7 @@ fn every_kind_of_step_works_on_the_fake_phone() {
         Step::Journal,
     ];
     let simulator = tempfile::tempdir().unwrap();
-    let set = run(session(
+    let set = run_paused(session(
         &steps,
         true,
         Ears::All,
@@ -1405,7 +1396,7 @@ fn every_kind_of_step_works_on_the_fake_phone() {
         (3, 0, 4),
         "on a Simulator three typed secrets and a persona's password are set"
     );
-    let seen = run(session(
+    let seen = run_paused(session(
         &steps,
         true,
         Ears::All,

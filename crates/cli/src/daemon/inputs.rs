@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use phonedriver_core::calendar::CalendarNames;
 use phonedriver_core::device::{
-    App, AppExit, AppId, AppOp, Button, ClipboardOp, Device, DeviceApps, DeviceCore,
+    App, AppExit, AppId, AppOp, Button, Click, ClipboardOp, Device, DeviceApps, DeviceCore,
     DeviceEnvironment, DeviceEvent, DeviceFiles, DeviceInfo, DeviceInput, DeviceObserve,
     DeviceScreen, FieldWindow, FillField, Filled, FrameRef, Gesture, Image, Installed, Key,
     LogReply, LogRequest, PageSpot, Quality, Recorded, Result, ScreenState, ShellReply,
@@ -241,6 +241,16 @@ impl DeviceInput for Counted {
     async fn long_click(&self, app: &AppId, target: &RawNode) -> Result<()> {
         self.sent();
         self.inner.long_click(app, target).await
+    }
+    async fn click(&self, app: &AppId, target: &RawNode) -> Result<bool> {
+        self.sent();
+        self.inner.click(app, target).await
+    }
+    fn take_clicks(&self) -> Vec<Click> {
+        self.inner.take_clicks()
+    }
+    fn aim(&self, windows: Option<Vec<i32>>) {
+        self.inner.aim(windows);
     }
     async fn scroll(&self, g: Gesture) -> Result<()> {
         self.sent();
