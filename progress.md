@@ -18224,3 +18224,11 @@ Checks run:
 - Switched `write()` and the `prune_pictures` / `prune` transactions to `TransactionBehavior::Immediate` so the write lock is acquired before the read.
 - Added `evidence::sealing_evidence_waits_for_a_concurrent_writer_instead_of_failing_on_the_lock`. Before the change it failed with `store.db: database is locked`; after it passes.
 - Checks: `cargo fmt --all --check` exit 0; `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` finished; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver --test all` → 179 passed, 7 ignored; `cargo test --locked -p phonedriver-core` → 2 passed.
+
+## 2026-12-31 · Android labels skip UI directive placeholders
+
+`crates/core/src/raw.rs` drops Android `contentDescription` values that are UI directives (`@word(args)`, `(@word(args))`, `;@word(args)`, or a trailing `;@word(args)` suffix) and falls back to `text`, so snapshot shows visible text instead of placeholders such as `@hide_uc(value=[true])`.
+
+- `cargo test --locked -p phonedriver-core` → 36 unit tests and 2 golden tests passed.
+- `phonedriver snapshot` on `com.sgmw.local.media` after `daemon stop` → 0 `hide_uc` / `;@viewSelectStatus` occurrences; labels read `喜马拉雅`, `我的订阅...`, `47.9亿` with no OCR.
+- `cargo build --release --locked -p phonedriver` (with `RUSTFLAGS="-L /opt/homebrew/lib"`) → installed to `~/.cargo/bin/phonedriver`.

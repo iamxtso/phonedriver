@@ -696,6 +696,42 @@ fn ltrb(b: [f32; 4]) -> Rect {
     }
 }
 
+fn directive(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix('@') else {
+        return false;
+    };
+    let Some(open) = rest.find('(') else {
+        return false;
+    };
+    let name = &rest[..open];
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return false;
+    }
+    let Some(close) = rest[open + 1..].find(')') else {
+        return false;
+    };
+    let args = &rest[open + 1..open + 1 + close];
+    open + 1 + close + 1 == rest.len() && args.contains('=')
+}
+
+fn visible_description(s: String) -> Option<String> {
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let inner = t.strip_prefix('(').and_then(|v| v.strip_suffix(')'));
+    if directive(t) || inner.is_some_and(directive) || t.strip_prefix(';').is_some_and(directive) {
+        return None;
+    }
+    let mut v = t;
+    while let Some(at) = v.rfind(";@")
+        && directive(&v[at + 1..])
+    {
+        v = v[..at].trim_end();
+    }
+    (!v.is_empty()).then(|| v.to_string())
+}
+
 /// Bidi controls (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) only steer how text is drawn; a weather widget
 /// wraps its digits in them.
 fn non_empty(s: Option<String>) -> Option<String> {
@@ -798,7 +834,9 @@ fn node(index: usize, n: WireNode, platform: Platform) -> Result<RawNode, ParseE
         Platform::Android => {
             let editable = flags.contains(NodeFlags::EDITABLE);
             let shows_hint = flags.contains(NodeFlags::SHOWING_HINT);
-            let label = desc.or_else(|| text.clone().filter(|_| !editable));
+            let label = desc
+                .and_then(visible_description)
+                .or_else(|| text.clone().filter(|_| !editable));
             let field_text = text.filter(|_| editable && !shows_hint);
             let value = if editable {
                 field_text
