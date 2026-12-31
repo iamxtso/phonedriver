@@ -18232,3 +18232,10 @@ Checks run:
 - `cargo test --locked -p phonedriver-core` → 36 unit tests and 2 golden tests passed.
 - `phonedriver snapshot` on `com.sgmw.local.media` after `daemon stop` → 0 `hide_uc` / `;@viewSelectStatus` occurrences; labels read `喜马拉雅`, `我的订阅...`, `47.9亿` with no OCR.
 - `cargo build --release --locked -p phonedriver` (with `RUSTFLAGS="-L /opt/homebrew/lib"`) → installed to `~/.cargo/bin/phonedriver`.
+
+## 2026-12-31 · System icon controls get names in the snapshot
+
+Android raw parsing now names the unlabeled system icons from their resource ids: voice bubble (`main_mic_iv`), dock controls (`dock_home`, `dock_applist`, `dock_volume`, `rr_media_status`, `media_icon_cover`, `wind_direction`), status icons (`account_icon`, `location_icon`, `mic_icon`, `message_icon`, `bt_icon`, `wifi_icon`, `traffic_icon`), and the repeated `media_item_icon` / `app_icon` slots in order (`播放/暂停`, `下一首`; `系统设置`, `导航`, `车辆设置`). Labels are added before pruning so the tappable parent inherits them.
+
+- `cargo test --locked -p phonedriver-core` → 36 unit tests and 2 golden tests passed.
+- Rebuilt release (`cargo build --release --locked -p phonedriver` with `RUSTFLAGS="-L /opt/homebrew/lib"`), installed to `~/.cargo/bin/phonedriver`, restarted the daemon, and `phonedriver snapshot` on `com.sgmw.local.media` printed `@e1 button "语音助手"`, `@e2 button "主页"`, `@e6 button "系统设置"`, `@e7 button "全部应用"`, `@e8 button "导航"`, `@e9 button "车辆设置"`, `@e10 button "音量"`, and status icons `账号`/`定位`/`麦克风`/`消息`/`蓝牙`/`Wi-Fi`/`信号`.

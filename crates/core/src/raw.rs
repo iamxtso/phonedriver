@@ -643,6 +643,9 @@ impl RawTree {
             }
         }
         name_web_fields(&mut nodes);
+        if platform == Platform::Android {
+            name_system_icons(&mut nodes);
+        }
         Ok(RawTree {
             windows,
             nodes,
@@ -915,6 +918,70 @@ fn name_web_fields(nodes: &mut [RawNode]) {
         };
         nodes[i].value = held;
         nodes[i].hint = Some(name);
+    }
+}
+
+fn system_icon_label(resource_id: &str) -> Option<&'static str> {
+    let (package, name) = resource_id.split_once(":id/")?;
+    match (package, name) {
+        ("com.sgmw.voice_engine", "main_mic_iv") => Some("语音助手"),
+        ("com.android.systemui", "dock_home") => Some("主页"),
+        ("com.android.systemui", "dock_applist") => Some("全部应用"),
+        ("com.android.systemui", "dock_volume") => Some("音量"),
+        ("com.android.systemui", "rr_media_status") => Some("媒体"),
+        ("com.android.systemui", "media_icon_cover") => Some("媒体封面"),
+        ("com.android.systemui", "wind_direction") => Some("风向"),
+        ("com.android.systemui", "account_icon") => Some("账号"),
+        ("com.android.systemui", "location_icon") => Some("定位"),
+        ("com.android.systemui", "mic_icon") => Some("麦克风"),
+        ("com.android.systemui", "message_icon") => Some("消息"),
+        ("com.android.systemui", "bt_icon") => Some("蓝牙"),
+        ("com.android.systemui", "wifi_icon") => Some("Wi-Fi"),
+        ("com.android.systemui", "traffic_icon") => Some("信号"),
+        _ => None,
+    }
+}
+
+fn name_system_icons(nodes: &mut [RawNode]) {
+    let mut media = 0usize;
+    let mut apps = 0usize;
+    for n in nodes {
+        if n.label.is_some() || !n.flags.contains(NodeFlags::VISIBLE_TO_USER) {
+            continue;
+        }
+        let Some(id) = n.resource_id.as_deref() else {
+            continue;
+        };
+        if let Some(label) = system_icon_label(id) {
+            n.label = Some(label.to_string());
+            continue;
+        }
+        match id {
+            "com.android.systemui:id/media_item_icon" => {
+                n.label = Some(
+                    match media {
+                        0 => "播放/暂停",
+                        1 => "下一首",
+                        _ => "媒体控制",
+                    }
+                    .to_string(),
+                );
+                media += 1;
+            }
+            "com.android.systemui:id/app_icon" => {
+                n.label = Some(
+                    match apps {
+                        0 => "系统设置",
+                        1 => "导航",
+                        2 => "车辆设置",
+                        _ => "应用",
+                    }
+                    .to_string(),
+                );
+                apps += 1;
+            }
+            _ => {}
+        }
     }
 }
 
