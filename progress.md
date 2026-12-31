@@ -18239,3 +18239,7 @@ Android raw parsing now names the unlabeled system icons from their resource ids
 
 - `cargo test --locked -p phonedriver-core` → 36 unit tests and 2 golden tests passed.
 - Rebuilt release (`cargo build --release --locked -p phonedriver` with `RUSTFLAGS="-L /opt/homebrew/lib"`), installed to `~/.cargo/bin/phonedriver`, restarted the daemon, and `phonedriver snapshot` on `com.sgmw.local.media` printed `@e1 button "语音助手"`, `@e2 button "主页"`, `@e6 button "系统设置"`, `@e7 button "全部应用"`, `@e8 button "导航"`, `@e9 button "车辆设置"`, `@e10 button "音量"`, and status icons `账号`/`定位`/`麦克风`/`消息`/`蓝牙`/`Wi-Fi`/`信号`.
+
+## 2026-12-31 · SKILL.md uses pd commands
+
+`SKILL.md` now documents `pd` commands for input, interaction rules, and report examples. Checked `pd tap`, `pd scroll`, `pd swipe`, `pd drag`, `pd pinch`, `pd press`, `pd type`, `pd clear`, `pd screen capture`, and `pd screen resolve` against their `--help` output and live `pd screen resolve` output (`1300 40` for `#3`).
