@@ -2,11 +2,13 @@
 
 Every release of phonedriver, newest first. Binaries and checksums for each version are on [GitHub Releases](https://github.com/iamxtso/phonedriver/releases).
 
-## Unreleased
+## 0.3.3
 
 - **`pd` is a second binary name for the same CLI (D1808).** Build both with `cargo build --locked -p phonedriver --bins`; `pd mcp --evidence` starts the same MCP server as `phonedriver mcp --evidence`. Release archives include both binaries.
 - **A tap on a named Android web button or link goes directly to the control** (D1830). A floating card hidden from screen readers can no longer intercept it; if Android refuses the direct click, phonedriver stops without falling back to the old coordinates.
 - **A tap taken by another app fails and names it** (D1830). Android click reports are checked by window and node after settling, and a banner that took the tap is reported instead of shown as success.
+- **Android labels come from the platform fields** (D1831): `contentDescription`, `text`, tooltip, pane title and supplemental description, with UI directive placeholders skipped. Unique resource ids are shown when a control has no label; repeated ids stay unlabeled and are counted in the snapshot hint. Snapshot hints are channel-neutral, and `tap` accepts space-separated points such as `tap 1300 40`.
+- **Small floating system windows are not reported as another app over the screen** (D1832), and **tapping a row that holds a checkable switch taps the switch** (D1833), with the switch's own state kept in snapshots.
 
 ## 0.3.1
 

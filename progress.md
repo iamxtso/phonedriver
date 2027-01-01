@@ -18286,3 +18286,8 @@ On the T527 PRE AUTO permission page, `@e37 button "麦克风权限"` (`swt_per_
 - `cargo test --locked -p phonedriver --test all daemon::` → 33 passed.
 - `cargo test --locked -p phonedriver --test all replay::` → 11 passed.
 - Docs: `docs/architecture.md` 4.4, `docs/decisions.md` D1833.
+
+## 2027-01-01 · Prepare release 0.3.3
+
+- Changed: bumped the workspace and packaging versions to 0.3.3 (`Cargo.toml`, internal crate pins, `Cargo.lock` workspace packages, npm, TypeScript SDK including its `VERSION` and lockfile, Python SDK including its `VERSION`, README start sample) and moved `CHANGELOG.md` Unreleased to 0.3.3 with entries for D1808, D1830, D1831, D1832 and D1833.
+- Evidence: `cargo check --locked --offline --workspace --all-targets` → `Finished`; `Cargo.lock` diff only the six workspace package versions 0.3.2 → 0.3.3; `cargo fmt --all --check` exit 0; `cargo build --locked -p phonedriver --bins` → `Finished`; `./target/debug/phonedriver --version` and `./target/debug/pd --version` both print `phonedriver 0.3.3`.
