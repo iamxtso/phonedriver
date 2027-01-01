@@ -18295,4 +18295,9 @@ On the T527 PRE AUTO permission page, `@e37 button "麦克风权限"` (`swt_per_
 
 ## 2027-01-01 · Release workflow downloads artifacts with gh run download
 
-The v0.3.3 Release run failed in every job that called `actions/download-artifact@v8` with `Artifact download failed after 5 retries` (actions/upload-artifact issue 811: artifacts uploaded from ubuntu runners fail to download with the v8 action). Added `.github/actions/download-artifact` wrapping `gh run download` with `actions: read` in `ci.yml`, `size.yml` and `release.yml`, updated `.github/release-build-setup.yml`, and moved tag `v0.3.3` after the fix. Evidence pending the next run.
+The v0.3.3 Release run failed in every job that called `actions/download-artifact@v8` with `Artifact download failed after 5 retries` (actions/upload-artifact issue 811: artifacts uploaded from ubuntu runners fail to download with the v8 action). Added `.github/actions/download-artifact` wrapping `gh run download` with `actions: read` in `ci.yml`, `size.yml` and `release.yml`, updated `.github/release-build-setup.yml`, and moved tag `v0.3.3` after the fix. Release run 53161430915 on `de854d9` completed success (plan, agent-jar, runner-ipa, five local artifact builds, build-global-artifacts, host, announce, and all CI jobs); the automated CI jobs in the same run passed on Linux, macOS and Windows.
+
+## 2027-01-01 · Release 0.3.3
+
+- Changed: pushed `main` and annotated tag `v0.3.3` (`de854d9`); the Release workflow published GitHub Release `v0.3.3` with 18 assets (five platform archives and checksums, `PhonedriverRunner.ipa` and checksum, `phonedriver-installer.sh`, `phonedriver-installer.ps1`, `dist-manifest.json`, `sha256.sum`, `source.tar.gz` and its checksum).
+- Evidence: Release run 53161430915 completed success; `https://github.com/iamxtso/phonedriver/releases/expanded_assets/v0.3.3` lists all 18 download URLs and the release page returns HTTP 200.
