@@ -66,7 +66,7 @@ This command taps on region #34 from `screen.png`
 ### Input
 Use the `pd` action commands to work the device. Look at the `role` of an element in `pd snapshot` to see what you can do with it.
 
-- **Tap:** Run `pd tap @e4` for `@e4 button "Continue"`. Run `pd tap 152,23` for a point. Run `pd tap 'Search'` for text that only one element holds. When a row and its control share a label, add `--role switch`, as in `pd tap 'Dark theme' --role switch`. Run `pd tap '#toggle'` for a resource id. Quote the `#` so the shell passes it. Add `--long 800` to hold the press or `--count 2` to tap twice.
+- **Tap:** Run `pd tap @e4` for `@e4 button "Continue"`. Run `pd tap 152,23` or `pd tap 152 23` for a point. Run `pd tap 'Search'` for text that only one element holds. When a row and its control share a label, add `--role switch`, as in `pd tap 'Dark theme' --role switch`. Run `pd tap '#toggle'` for a resource id. Quote the `#` so the shell passes it. Add `--long 800` to hold the press or `--count 2` to tap twice.
 - **Scroll:** Run `pd scroll down` to scroll the largest scrollable element and show more of it. Run `pd scroll down --until 'Row 24'` to scroll until that text is on screen. When several panes scroll, name one with `pd scroll down --within @e7`. `--collect` prints every row the list passed, and `--max N` caps the scrolls.
 - **Swipe:** `pd swipe up --from 250,400 --distance 0.25` moves the finger up one quarter of the screen height. Do not add `--fast` when you want a slow scroll; the flag makes a list move on by itself. Use `swipe` when the gesture is the point, as when you dismiss a card.
 - **Drag and pinch:** `pd drag 200,400 200,800` drags from one point to another. `pd pinch out --at @e12` zooms in with two fingers; `in` zooms out.

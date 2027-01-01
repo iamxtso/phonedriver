@@ -32,13 +32,29 @@ pub(crate) fn step_json(verb: &Verb, secret: Option<&str>) -> Result<Value, Fail
     Ok(match verb {
         Verb::Tap(TapVerb {
             target,
+            y,
             role,
             count,
             long,
             select,
             ..
         }) => {
-            let mut t = parse_target(target);
+            let mut t = match y {
+                Some(y) => {
+                    let x = target.trim().parse::<f32>().map_err(|_| {
+                        Failure::Local(format!(
+                            "a point needs two numbers, for example `1300,800` or `1300 800`; got `{target}`"
+                        ))
+                    })?;
+                    if !x.is_finite() || !y.is_finite() {
+                        return Err(Failure::Local(
+                            "a point needs two finite numbers, for example `1300,800` or `1300 800`".into(),
+                        ));
+                    }
+                    json!({"point": {"x": x, "y": y}})
+                }
+                None => parse_target(target),
+            };
             if let Some(role) = role {
                 t["role"] = role_json(role)?;
             }

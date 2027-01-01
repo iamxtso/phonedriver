@@ -102,10 +102,13 @@ pub(crate) struct ScreenResolveVerb {
 #[derive(Args, Clone)]
 #[group(skip)]
 pub(crate) struct TapVerb {
-    /// A target: an `@ref` from a snapshot, an `#id`, a point `x,y` or the text of an element. Quote an
-    /// `#id` in a shell, for example `'#share'`. On Android, `x,y` is in physical pixels. On iOS, it is
-    /// in points.
+    /// A target: an `@ref` from a snapshot, an `#id`, a point `x,y` (or `x y` as two arguments) or the text of an
+    /// element. Quote an `#id` in a shell, for example `'#share'`. On Android, `x,y` is in physical pixels. On iOS,
+    /// it is in points.
     pub(crate) target: String,
+    /// The y coordinate when a point is given as two arguments, for example `tap 1300 40`.
+    #[arg(value_name = "Y")]
+    pub(crate) y: Option<f32>,
     /// With a text target, match only an element with this role, such as `button`, `cell` or `textbox`.
     #[arg(long)]
     pub(crate) role: Option<String>,

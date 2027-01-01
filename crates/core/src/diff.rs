@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::element::{Element, ElementState, Ref, Role};
 use crate::render::{
-    Names, Plan, Rendered, list_size, quote, shown_hint, shown_value, state_words,
+    Names, Plan, Rendered, list_size, quote, shown_hint, shown_value, state_words, unlabeled_hint,
 };
 
 /// Above this share of changed refs the agent is on a new screen and gets a full snapshot.
@@ -427,6 +427,7 @@ impl DiffOrFull {
         }
         let plan = next.inline_plan(&added);
         let names = Names::of(next);
+        let mut bare = 0;
         for c in changes {
             match c {
                 Change::Removed(r) => {
@@ -463,6 +464,9 @@ impl DiffOrFull {
                 }
                 Change::Added(r) => {
                     if let Some(i) = next.index_of(*r) {
+                        if next.is_unlabeled(i) && names.shown_id(&next.elements[i]).is_none() {
+                            bare += 1;
+                        }
                         match &plan[i] {
                             Plan::Own => lines.push(format!("+ {}", names.line(&next.elements[i]))),
                             Plan::Line(l) => lines.push(format!("+ {l}")),
@@ -563,6 +567,9 @@ impl DiffOrFull {
                 continue;
             }
             lines.push(format!("~ {} {from} → {to}", at(&refs)));
+        }
+        if bare > 0 {
+            lines.push(unlabeled_hint(bare, "new control"));
         }
         lines.join("\n")
     }

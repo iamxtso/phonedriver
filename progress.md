@@ -18260,3 +18260,10 @@ Deleted `unlabeled_hint` and its two callers (`render.rs`, `diff.rs`): an unlabe
 - `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver-core` → 36 + 2 passed.
 - `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → Finished, no warnings.
 - Rebuilt release, stopped the daemon, deleted and recopied both binaries to `~/.cargo/bin` (new inodes), and ran `~/.cargo/bin/pd --device android:8027436c718247620da snapshot`: exit 0; the screen ended with a bare `@e50 button` and `grep -nE "hint:|screen capture|screen resolve|no label|phonedriver |pd "` matched nothing.
+
+## 2027-01-01 · Space-separated tap points, fixed unlabeled hint, and label/id boundary
+
+- `tap` now accepts a point as two arguments (`pd tap 1300 40`) or as one quoted `"1300 40"` string in `parse_target`, plus `x,y` as before; MCP `parse_point` accepts `x y` too. `TapVerb` gained an optional second positional `Y`.
+- Restored the unlabeled-controls hint in `render.rs` / `diff.rs` with tool-neutral text: `hint: N controls with no label or unique id. An annotated screen capture shows visual `#N` boxes; resolve the box on the control to a point and tap that point.` It no longer names CLI commands or claims annotate labels the unlabeled controls.
+- Unified label and id: `label` comes only from platform fields; `#id` is shown only for a unique id (restored `Names` uniqueness by displayed name), repeated ids stay unlabeled and count in the hint. `docs/architecture.md`, `docs/reference.md`, `SKILL.md` and `docs/decisions.md` D1831 updated.
+- Checks: `cargo fmt --all`; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver-core` → 36 + 2 passed; `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → Finished, no warnings; rebuilt release and installed both binaries to `~/.cargo/bin` after stopping the daemon. Live device check could not run: `adb` showed the car head unit disconnected (`no device is connected`); `pd tap 99999 40` was accepted by argument parsing and failed only on the missing device.

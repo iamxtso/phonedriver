@@ -345,10 +345,8 @@ pub fn parse_target(s: &str) -> Value {
     {
         return json!({"ref": body});
     }
-    if let Some((x, y)) = s.split_once(',')
-        && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())
-    {
-        return json!({"point": {"x": x, "y": y}});
+    if let Some(p) = parse_point(s) {
+        return p;
     }
     if let Some(id) = s.strip_prefix('#')
         && !id.is_empty()
@@ -357,6 +355,24 @@ pub fn parse_target(s: &str) -> Value {
         return json!({"id": id, "text": s});
     }
     json!({"text": s})
+}
+
+fn parse_point(s: &str) -> Option<Value> {
+    let (x, y) = if let Some((x, y)) = s.split_once(',') {
+        (x.trim(), y.trim())
+    } else {
+        let mut parts = s.split_whitespace();
+        let x = parts.next()?;
+        let y = parts.next()?;
+        if parts.next().is_some() {
+            return None;
+        }
+        (x, y)
+    };
+    let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) else {
+        return None;
+    };
+    (x.is_finite() && y.is_finite()).then(|| json!({"point": {"x": x, "y": y}}))
 }
 
 pub(super) async fn execute(

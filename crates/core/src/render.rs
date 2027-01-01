@@ -1,3 +1,5 @@
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use serde::{Deserialize, Serialize};
@@ -106,17 +108,51 @@ pub struct Rendered {
     pub raw: Vec<Option<usize>>,
 }
 
+/// The ids that name one element of a screen and no other, which are the only ones a line can name a control by
+/// (decision D245). Telling them takes one walk of the screen, so a pass that prints many lines walks it once, the
+/// first time it has an id to tell, and a pass whose lines name no control by its id never walks it at all.
 pub(crate) struct Names<'a> {
     screen: &'a Rendered,
+    once: OnceCell<HashSet<&'a str>>,
 }
 
 impl<'a> Names<'a> {
     pub(crate) fn of(screen: &'a Rendered) -> Self {
-        Self { screen }
+        Self {
+            screen,
+            once: OnceCell::new(),
+        }
     }
 
     pub(crate) fn line(&self, e: &Element) -> String {
         self.screen.line_upto(e, MAX_TEXT, self)
+    }
+
+    pub(crate) fn shown_id<'e>(&self, e: &'e Element) -> Option<&'e str> {
+        self.screen.shown_id_in(e, self)
+    }
+
+    /// Whether `id` names one element of the screen and no other, by the name its line prints.
+    fn names(&self, id: &str) -> bool {
+        let Some(name) = self.screen.name_of(id) else {
+            return false;
+        };
+        let screen = self.screen;
+        self.once
+            .get_or_init(|| {
+                let mut count: HashMap<&'a str, usize> = HashMap::new();
+                for e in &screen.elements {
+                    if let Some(name) = e.id.as_deref().and_then(|id| screen.name_of(id)) {
+                        *count.entry(name).or_default() += 1;
+                    }
+                }
+                count
+                    .into_iter()
+                    .filter(|(_, n)| *n == 1)
+                    .map(|(name, _)| name)
+                    .collect()
+            })
+            .contains(name)
     }
 }
 
@@ -538,6 +574,17 @@ impl Rendered {
                 "\nhint: A within @eN filter prints one element's text uncut."
             );
         }
+        let bare = lines
+            .iter()
+            .take(limit)
+            .filter(|(i, _)| {
+                self.is_unlabeled(*i) && self.shown_id_in(&self.elements[*i], &names).is_none()
+            })
+            .count();
+        if bare > 0 {
+            out.push('\n');
+            out.push_str(&unlabeled_hint(bare, "control"));
+        }
         if self.header.too_large {
             out.push_str(&format!("\nhint: This screen has more than {} elements, so only the first are listed. Take a screenshot to see the whole screen; use a point target at the screenshot's pixel.", crate::raw::MAX_NODES));
         } else if self.header.cut {
@@ -752,12 +799,24 @@ impl Rendered {
     /// iOS identifier can be a sentence), and holds no UUID, which an app makes anew and nothing can aim with later
     /// (decision D796). An Android id shows without its `<package>:id/` for any package but the framework (`android`).
     pub fn shown_id<'a>(&self, e: &'a Element) -> Option<&'a str> {
-        self.name_of(nameable_id(e)?)
+        let id = nameable_id(e)?;
+        let name = self.name_of(id)?;
+        let same = self
+            .elements
+            .iter()
+            .filter(|o| o.id.as_deref().and_then(|id| self.name_of(id)) == Some(name))
+            .count();
+        (same == 1).then_some(name)
     }
 
-    /// `shown_id` for a pass holding the screen's (`Names`).
-    fn shown_id_in<'a>(&self, e: &'a Element, _names: &Names<'_>) -> Option<&'a str> {
-        self.shown_id(e)
+    /// `shown_id` for a pass holding the screen's unique ids (`Names`), which is one walk of the screen for every
+    /// line it prints, not one per line.
+    fn shown_id_in<'a>(&self, e: &'a Element, names: &Names<'_>) -> Option<&'a str> {
+        let id = nameable_id(e)?;
+        if !names.names(id) {
+            return None;
+        }
+        self.name_of(id)
     }
 
     /// The id a line prints: an Android id without its `<package>:id/` for any package but the framework (`android`).
@@ -1007,6 +1066,13 @@ pub(crate) fn list_size(e: &Element) -> Option<String> {
         (1, cols) => plural(cols.into(), "column"),
         (rows, cols) => format!("{rows}x{cols} cells"),
     })
+}
+
+pub(crate) fn unlabeled_hint(bare: usize, what: &str) -> String {
+    format!(
+        "hint: {} with no label or unique id. An annotated screen capture shows visual `#N` boxes; resolve the box on the control to a point and tap that point.",
+        plural(bare as u64, what)
+    )
 }
 
 /// `1 time`, `2 times`.

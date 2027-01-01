@@ -317,11 +317,19 @@ fn valid_number(s: &str) -> bool {
 }
 
 fn parse_point(s: &str, where_: &str) -> Result<(f32, f32), String> {
-    let mut parts = s.split(',');
-    let (Some(a), Some(b), None) = (parts.next(), parts.next(), parts.next()) else {
-        return Err(format!("`{where_}` must use `x,y` coordinates."));
+    let (a, b) = if s.contains(',') {
+        let mut parts = s.split(',');
+        let (Some(a), Some(b), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(format!("`{where_}` must use `x,y` coordinates."));
+        };
+        (a.trim(), b.trim())
+    } else {
+        let mut parts = s.split_whitespace();
+        let (Some(a), Some(b), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(format!("`{where_}` must use `x,y` coordinates."));
+        };
+        (a, b)
     };
-    let (a, b) = (a.trim(), b.trim());
     if !valid_number(a) || !valid_number(b) {
         return Err(format!("`{where_}` must use `x,y` coordinates."));
     }

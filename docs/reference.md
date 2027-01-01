@@ -348,7 +348,7 @@ With `-a, --annotate`, the daemon runs `phonedriver-vision` detection on a copy 
 
 `--debug` writes the intermediate detection images `screenshot.png`, `contours.png`, `shapes.png` and `all-features.png` under `debug/` beside the output and prints their paths.
 
-`phonedriver screen resolve --screenshot PATH --string TEXT` reads the feature metadata appended to an annotated PNG and replaces each known `#N` in `TEXT` with its box center as `x y`; an unknown label is left unchanged. It reads the file on the machine running the CLI and needs no device. Without metadata it fails with `No feature data found in <path>`.
+`phonedriver screen resolve --screenshot PATH --string TEXT` reads the feature metadata appended to an annotated PNG and replaces each known `#N` in `TEXT` with its box center as `x y`; an unknown label is left unchanged. `tap` accepts that point as one quoted target (`tap "1300 40"`) or as two arguments (`tap 1300 40`), and also as `tap 1300,40`. It reads the file on the machine running the CLI and needs no device. Without metadata it fails with `No feature data found in <path>`.
 
 MCP `screen` takes only optional `device`, `annotate` and `resolve`. Without `resolve` it captures the screen, writes `screenshot.png` in the MCP server's working folder, and returns one image content block followed by text for warnings and `Screenshot written to <path>`. With `resolve`, for example `{"resolve":"tap #0"}`, it substitutes `#N` labels using the last annotated capture (call with `annotate: true` first); `annotate` with `resolve` is refused. The CLI and SDK keep the explicit capture options (`command`, `output`, `screenshot`), the CLI `--string`/SDK `string` resolve parameter and all annotation tuning fields.
 
