@@ -16,6 +16,7 @@
 name: Release
 permissions:
   "contents": "read"
+  "actions": "read"
 
 # This task will run whenever you push a git tag that looks like a version
 # like "1.0.0", "v0.1.0-prerelease.1", "my-app/0.1.0", "releases/v1.0.0", etc.
@@ -203,10 +204,10 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
       - name: "Fetch the Android agent jar"
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
-          "name": "agent-jar"
-          "path": "android-agent/build"
+          name: agent-jar
+          path: android-agent/build
       - name: "Use the Android agent jar"
         run: |
           set -euo pipefail
@@ -217,7 +218,7 @@ jobs:
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest
       - name: Fetch local artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           pattern: artifacts-*
           path: target/distrib/
@@ -296,14 +297,14 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Install cached dist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           name: cargo-dist-cache
           path: ~/.cargo/bin/
       - run: chmod +x ~/.cargo/bin/dist
       # Get all the local artifacts for the global tasks to use (for e.g. checksums)
       - name: Fetch local artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           pattern: artifacts-*
           path: target/distrib/
@@ -342,6 +343,7 @@ jobs:
       TAG_FLAG: ${{ needs.plan.outputs.tag-flag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     permissions:
+      "actions": "read"
       "contents": "write"
       "id-token": "write"
       "attestations": "write"
@@ -354,14 +356,14 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Install cached dist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           name: cargo-dist-cache
           path: ~/.cargo/bin/
       - run: chmod +x ~/.cargo/bin/dist
       # Fetch artifacts from scratch-storage
       - name: Fetch artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           pattern: artifacts-*
           path: target/distrib/
@@ -381,7 +383,7 @@ jobs:
           path: dist-manifest.json
       # Create a GitHub Release while uploading all files to it
       - name: "Download GitHub Artifacts"
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           pattern: artifacts-*
           path: artifacts
@@ -391,7 +393,7 @@ jobs:
           # Remove the granular manifests
           rm -f artifacts/*-dist-manifest.json
       - name: "Download the iOS runner"
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        uses: ./.github/actions/download-artifact
         with:
           name: runner-ipa
           path: artifacts

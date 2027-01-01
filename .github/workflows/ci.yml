@@ -34,6 +34,7 @@ on:
   pull_request:
     paths: *inputs
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -102,15 +103,14 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
       - &download-agent
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        id: agent
+        uses: ./.github/actions/download-artifact
         with:
           name: agent-jar
           path: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}/android-agent/build
       - &use-agent
         shell: bash
         env:
-          DIR: ${{ steps.agent.outputs.download-path }}
+          DIR: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}/android-agent/build
         run: printf 'PHONEDRIVER_AGENT_JAR=%s/phonedriver-agent.jar\n' "$DIR" >> "$GITHUB_ENV"
       - name: Lint
         working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}

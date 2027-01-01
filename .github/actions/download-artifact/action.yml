@@ -1,0 +1,46 @@
+name: Download artifact
+description: Download artifacts of this workflow run with gh run download
+
+inputs:
+  name:
+    description: Artifact name
+    required: false
+    default: ""
+  pattern:
+    description: Artifact name glob
+    required: false
+    default: ""
+  path:
+    description: Destination directory
+    required: true
+  merge-multiple:
+    description: Merge matching artifacts into the destination
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: ${{ inputs.name }}
+        PATTERN: ${{ inputs.pattern }}
+        OUT: ${{ inputs.path }}
+        MERGE: ${{ inputs.merge-multiple }}
+      run: |
+        set -euo pipefail
+        out="$OUT"
+        case "$out" in "~/"*) out="$HOME/${out#"~/"}" ;; esac
+        case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) out=$(cygpath -u "$out") ;; esac
+        mkdir -p "$out"
+        if [ -n "$NAME" ]; then
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$NAME" --dir "$out"
+        else
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "$PATTERN" --dir "$tmp"
+          for d in "$tmp"/*; do
+            cp -a "$d"/. "$out"/
+          done
+        fi

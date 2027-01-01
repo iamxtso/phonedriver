@@ -18291,3 +18291,8 @@ On the T527 PRE AUTO permission page, `@e37 button "麦克风权限"` (`swt_per_
 
 - Changed: bumped the workspace and packaging versions to 0.3.3 (`Cargo.toml`, internal crate pins, `Cargo.lock` workspace packages, npm, TypeScript SDK including its `VERSION` and lockfile, Python SDK including its `VERSION`, README start sample) and moved `CHANGELOG.md` Unreleased to 0.3.3 with entries for D1808, D1830, D1831, D1832 and D1833.
 - Evidence: `cargo check --locked --offline --workspace --all-targets` → `Finished`; `Cargo.lock` diff only the six workspace package versions 0.3.2 → 0.3.3; `cargo fmt --all --check` exit 0; `cargo build --locked -p phonedriver --bins` → `Finished`; `./target/debug/phonedriver --version` and `./target/debug/pd --version` both print `phonedriver 0.3.3`.
+
+
+## 2027-01-01 · Release workflow downloads artifacts with gh run download
+
+The v0.3.3 Release run failed in every job that called `actions/download-artifact@v8` with `Artifact download failed after 5 retries` (actions/upload-artifact issue 811: artifacts uploaded from ubuntu runners fail to download with the v8 action). Added `.github/actions/download-artifact` wrapping `gh run download` with `actions: read` in `ci.yml`, `size.yml` and `release.yml`, updated `.github/release-build-setup.yml`, and moved tag `v0.3.3` after the fix. Evidence pending the next run.
