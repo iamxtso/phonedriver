@@ -34,6 +34,15 @@ fn tree(labels: &[&str]) -> RawTree {
     RawTree::from_android_json(&json, 1.0).unwrap()
 }
 
+fn tree_with_window(over_window: &str, over_nodes: &str) -> RawTree {
+    let json = format!(
+        r#"{{"windows":[{over_window}{{"id":1,"type":"application","package":"com.example","bounds":[0,0,360,800]}}],"nodes":[
+        {{"p":-1,"w":1,"cls":"android.widget.FrameLayout","b":[0,0,360,800],"f":"vVe"}},
+        {{"p":0,"w":1,"cls":"android.widget.Button","text":"One","b":[0,100,360,160],"f":"vVe","a":["tap"]}}{over_nodes}]}}"#
+    );
+    RawTree::from_android_json(&json, 1.0).unwrap()
+}
+
 fn field_tree(value: &str, password: bool) -> RawTree {
     let flags = if password { "vVeEFP" } else { "vVeEF" };
     let json = format!(
@@ -224,6 +233,64 @@ async fn act_tap_resolves_the_ref_on_a_fresh_tree_and_taps_its_center_in_points(
     };
     assert_eq!(g.fingers.len(), 1);
     assert_eq!(g.fingers[0][0].at, Point { x: 180.0, y: 330.0 });
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_small_floating_window_of_another_app_is_not_reported_over_the_screen() {
+    let capsule = tree_with_window(
+        r#"{"id":9,"type":"system","package":"com.sgmw.voice_engine","layer":3,"bounds":[23,12,79,48]},"#,
+        r#",{"p":-1,"w":9,"cls":"android.view.View","id":"com.sgmw.voice_engine:id/main_mic_iv","b":[23,12,79,48],"f":"vVe","a":["tap"]}"#,
+    );
+    let (source, _) = FakeSource::with(vec![capsule]);
+    let (d, _home) = daemon(source);
+    ok(&d, "default", "snapshot", json!({})).await;
+    let r = ok(&d, "default", "act", tap_ref("e1")).await;
+    assert_eq!(r["summary"], "tapped @e1 \"One\"", "{r}");
+
+    let banner = tree_with_window(
+        r#"{"id":9,"type":"system","package":"com.android.systemui","layer":2,"bounds":[0,0,360,120]},"#,
+        r#",{"p":-1,"w":9,"cls":"android.widget.TextView","text":"Banner","b":[0,0,360,120],"f":"vVe"}"#,
+    );
+    let (source, _) = FakeSource::with(vec![banner]);
+    let (d, _home) = daemon(source);
+    ok(&d, "default", "snapshot", json!({})).await;
+    let r = ok(&d, "default", "act", tap_ref("e1")).await;
+    assert_eq!(
+        r["summary"], "tapped @e1 \"One\" · another app (System UI) is over the screen",
+        "{r}"
+    );
+}
+
+/// A row whose custom view toggles only on its right side (the T527 permission switches): the switch child it
+/// carries is checkable with no click action of its own, and a tap on the row must go to that switch, not the row's
+/// middle.
+#[tokio::test(start_paused = true)]
+async fn a_tap_on_a_row_that_holds_a_checkable_switch_taps_the_switch() {
+    let json = r#"{"windows":[{"id":1,"type":"application","package":"com.sgmw.systemsettings","bounds":[0,0,360,800]}],
+        "nodes":[
+        {"p":-1,"w":1,"cls":"android.view.ViewGroup","b":[0,0,360,800],"f":"vVe"},
+        {"p":0,"w":1,"cls":"android.widget.LinearLayout","id":"com.sgmw.systemsettings:id/swt_per_detail","b":[20,100,340,180],"f":"vVe","a":["tap"]},
+        {"p":1,"w":1,"cls":"android.widget.TextView","text":"麦克风权限","b":[40,110,160,140],"f":"vVe"},
+        {"p":1,"w":1,"cls":"android.widget.TextView","text":"关闭后，电话将无法使用","b":[40,145,220,170],"f":"vVe"},
+        {"p":1,"w":1,"cls":"android.widget.Switch","desc":"麦克风权限","id":"com.sgmw.systemsettings:id/switchtext_switch","b":[260,115,320,145],"f":"vVecC"}]}"#;
+    let (source, fake) = FakeSource::with(vec![RawTree::from_android_json(json, 1.0).unwrap()]);
+    let (d, _home) = daemon(source);
+    let snap = ok(&d, "default", "snapshot", json!({})).await;
+    let text = snap["text"]
+        .as_str()
+        .or_else(|| snap["observation"]["text"].as_str())
+        .unwrap_or_else(|| panic!("{snap}"));
+    assert!(text.contains("switch \"麦克风权限\" on"), "{text}");
+    let r = ok(&d, "default", "act", tap_ref("e1")).await;
+    let Call::Gesture(g) = fake.calls().pop().unwrap() else {
+        panic!("no gesture: {r}");
+    };
+    assert_eq!(
+        g.fingers[0][0].at,
+        Point { x: 290.0, y: 130.0 },
+        "summary: {}",
+        r["summary"]
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -18267,3 +18267,22 @@ Deleted `unlabeled_hint` and its two callers (`render.rs`, `diff.rs`): an unlabe
 - Restored the unlabeled-controls hint in `render.rs` / `diff.rs` with tool-neutral text: `hint: N controls with no label or unique id. An annotated screen capture shows visual `#N` boxes; resolve the box on the control to a point and tap that point.` It no longer names CLI commands or claims annotate labels the unlabeled controls.
 - Unified label and id: `label` comes only from platform fields; `#id` is shown only for a unique id (restored `Names` uniqueness by displayed name), repeated ids stay unlabeled and count in the hint. `docs/architecture.md`, `docs/reference.md`, `SKILL.md` and `docs/decisions.md` D1831 updated.
 - Checks: `cargo fmt --all`; `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver-core` → 36 + 2 passed; `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → Finished, no warnings; rebuilt release and installed both binaries to `~/.cargo/bin` after stopping the daemon. Live device check could not run: `adb` showed the car head unit disconnected (`no device is connected`); `pd tap 99999 40` was accepted by argument parsing and failed only on the missing device.
+
+## 2027-01-01 · Small floating system windows are not reported as over the screen (D1832)
+
+`crates/core/src/taken.rs`: `over_front` and `system_over_front` ignore a `system` window of another app at most 5% of the screen's area that is not a call (`is_floating_window`); `covering` is unchanged. On the T527 PRE AUTO, the persistent 300x48 `com.sgmw.voice_engine` capsule (layer 3, `[124,16,424,64]`, 0.7% of 1920x1080) caused every launcher tap, including `tap @e10` and `tap @e9`, to end `· another app (com.sgmw.voice_engine) is over the screen`. `crates/cli/tests/daemon.rs` test `a_small_floating_window_of_another_app_is_not_reported_over_the_screen` failed with that exact summary on a capsule tree, then passed after the fix while a 360x120 System UI banner was still named.
+
+- `cargo test --locked -p phonedriver-core` → 36 + 2 passed.
+- `cargo test --locked -p phonedriver --test all daemon::` → 32 passed.
+- `cargo fmt --all`; `cargo clippy --locked --workspace --all-targets -- -D warnings` → Finished, no warnings.
+- Docs: `docs/architecture.md` 6.3b, `docs/reference.md` touch section, `docs/decisions.md` D1832.
+
+
+## 2027-01-01 · A tap on a row holding a checkable switch taps the switch (D1833)
+
+On the T527 PRE AUTO permission page, `@e37 button "麦克风权限"` (`swt_per_detail`) has a custom `MySGMWSwitchWithText` row: its `onTouchEvent` and `OnTouchListener` toggle only the right side (x > 388 dp / two thirds of the row), while the child `SGMWSwitch` is `setClickable(false)` and has `CHECKABLE|CHECKED` with no `TAP` action. `prune` had absorbed that actionless checkable child into the row, hiding the switch bounds and state, so `tap @e37` sent the center `(791,242)` into the dead zone; three store actions (9 to 11) changed no pixels. Changed `crates/core/src/prune.rs` to keep CHECKABLE children and `crates/cli/src/daemon/session.rs` `resolve_tap` to aim a `HOLDS_SWITCH` row at its one checkable descendant. New test `daemon::a_tap_on_a_row_that_holds_a_checkable_switch_taps_the_switch` failed at row center `(180,140)` first, then passed at switch center `(290,130)` with snapshot line `switch "麦克风权限" on`.
+
+- `cargo test --locked -p phonedriver-core` → 36 + 2 passed.
+- `cargo test --locked -p phonedriver --test all daemon::` → 33 passed.
+- `cargo test --locked -p phonedriver --test all replay::` → 11 passed.
+- Docs: `docs/architecture.md` 4.4, `docs/decisions.md` D1833.

@@ -144,6 +144,7 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
                 && child.label.is_some()
                 && !child.role.is_text_entry()
                 && child.role != Role::Slider
+                && !child.flags.contains(NodeFlags::CHECKABLE)
             {
                 absorbed_by[d] = Some(i);
                 merged[i].push(d);

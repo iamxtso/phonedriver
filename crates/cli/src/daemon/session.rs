@@ -483,6 +483,14 @@ impl Session {
     /// same text reads the switch.
     pub fn resolve_tap(&self, target: &Target, now: &Rendered) -> Result<Resolved, Error> {
         let plain = self.resolve(target, now);
+        if let Ok(r) = &plain
+            && let Some(e) = &r.element
+            && e.state.contains(ElementState::HOLDS_SWITCH)
+            && let Some(i) = now.index_of(e.r#ref)
+            && let Some(switch) = checkable_inside(now, i)
+        {
+            return Ok(element_at(now, switch));
+        }
         let (Err(Error::Ambiguous { .. }), Target::Text { text, role }) = (&plain, target) else {
             return plain;
         };
@@ -844,6 +852,21 @@ fn either(text: &str) -> Vec<&str> {
 
 /// Points of free height that hold a line of text.
 const MIN_BAND: f32 = 12.0;
+
+fn checkable_inside(now: &Rendered, i: usize) -> Option<usize> {
+    let mut found = None;
+    let mut stack = now.elements[i].children.clone();
+    while let Some(c) = stack.pop() {
+        if now.elements[c].state.contains(ElementState::CHECKABLE) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(c);
+        }
+        stack.extend(&now.elements[c].children);
+    }
+    found
+}
 
 pub(super) fn inner_controls(now: &Rendered, i: usize) -> Vec<Rect> {
     let mut inner: Vec<Rect> = Vec::new();

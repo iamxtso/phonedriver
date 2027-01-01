@@ -182,9 +182,23 @@ pub fn over_front(tree: &RawTree, screen: Size) -> Option<Cover> {
     }
     let front = front_window(tree, screen)?;
     over(tree, screen, front.id, |w| {
-        !is_taskbar(tree, w, screen) && !is_caret_handle(tree, w)
+        !is_taskbar(tree, w, screen)
+            && !is_caret_handle(tree, w)
+            && !is_floating_window(tree, w, screen)
     })
     .map(|w| cover(tree, w))
+}
+
+/// The most of the screen a floating window of another app may take and still not be a cover: a voice assistant
+/// capsule, a chat head.
+const FLOATING_AREA: f32 = 0.05;
+
+/// A small floating window of another app is part of the screen, not something over it: it takes no part of the page,
+/// and a touch that lands on it is still refused by `covering`.
+fn is_floating_window(tree: &RawTree, w: &RawWindow, screen: Size) -> bool {
+    w.kind == "system"
+        && !rings(tree, w)
+        && w.bounds.w * w.bounds.h <= FLOATING_AREA * screen.w * screen.h
 }
 
 /// The window a snapshot shows when a window over the front application window takes the whole screen: System UI's
@@ -330,7 +344,7 @@ fn is_taskbar(tree: &RawTree, w: &RawWindow, screen: Size) -> bool {
 pub fn system_over_front(tree: &RawTree, screen: Size) -> Option<(Cover, Rect)> {
     let front = front_window(tree, screen)?;
     over(tree, screen, front.id, |w| {
-        w.kind == "system" && !is_taskbar(tree, w, screen)
+        w.kind == "system" && !is_taskbar(tree, w, screen) && !is_floating_window(tree, w, screen)
     })
     .map(|w| (cover(tree, w), w.bounds))
 }
