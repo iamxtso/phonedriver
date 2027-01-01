@@ -4,7 +4,7 @@ expression: text
 ---
 device android:emulator-5554 · Pixel 9 · Android 17 · 360x800px · portrait
 app com.android.settings (Settings)
-@e1 button
+@e1 button #toolbar
   @e2 button "Open the home page"
   @e3 button "Your connection to this site is not secure"
   @e4 textbox "localhost:8765/half.html?s=17#17"

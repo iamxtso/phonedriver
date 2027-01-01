@@ -1,5 +1,3 @@
-use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use serde::{Deserialize, Serialize};
@@ -108,48 +106,17 @@ pub struct Rendered {
     pub raw: Vec<Option<usize>>,
 }
 
-/// The ids that name one element of a screen and no other, which are the only ones a line can name a control by
-/// (decision D245). Telling them takes one walk of the screen, so a pass that prints many lines walks it once, the
-/// first time it has an id to tell, and a pass whose lines name no control by its id never walks it at all.
 pub(crate) struct Names<'a> {
     screen: &'a Rendered,
-    once: OnceCell<HashSet<&'a str>>,
 }
 
 impl<'a> Names<'a> {
     pub(crate) fn of(screen: &'a Rendered) -> Self {
-        Self {
-            screen,
-            once: OnceCell::new(),
-        }
+        Self { screen }
     }
 
     pub(crate) fn line(&self, e: &Element) -> String {
         self.screen.line_upto(e, MAX_TEXT, self)
-    }
-
-    pub(crate) fn shown_id<'e>(&self, e: &'e Element) -> Option<&'e str> {
-        self.screen.shown_id_in(e, self)
-    }
-
-    /// Whether `id` names one element of the screen and no other.
-    fn names(&self, id: &str) -> bool {
-        let screen = self.screen;
-        self.once
-            .get_or_init(|| {
-                let mut count: HashMap<&'a str, usize> = HashMap::new();
-                for e in &screen.elements {
-                    if let Some(id) = e.id.as_deref() {
-                        *count.entry(id).or_default() += 1;
-                    }
-                }
-                count
-                    .into_iter()
-                    .filter(|(_, n)| *n == 1)
-                    .map(|(id, _)| id)
-                    .collect()
-            })
-            .contains(id)
     }
 }
 
@@ -568,24 +535,13 @@ impl Rendered {
         {
             let _ = write!(
                 out,
-                "\nhint: Run `phonedriver snapshot --within @eN` to print one element's text uncut."
+                "\nhint: A within @eN filter prints one element's text uncut."
             );
         }
-        let bare = lines
-            .iter()
-            .take(limit)
-            .filter(|(i, _)| {
-                self.is_unlabeled(*i) && self.shown_id_in(&self.elements[*i], &names).is_none()
-            })
-            .count();
-        if bare > 0 {
-            out.push('\n');
-            out.push_str(&unlabeled_hint(bare, "control"));
-        }
         if self.header.too_large {
-            out.push_str(&format!("\nhint: This screen has more than {} elements, so only the first are listed. Run `phonedriver screen capture` to see the whole screen. To tap a point on the picture, run `phonedriver tap x,y`.", crate::raw::MAX_NODES));
+            out.push_str(&format!("\nhint: This screen has more than {} elements, so only the first are listed. Take a screenshot to see the whole screen; use a point target at the screenshot's pixel.", crate::raw::MAX_NODES));
         } else if self.header.cut {
-            out.push_str("\nhint: This screen was read in part, so some elements are not listed. Run `phonedriver screen capture` to see the whole screen. To tap a point on the picture, run `phonedriver tap x,y`.");
+            out.push_str("\nhint: This screen was read in part, so some elements are not listed. Take a screenshot to see the whole screen; use a point target at the screenshot's pixel.");
         }
         if out.starts_with('\n') {
             out.remove(0);
@@ -794,39 +750,20 @@ impl Rendered {
     /// The id a line names a control by, when it has no other name (decision D245): no label and no hint, it takes a
     /// tap, a long press or text, no other element has that id, and it has no spaces, so `#` and it make one target (an
     /// iOS identifier can be a sentence), and holds no UUID, which an app makes anew and nothing can aim with later
-    /// (decision D796). An Android id shows without its `<package>:id/`, and only when the package is the app in front:
-    /// the framework's `android:id/…` and a widget's ids are not names.
+    /// (decision D796). An Android id shows without its `<package>:id/` for any package but the framework (`android`).
     pub fn shown_id<'a>(&self, e: &'a Element) -> Option<&'a str> {
-        let id = nameable_id(e)?;
-        if self
-            .elements
-            .iter()
-            .filter(|o| o.id.as_deref() == Some(id))
-            .nth(1)
-            .is_some()
-        {
-            return None;
-        }
-        self.name_of(id)
+        self.name_of(nameable_id(e)?)
     }
 
-    /// `shown_id` for a pass holding the screen's unique ids (`Names`), which is one walk of the screen for every
-    /// line it prints, not one per line.
-    fn shown_id_in<'a>(&self, e: &'a Element, names: &Names<'_>) -> Option<&'a str> {
-        let id = nameable_id(e)?;
-        if !names.names(id) {
-            return None;
-        }
-        self.name_of(id)
+    /// `shown_id` for a pass holding the screen's (`Names`).
+    fn shown_id_in<'a>(&self, e: &'a Element, _names: &Names<'_>) -> Option<&'a str> {
+        self.shown_id(e)
     }
 
-    /// The id a line prints: an Android id without its `<package>:id/`, when the package is the app in front; the
-    /// framework's `android:id/…` and a widget's ids are not names.
+    /// The id a line prints: an Android id without its `<package>:id/` for any package but the framework (`android`).
     fn name_of<'a>(&self, id: &'a str) -> Option<&'a str> {
         match id.split_once(":id/") {
-            Some((package, name)) => (package != "android"
-                && self.header.app.as_ref().is_some_and(|a| a.id == package))
-            .then_some(name),
+            Some((package, name)) => (package != "android").then_some(name),
             None => Some(id),
         }
     }
@@ -1070,13 +1007,6 @@ pub(crate) fn list_size(e: &Element) -> Option<String> {
         (1, cols) => plural(cols.into(), "column"),
         (rows, cols) => format!("{rows}x{cols} cells"),
     })
-}
-
-pub(crate) fn unlabeled_hint(bare: usize, what: &str) -> String {
-    format!(
-        "hint: {} with no label. Run `phonedriver screen capture --annotate` to see them with `#N` labels. Then run `phonedriver screen resolve --screenshot screenshot.png --string \"#N\"` to get coordinates for `phonedriver tap x,y`.",
-        plural(bare as u64, what)
-    )
 }
 
 /// `1 time`, `2 times`.

@@ -300,6 +300,9 @@ struct WireNode {
     text: Option<String>,
     desc: Option<String>,
     hint: Option<String>,
+    tip: Option<String>,
+    pane: Option<String>,
+    sup: Option<String>,
     sd: Option<String>,
     rd: Option<String>,
     b: [f32; 4],
@@ -643,9 +646,6 @@ impl RawTree {
             }
         }
         name_web_fields(&mut nodes);
-        if platform == Platform::Android {
-            name_system_icons(&mut nodes);
-        }
         Ok(RawTree {
             windows,
             nodes,
@@ -697,6 +697,30 @@ fn ltrb(b: [f32; 4]) -> Rect {
         w: b[2] - b[0],
         h: b[3] - b[1],
     }
+}
+
+/// A launcher's voice-keyword description lists triggers after semicolons; the visible text names the control, or
+/// the first trigger without the leading "打开".
+fn concise_keyword_label(desc: &str, text: Option<&str>) -> Option<String> {
+    let parts: Vec<&str> = desc
+        .split(';')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    if let Some(t) = text.map(str::trim).filter(|t| !t.is_empty() && *t != desc)
+        && parts.iter().any(|p| *p == t || p.ends_with(t))
+    {
+        return Some(t.to_string());
+    }
+    let first = parts[0];
+    let name = first
+        .strip_prefix("打开")
+        .filter(|r| !r.is_empty())
+        .unwrap_or(first);
+    Some(name.to_string())
 }
 
 fn directive(s: &str) -> bool {
@@ -837,9 +861,15 @@ fn node(index: usize, n: WireNode, platform: Platform) -> Result<RawNode, ParseE
         Platform::Android => {
             let editable = flags.contains(NodeFlags::EDITABLE);
             let shows_hint = flags.contains(NodeFlags::SHOWING_HINT);
-            let label = desc
-                .and_then(visible_description)
-                .or_else(|| text.clone().filter(|_| !editable));
+            let desc_label = desc.and_then(visible_description);
+            let text_label = text.clone().filter(|_| !editable);
+            let label = match desc_label {
+                Some(d) => Some(concise_keyword_label(&d, text_label.as_deref()).unwrap_or(d)),
+                None => text_label,
+            }
+            .or_else(|| non_empty(n.tip).and_then(visible_description))
+            .or_else(|| non_empty(n.pane).and_then(visible_description))
+            .or_else(|| non_empty(n.sup).and_then(visible_description));
             let field_text = text.filter(|_| editable && !shows_hint);
             let value = if editable {
                 field_text
@@ -918,70 +948,6 @@ fn name_web_fields(nodes: &mut [RawNode]) {
         };
         nodes[i].value = held;
         nodes[i].hint = Some(name);
-    }
-}
-
-fn system_icon_label(resource_id: &str) -> Option<&'static str> {
-    let (package, name) = resource_id.split_once(":id/")?;
-    match (package, name) {
-        ("com.sgmw.voice_engine", "main_mic_iv") => Some("语音助手"),
-        ("com.android.systemui", "dock_home") => Some("主页"),
-        ("com.android.systemui", "dock_applist") => Some("全部应用"),
-        ("com.android.systemui", "dock_volume") => Some("音量"),
-        ("com.android.systemui", "rr_media_status") => Some("媒体"),
-        ("com.android.systemui", "media_icon_cover") => Some("媒体封面"),
-        ("com.android.systemui", "wind_direction") => Some("风向"),
-        ("com.android.systemui", "account_icon") => Some("账号"),
-        ("com.android.systemui", "location_icon") => Some("定位"),
-        ("com.android.systemui", "mic_icon") => Some("麦克风"),
-        ("com.android.systemui", "message_icon") => Some("消息"),
-        ("com.android.systemui", "bt_icon") => Some("蓝牙"),
-        ("com.android.systemui", "wifi_icon") => Some("Wi-Fi"),
-        ("com.android.systemui", "traffic_icon") => Some("信号"),
-        _ => None,
-    }
-}
-
-fn name_system_icons(nodes: &mut [RawNode]) {
-    let mut media = 0usize;
-    let mut apps = 0usize;
-    for n in nodes {
-        if n.label.is_some() || !n.flags.contains(NodeFlags::VISIBLE_TO_USER) {
-            continue;
-        }
-        let Some(id) = n.resource_id.as_deref() else {
-            continue;
-        };
-        if let Some(label) = system_icon_label(id) {
-            n.label = Some(label.to_string());
-            continue;
-        }
-        match id {
-            "com.android.systemui:id/media_item_icon" => {
-                n.label = Some(
-                    match media {
-                        0 => "播放/暂停",
-                        1 => "下一首",
-                        _ => "媒体控制",
-                    }
-                    .to_string(),
-                );
-                media += 1;
-            }
-            "com.android.systemui:id/app_icon" => {
-                n.label = Some(
-                    match apps {
-                        0 => "系统设置",
-                        1 => "导航",
-                        2 => "车辆设置",
-                        _ => "应用",
-                    }
-                    .to_string(),
-                );
-                apps += 1;
-            }
-            _ => {}
-        }
     }
 }
 

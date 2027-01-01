@@ -339,6 +339,9 @@ Frames: `u32 big-endian length` + UTF-8 JSON. Requests carry `id`; replies echo 
 | `text` | `getText` | text; masked bullets for password fields |
 | `desc` | `getContentDescription` | content description |
 | `hint` | `getHintText` (API 26) | placeholder |
+| `tip` | `getTooltipText` (API 28) | tooltip text, for example "Paste" |
+| `pane` | `getPaneTitle` (API 28) | title of the pane the node represents |
+| `sup` | `getSupplementalDescription` (API 36), else `getExtras()` keys `AccessibilityNodeInfo.supplementalDescription` and `androidx.view.accessibility.AccessibilityNodeInfoCompat.SUPPLEMENTAL_DESCRIPTION_KEY` | supplemental description |
 | `sd` | `getStateDescription` (API 30) | state text, for example "On", "64 percent" |
 | `b` | `getBoundsInScreen` | `[l,t,r,b]` in px, clipped to the screen and to the views around it |
 | `ow` | width of `getBoundsInParent` | the view's own width in px; only when wider than `b` (D586) |

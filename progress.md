@@ -18243,3 +18243,20 @@ Android raw parsing now names the unlabeled system icons from their resource ids
 ## 2026-12-31 · SKILL.md uses pd commands
 
 `SKILL.md` now documents `pd` commands for input, interaction rules, and report examples. Checked `pd tap`, `pd scroll`, `pd swipe`, `pd drag`, `pd pinch`, `pd press`, `pd type`, `pd clear`, `pd screen capture`, and `pd screen resolve` against their `--help` output and live `pd screen resolve` output (`1300 40` for `#3`).
+
+## 2027-01-01 · System icon labels use platform fields and resource ids (D1831)
+
+The Android agent now sends `tip` (`getTooltipText`), `pane` (`getPaneTitle`), and `sup` (`getSupplementalDescription` or its extras keys); `core::raw` computes labels in order `contentDescription > text > tooltip > pane title > supplemental description`, with a `;`-separated launcher keyword description collapsed to the visible text or the first trigger without `打开`. `system_icon_label` and `name_system_icons` are deleted: the T527 PRE AUTO device returned empty tooltip/pane/supplemental fields on the dock and status icons, and the per-device table plus order-based `media_item_icon`/`app_icon` labels were risky. Unlabeled controls show their resource id as `#name` for any non-framework package (including repeated ids, which the id target resolver refuses as ambiguous), and a tappable wrapper takes the deepest unambiguous inert child id. Protocol table updated in `docs/protocol.md`; snapshot goldens updated for two Chrome toolbar ids and one iOS form cell id.
+
+- `bash android-agent/build.sh` → exit 0, jar `android-agent/build/phonedriver-agent.jar` 89,603 bytes.
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver-core` → 36 passed + 2 iOS fixture tests passed (3 goldens accepted after reading the diffs: `captured_chrome_fixed_bar_strip`, `captured_honor_wikipedia_main`, `ios_testbed_form`).
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → Finished, no warnings after the unused-import fix.
+- Live `pd snapshot` on the T527 PRE AUTO (API 33) app drawer after rebuilding/installing both binaries and restarting the daemon: `@e1 button #main_mic_iv`, `@e2 button #dock_home`, `@e6 button #media_item_icon`, `@e7 button #media_item_icon`, `@e10 button #app_icon`, `@e11 button #dock_applist`, `@e12 button #app_icon`, `@e13 button #app_icon`, `@e14 button #dock_volume`, `@e15 image #account_icon` … `@e20 image #traffic_icon`; launcher apps `@e26 button "导航"`, `@e27 button "酷我音乐"`, `@e35 button "AppleCarPlay"`, `@e47 button "轻应用"`.
+
+## 2027-01-01 · Snapshot hints are channel-neutral
+
+Deleted `unlabeled_hint` and its two callers (`render.rs`, `diff.rs`): an unlabeled control already has its `@eN` ref in the snapshot, so the `screen capture --annotate` → `screen resolve` → `tap x,y` workflow was removed instead of fixing its coordinate format. Snapshot hints in `render.rs` (`within`, `too_large`, `cut`) and `EMPTY_SCREEN` in `commands/device.rs` no longer name CLI commands; they describe the action and let CLI help/SKILL keep command syntax.
+
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo test --locked -p phonedriver-core` → 36 + 2 passed.
+- `RUSTFLAGS="-L /opt/homebrew/lib" cargo clippy --locked --workspace --all-targets -- -D warnings` → Finished, no warnings.
+- Rebuilt release, stopped the daemon, deleted and recopied both binaries to `~/.cargo/bin` (new inodes), and ran `~/.cargo/bin/pd --device android:8027436c718247620da snapshot`: exit 0; the screen ended with a bare `@e50 button` and `grep -nE "hint:|screen capture|screen resolve|no label|phonedriver |pd "` matched nothing.

@@ -8,7 +8,7 @@ app dev.phonedriver.testbed (Testbed)
 @e3 switch "Email me" off
   @e4 switch off
 @e5 slider "Volume" "30%"
-@e6 cell
+@e6 cell #form.plan
   @e7 button "Free" selected
   @e8 button "Pro"
   @e9 button "Team"

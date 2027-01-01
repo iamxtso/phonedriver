@@ -1263,6 +1263,20 @@ final class Accessibility {
         }
     }
 
+    private static CharSequence supplemental(AccessibilityNodeInfo n, Bundle extras) {
+        if (Build.VERSION.SDK_INT >= 36) {
+            return n.getSupplementalDescription();
+        }
+        if (extras == null) {
+            return null;
+        }
+        CharSequence v = extras.getCharSequence("AccessibilityNodeInfo.supplementalDescription");
+        return v != null
+                ? v
+                : extras.getCharSequence(
+                        "androidx.view.accessibility.AccessibilityNodeInfoCompat.SUPPLEMENTAL_DESCRIPTION_KEY");
+    }
+
     /** A node's class name as its own text, so it is asked of the node once and compared as the read's wait needs. */
     private static String text(CharSequence value) {
         return value == null ? null : value.toString();
@@ -1285,6 +1299,10 @@ final class Accessibility {
         putText(o, "text", n.getText());
         putText(o, "desc", n.getContentDescription());
         putText(o, "hint", n.getHintText());
+        if (Build.VERSION.SDK_INT >= 28) {
+            putText(o, "tip", n.getTooltipText());
+            putText(o, "pane", n.getPaneTitle());
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             putText(o, "sd", n.getStateDescription());
         }
@@ -1308,6 +1326,7 @@ final class Accessibility {
         }
         if (n.isVisibleToUser()) f.append('V');
         Bundle extras = n.getExtras();
+        putText(o, "sup", supplemental(n, extras));
         CharSequence roleDescription = extras == null ? null : extras.getCharSequence("AccessibilityNodeInfo.roleDescription");
         if (roleDescription != null && roleDescription.length() > 0) {
             Json.put(o, "rd", roleDescription.toString());

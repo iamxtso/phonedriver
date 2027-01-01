@@ -399,4 +399,4 @@ pub(crate) fn show_shell(result: &Value, json: bool) -> Result<String, Failure> 
 }
 
 /// The last line of a reply whose screen gives nothing to act on. The MCP server attaches the picture in its place.
-pub(crate) const EMPTY_SCREEN: &str = "hint: This screen has no element list. Run `phonedriver screen capture` to see the screen. To tap a point on the picture, run `phonedriver tap x,y`.";
+pub(crate) const EMPTY_SCREEN: &str = "hint: This screen has no element list. Take a screenshot to see the screen; use a point target at the screenshot's pixel.";

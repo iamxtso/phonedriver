@@ -330,7 +330,8 @@ pub fn prune(tree: &RawTree) -> Vec<Node> {
                     [only] => tree.nodes[*only].resource_id.clone(),
                     _ => None,
                 })
-                .or_else(|| wrapper_id(tree, &children, i)),
+                .or_else(|| wrapper_id(tree, &children, i))
+                .or_else(|| leaf_icon_id(tree, &children, &clipped, i)),
             bounds,
             state: if holds_switch[i] {
                 ElementState::HOLDS_SWITCH
@@ -392,6 +393,41 @@ fn wrapper_id(tree: &RawTree, children: &[Vec<usize>], i: usize) -> Option<Strin
         at = p;
     }
     None
+}
+
+/// An unlabeled tappable wrapper takes the deepest inert descendant's resource id when one id is deepest: a dock item's
+/// `FrameLayout` takes `dock_home` from the `ImageView` it holds.
+fn leaf_icon_id(
+    tree: &RawTree,
+    children: &[Vec<usize>],
+    clipped: &[Option<Rect>],
+    i: usize,
+) -> Option<String> {
+    let node = &tree.nodes[i];
+    if node.label.is_some() || node.value.is_some() || node.hint.is_some() {
+        return None;
+    }
+    let mut stack: Vec<(usize, usize)> = children[i].iter().map(|&c| (c, 1)).collect();
+    let mut found: Option<(usize, &str)> = None;
+    while let Some((d, depth)) = stack.pop() {
+        let c = &tree.nodes[d];
+        if clipped[d].is_none()
+            || !c.flags.contains(NodeFlags::VISIBLE_TO_USER)
+            || !c.actions.is_empty()
+        {
+            continue;
+        }
+        if let Some(id) = c.resource_id.as_deref() {
+            match found {
+                None => found = Some((depth, id)),
+                Some((deepest, _)) if depth > deepest => found = Some((depth, id)),
+                Some((deepest, kept)) if depth == deepest && kept != id => return None,
+                _ => {}
+            }
+        }
+        stack.extend(children[d].iter().map(|&child| (child, depth + 1)));
+    }
+    found.map(|(_, id)| id.to_string())
 }
 
 const BAR_EDGE: f32 = 1.0;
